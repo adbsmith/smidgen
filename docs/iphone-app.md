@@ -15,9 +15,9 @@ does, and adds what a website can't do:
 It isn't in the App Store. You install it from a Mac with Xcode, which is free.
 
 > [!NOTE]
-> The app is a prototype. It's tested in the iPhone simulator with a real
-> server, but the simulator has no camera and gets no updates in the background.
-> Check those first on your own iPhone.
+> The app is a prototype. It's tested with a real server in the simulators for
+> iOS 18, 26, and 27, but those have no camera and get no updates in the
+> background. Check both first on your own iPhone.
 
 ## Before you begin
 
@@ -77,13 +77,19 @@ $99 a year, an app works for a year.
 
 1. In the app, open **Settings > Phone health data**, and press **Connect Apple
    Health**.
-1. The iPhone asks what Smidgen may read and write. Press **Turn On All**, or
-   pick what you want, then **Allow**.
+1. The iPhone asks what Smidgen may read and write. Press **Select All**, or
+   pick what you want. Then scroll to the end, and press **Continue**.
+1. It asks how much to share. With **All Recorded Data and Future Data**, your
+   diary gets the last year. With **Past 30 Days and Future Data**, it begins
+   there. Press **Allow**.
 
-The first sync sends a year of steps, active calories, weights, and workouts,
-and adds the food of the last 30 days to Apple Health. After that, the app syncs
-when you open it and when you log something. In between, iOS wakes it up when
-Apple Health has something new, about once an hour at most.
+Before iOS 27, there's only one step: press **Turn On All**, then **Allow**. That
+shares everything.
+
+The first sync sends up to a year of steps, active calories, weights, and
+workouts, and adds the food of the last 30 days to Apple Health. After that, the
+app syncs when you open it and when you log something. In between, iOS wakes it
+up when Apple Health has something new, about once an hour at most.
 
 On the same page, you can let your weight and active calories
 [set your targets](phone-health.md).
@@ -145,7 +151,7 @@ on.
 allowed to read, so Smidgen can't tell you. In the Health app, press your
 picture, then **Apps > Smidgen**, and turn everything on. For weights and
 workouts from before that, disconnect Apple Health in Smidgen and connect it
-again.
+again. If you chose **Past 30 Days and Future Data**, older ones stay away.
 
 **It only syncs when I open it.** iOS decides when an app may run in the
 background. It does so less for apps you don't open often and in Low Power Mode.

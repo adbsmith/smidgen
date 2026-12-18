@@ -19,7 +19,8 @@ struct TestingView: View {
     var body: some View {
         List {
             Text(status).accessibilityIdentifier("status")
-            Button("Fill Apple Health") { run("Filled", fill) }
+            // One at a time, because filling it twice doubles everything
+            Button("Fill Apple Health") { run("Filled", fill) }.disabled(status == "Working")
             Button("List food") { run("Listed", list) }
             ForEach(foods, id: \.self) { Text($0).accessibilityIdentifier("food") }
         }
