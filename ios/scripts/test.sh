@@ -46,4 +46,10 @@ TEST_RUNNER_SMIDGEN_SERVER=http://$address:8082 xcodebuild test \
   -parallel-testing-enabled NO > "$build/xcodebuild.log" 2>&1 || status=$?
 grep -E "error:|warning: |✔|✘|Test Case|Executed|TEST|BUILD" "$build/xcodebuild.log" | grep -v "Metadata extraction" | sort -u | head -80 || true
 xcrun xcresulttool export attachments --path "$build/Tests.xcresult" --output-path "$build/pictures" > /dev/null 2>&1 || true
+if [ $status != 0 ]; then
+  sed -n '/WHAT WAS ON SCREEN/,/END OF SCREEN/p' "$build/xcodebuild.log" | cut -c1-220 | head -250
+  # What Apple Health had to say about it
+  xcrun simctl spawn booted log show --last 15m --style compact \
+    --predicate '(process CONTAINS[c] "health" OR process == "Smidgen") AND messageType >= error' 2> /dev/null | cut -c1-400 | tail -60 || true
+fi
 exit $status

@@ -15,7 +15,7 @@ struct HealthTests {
 
     @Test func amountsKeepTheirSize() throws {
         let iron = HKQuantity(unit: try #require(NutrientTypes.unit("mg")), doubleValue: 18)
-        #expect(iron.doubleValue(for: .gram()) == 0.018)
+        #expect(abs(iron.doubleValue(for: .gram()) - 0.018) < 1e-9)
         let vitaminD = HKQuantity(unit: try #require(NutrientTypes.unit("µg")), doubleValue: 20)
         #expect(abs(vitaminD.doubleValue(for: .gram()) - 0.00002) < 1e-12)
         #expect(NutrientTypes.unit("handful") == nil)

@@ -16,7 +16,7 @@ final class ConnectTests: XCTestCase {
     override func tearDown() async throws {
         if testRun?.hasSucceeded == false {
             picture("failed")
-            print(app.debugDescription)
+            print("WHAT WAS ON SCREEN\n\(app.debugDescription)\nEND OF SCREEN")
         }
     }
 
@@ -144,7 +144,8 @@ final class ConnectTests: XCTestCase {
     /// Turns on everything in the sheet where iOS asks what an app may do with Apple Health
     private func allowEverything(picture name: String? = nil) {
         let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Turn On All'")).firstMatch
-        waitFor(all, timeout: 30)
+        // The first time after the simulator starts, this takes a while to appear
+        waitFor(all, timeout: 180)
         all.tap()
         if let name { picture(name) }
         app.buttons["Allow"].firstMatch.tap()
