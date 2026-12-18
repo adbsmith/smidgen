@@ -7,8 +7,7 @@ export function connectLink(address: string, token: string): string {
     secret: token,
     types: 'STEPS,ACTIVE_CALORIES,WEIGHT,EXERCISE',
   });
-  // Spaces as %20, because not every app reads + as a space
-  return `hcwebhook://add?${params.toString().replaceAll('+', '%20')}`;
+  return `hcwebhook://add?${params}`;
 }
 
 /** Whether an address only leads to the computer it's opened on */

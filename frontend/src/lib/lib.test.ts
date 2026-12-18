@@ -98,7 +98,7 @@ describe('the profile form', () => {
 describe('connecting a phone', () => {
   it('makes a link with the address and the key', () => {
     const link = connectLink('https://food.example.com/api/health/import', 'sm_abc');
-    expect(link).toMatch(/^hcwebhook:\/\/add\?v=1&name=Nutrition%20Tracker&/);
+    expect(link).toMatch(/^hcwebhook:\/\/add\?v=1&name=Smidgen&/);
     const params = new URL(link).searchParams;
     expect(params.get('url')).toBe('https://food.example.com/api/health/import');
     expect(params.get('secret')).toBe('sm_abc');
