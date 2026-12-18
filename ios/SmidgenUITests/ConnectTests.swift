@@ -204,22 +204,18 @@ final class ConnectTests: XCTestCase {
         guard isIOS27 else { return app.buttons["Allow"].firstMatch.tap() }
 
         // iOS 27 has the button at the end of the list, and asks on a second page how far back the app may look
-        let sheet = app.navigationBars["Health Access"], last30Days = text(startingWith: "Past 30 Days")
-        let next = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label IN {'Continue', 'Allow'} AND (elementType == %d OR elementType == %d)",
-            XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.button.rawValue
-        )).firstMatch
-        for number in 1...4 where sheet.exists {
-            if last30Days.exists { last30Days.tap() }
-            // Away from the screen, it says it's at the left edge
-            for _ in 1...12 where !next.exists || next.frame.minX < 60 { app.swipeUp(velocity: .fast) }
-            picture("sheet \(number)")
-            print("SHEET \(number)\n\(app.debugDescription)\nEND OF SHEET")
+        let next = app.buttons.matching(NSPredicate(format: "label IN {'Continue', 'Allow'}")).firstMatch
+        let last30Days = text(startingWith: "Past 30 Days")
+        for _ in 1...8 {
+            if last30Days.exists {
+                last30Days.tap()
+                picture("how far back")
+            }
+            for _ in 1...12 where !next.exists || next.frame.minX < 20 { app.swipeUp(velocity: .fast) }
             next.tap()
             Thread.sleep(forTimeInterval: 3)
+            if !next.exists { return }
         }
-        picture("after the sheet")
-        print("SHEET after\n\(app.debugDescription)\nEND OF SHEET")
     }
 
     private func text(startingWith start: String) -> XCUIElement {

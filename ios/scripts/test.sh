@@ -61,6 +61,5 @@ fi
 
 grep -E "error:|warning: |✔|✘|Test Case|Asking for|In Apple Health|Steps 60 days|TEST (FAILED|EXECUTE)|BUILD FAILED" "$log" | grep -v "Metadata extraction" || true
 if [ $status != 0 ]; then sed -n '/WHAT WAS ON SCREEN/,/END OF SCREEN/p' "$log" | cut -c1-200 | head -300; fi
-sed -n '/^SHEET/,/END OF SHEET/p' "$log" | grep -vE "^ +(Other|Cell|CollectionView|ScrollView|Image), 0x[0-9a-f]+, \{\{[0-9., -]+\}, \{[0-9., -]+\}\}$" | cut -c1-200 | head -400
 echo "--- the server"; tail -60 "$build/server.log"
 exit $status
