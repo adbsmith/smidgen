@@ -191,7 +191,8 @@ Syncing works like this:
   with what to remove and what to add. Most of the rules are there, in
   `apple_health.py`, because the server is easier to update and to test.
 
-To run the tests, you need a Mac with Xcode:
+To run the tests, you need a Mac with Xcode. They use the newest iOS it has a
+simulator for, or the one you add, such as `26`:
 
 ```bash
 ios/scripts/test.sh

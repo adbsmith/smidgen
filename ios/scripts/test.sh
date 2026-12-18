@@ -10,23 +10,19 @@ rm -rf "$build" && mkdir -p "$build/data"
 say() { echo "$(date +%T) $*"; }
 
 # --- A simulator ---
-read -r simulator runtime name <<< "$(xcrun simctl list devices available --json | python3 -c '
+read -r simulator name <<< "$(xcrun simctl list devices available --json | python3 -c '
 import json, re, sys
 found = []
 for runtime, devices in json.load(sys.stdin)["devices"].items():
     version = tuple(int(n) for n in re.findall(r"\d+", runtime.rpartition("iOS")[2])) if "iOS" in runtime else ()
     if version and sys.argv[1] in ("", str(version[0])):
         # A plain Pro if there is one, because its screen is the most usual size
-        found += [(d["name"].endswith(" Pro"), version, d["udid"], runtime, d["name"]) for d in devices if "iPhone" in d["name"]]
-_, version, udid, runtime, name = max(found)
-print(udid, runtime, name, "with iOS", ".".join(map(str, version)))' "${1:-}")"
+        found += [(d["name"].endswith(" Pro"), version, d["udid"], d["name"]) for d in devices if "iPhone" in d["name"]]
+_, version, udid, name = max(found)
+print(udid, name, "with iOS", ".".join(map(str, version)))' "${1:-}")"
 say "Testing on $name, $(xcodebuild -version | tr '\n' ' ')"
 
-# Until a Mac has prepared this for a version of iOS, every program starts many times slower in its simulator
-xcrun simctl runtime dyld_shared_cache 2>&1 | head -30 || true
-xcrun simctl runtime dyld_shared_cache update "$runtime" 2>&1 | tail -5 || true
-say "prepared $runtime"
-( while sleep 40; do echo "$(date +%T) $(sysctl -n vm.loadavg) $(sysctl -n vm.swapusage)"; top -l 2 -o cpu -n 8 -stats command,cpu,mem | tail -8; done ) > "$build/busy.log" 2>&1 &
+( while sleep 40; do echo "$(date +%T) $(sysctl -n vm.loadavg) $(memory_pressure -Q | tail -1)"; done ) > "$build/busy.log" 2>&1 &
 
 # --- A server ---
 (cd ../frontend && npm ci --no-fund --no-audit --fetch-retries 5 && npm run build) > "$build/website.log" 2>&1 || { cat "$build/website.log"; exit 1; }
@@ -54,13 +50,13 @@ if [ $status = 0 ]; then
   # Not while building: the first start takes a small machine's full attention
   xcrun simctl bootstatus "$simulator" -b > "$build/simulator.log" 2>&1 || cat "$build/simulator.log"
   say "the simulator is up"
-  # It's busy with itself for a while after that
-  for _ in $(seq 12); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 4 ] && break; sleep 10; done
+  # It's busy with itself for minutes after that, and a small machine gets nothing else done meanwhile
+  for _ in $(seq 60); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 8 ] && break; sleep 15; done
   say "the simulator is ready"
   # The address this Mac has on its network, because that's what a phone would use
   TEST_RUNNER_SMIDGEN_SERVER=http://$(ipconfig getifaddr en0 || echo 127.0.0.1):8082 \
     xcodebuild test-without-building "${options[@]}" -resultBundlePath "$build/Tests.xcresult" \
-    -parallel-testing-enabled NO >> "$log" 2>&1 || status=$?
+    -parallel-testing-enabled NO -collect-test-diagnostics never >> "$log" 2>&1 || status=$?
   say "tested"
   xcrun xcresulttool export attachments --path "$build/Tests.xcresult" --output-path "$build/pictures" > /dev/null 2>&1 || true
 fi

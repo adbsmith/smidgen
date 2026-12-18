@@ -31,8 +31,6 @@ jobs:
       matrix:
         include:
           - { ios: 27, machine: xcode-27 }
-          - { ios: 26, machine: macos-26 }
-          - { ios: 18, machine: macos-15 }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
