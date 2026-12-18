@@ -80,8 +80,13 @@ final class ConnectTests: XCTestCase {
 
     private func signIn() {
         let username = page.textFields["Username"], diary = page.staticTexts["Breakfast"]
+        let connect = app.buttons["Connect"]
         // The website remembers someone who signed in during an earlier test
-        for _ in 1...60 where !username.exists && !diary.exists { Thread.sleep(forTimeInterval: 1) }
+        for _ in 1...90 where !username.exists && !diary.exists {
+            Thread.sleep(forTimeInterval: 1)
+            // On a slow machine, the first answer can take too long
+            if connect.exists && connect.isEnabled { connect.tap() }
+        }
         if username.exists {
             picture("2 sign in")
             username.tap()

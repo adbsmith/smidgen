@@ -69,7 +69,8 @@ struct Server: Codable, Hashable {
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 8
+        // A server at home can be slow to answer at first, such as when its disk was asleep
+        configuration.timeoutIntervalForRequest = 15
         return URLSession(configuration: configuration)
     }()
 }
