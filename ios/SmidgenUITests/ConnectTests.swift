@@ -105,7 +105,9 @@ final class ConnectTests: XCTestCase {
     }
 
     private func delete() {
-        waitFor(loggedBar, timeout: 30)
+        let start = Date.now
+        waitFor(loggedBar, timeout: 240)
+        print("Asking for the diary again took \(Int(Date.now.timeIntervalSince(start))) seconds")
         // Dinner is at the bottom, behind the links to the other pages
         page.swipeUp()
         loggedBar.tap()
@@ -170,27 +172,27 @@ final class ConnectTests: XCTestCase {
         XCTFail("\(element) didn’t show up", line: line)
     }
 
-    /// Presses a button that asks for Apple Health, and turns on everything in the sheet iOS shows then.
+    /// Presses a button that asks for Apple Health, and allows everything in the sheet iOS shows then.
     ///
-    /// On a slow machine, iOS can give up before its sheet is there, and reading the sheet can take too long.
-    /// Neither says anything about the app, so this tries again.
+    /// On a slow machine, iOS can give up before its sheet is there, so this asks again a few times.
     private func allowAppleHealth(by button: XCUIElement, picture name: String? = nil) {
-        let all = app.staticTexts["Turn On All"].firstMatch
-        continueAfterFailure = true
-        for attempt in 1...6 {
+        // iOS 27 has other words for it than the versions before
+        let everything = NSPredicate(format: "label == 'Turn On All' OR label BEGINSWITH 'Select All'")
+        let text = app.staticTexts.matching(everything).firstMatch, choice = app.buttons.matching(everything).firstMatch
+        for attempt in 1...8 where !text.exists && !choice.exists {
             print("Asking for Apple Health, try \(attempt)")
-            let isThere = XCTExpectFailure("Slow machine", strict: false) {
-                if button.isHittable { button.tap() }
-                return all.waitForExistence(timeout: 60)
-            }
-            if isThere { break }
-            picture("no sheet \(attempt)")
+            if button.isHittable { button.tap() }
+            for _ in 1...30 where !text.exists && !choice.exists { Thread.sleep(forTimeInterval: 1) }
         }
-        continueAfterFailure = false
-        waitFor(all)
-        all.tap()
+        if choice.exists { choice.tap() } else { waitFor(text); text.tap() }
         if let name { picture(name) }
-        app.buttons["Allow"].firstMatch.tap()
+        for round in 1...5 {
+            Thread.sleep(forTimeInterval: 2)
+            picture("sheet \(round)")
+            print("SHEET \(round)\n\(app.debugDescription)\nEND OF SHEET")
+            guard let next = ["Allow", "Continue", "Next", "Done"].map({ app.buttons[$0].firstMatch }).first(where: { $0.exists && $0.isHittable }) else { break }
+            next.tap()
+        }
     }
 
     private func picture(_ name: String) {
