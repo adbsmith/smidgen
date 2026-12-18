@@ -8,7 +8,7 @@ downloads the originals the first time it starts.
 
     python -m app.sources.usda build FILE.zip [FILE.zip ...]   make the compact file
     python -m app.sources.usda load [FILE.zip ...]             load foods into the database now
-    python -m app.sources.usda check                           check that everyday names still lead to a food
+    python -m app.sources.usda check                           check that nothing the app needs is missing
 
 Download page: https://fdc.nal.usda.gov/download-datasets
 """
@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import zipfile
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Optional
@@ -33,7 +34,7 @@ from sqlalchemy.orm import Session
 from .. import __version__, db
 from ..models import AppState, Food, Serving
 from ..nutrients import NUTRIENTS, OMEGA_3, OMEGA_6, clean
-from ..search import COMMON_FOODS, normalize, words
+from ..search import COMMON_FOODS, normalize, rank_foods, words
 
 logger = logging.getLogger(__name__)
 
@@ -182,7 +183,9 @@ def read_zip(path: Path) -> list[dict[str, Any]]:
         ndb = {row["fdc_id"]: row["NDB_number"] for name in NDB_FILES for row in _rows(archive, name)}
 
         foods: dict[str, dict[str, Any]] = {}
+        kinds: Counter[str] = Counter()
         for row in _rows(archive, "food.csv"):
+            kinds[row["data_type"]] += 1
             dataset = DATASETS.get(row["data_type"])
             # Foundation Foods also lists the samples each food was measured from
             if dataset and row["fdc_id"] in ndb:
@@ -213,6 +216,12 @@ def read_zip(path: Path) -> list[dict[str, Any]]:
         # Without calories there's nothing useful to log
         if "energy" in food["nutrients"]:
             result.append(food)
+    if not result:
+        # Most likely, the layout of the files has changed
+        logger.warning(
+            "Found no foods in %s. food.csv has %s; %s of them with an NDB number, and %s of those with calories",
+            path.name, dict(kinds) or "nothing", len(foods), len(result),
+        )
     return result
 
 
@@ -367,11 +376,22 @@ def ensure_loaded_in_background() -> threading.Thread:
     return thread
 
 
-def lost_names(session: Session) -> list[str]:
-    """Everyday names in common_foods.json that lead to a food the database doesn't have."""
-    known = set(session.scalars(select(Food.source_ref).where(Food.source == "usda", Food.hidden.is_(False))))
-    entries = json.loads(COMMON_FOODS.read_text())
-    return [f"{entry['names'][0]} ({entry['ref']})" for entry in entries if entry["ref"] not in known]
+def find_problems(session: Session) -> list[str]:
+    """What's missing from the USDA foods: a whole dataset, or the food an everyday name leads to."""
+    refs = set(session.scalars(select(Food.source_ref).where(Food.source == "usda", Food.hidden.is_(False))))
+    counts = Counter(ref.split(":")[0] for ref in refs)
+    problems = [f"There are no foods from {name}" for name, key in DATASETS.items() if not counts[key]]
+    for entry in json.loads(COMMON_FOODS.read_text()):
+        name = entry["names"][0]
+        for ref in (entry["ref"], entry.get("cooking")):
+            if ref and ref not in refs:
+                instead = session.scalars(
+                    select(Food).where(Food.id.in_([id_ for id_, _ in rank_foods(session, name)[:5]]))
+                )
+                problems.append(f"“{name}” leads to {ref}, which isn't there. Search finds: " + (
+                    "; ".join(f"{food.name} ({food.source_ref})" for food in instead) or "nothing"
+                ))
+    return problems
 
 
 def main(arguments: list[str]) -> int:
@@ -400,9 +420,9 @@ def main(arguments: list[str]) -> int:
         return 0
     if action == "check":
         with db.SessionLocal() as session:
-            lost = lost_names(session)
-        print("\n".join(["Not in the USDA foods:", *lost]) if lost else "Every everyday name leads to a food")
-        return 1 if lost else 0
+            problems = find_problems(session)
+        print("\n".join(problems) or "Nothing is missing")
+        return 1 if problems else 0
     print(__doc__, file=sys.stderr)
     return 2
 

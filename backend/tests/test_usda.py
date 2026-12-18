@@ -1,5 +1,6 @@
 """Reading USDA's files and keeping the database in step with them."""
 import json
+import zipfile
 
 import httpx2
 import pytest
@@ -156,6 +157,30 @@ def test_download_goes_on_without_a_release_that_was_taken_down(tmp_path, monkey
     there.clear()
     with pytest.raises(httpx2.HTTPStatusError):
         usda.download(tmp_path)
+
+
+def test_a_file_without_foods_is_reported(tmp_path, caplog):
+    path = make_usda_zip(tmp_path / "odd.zip", SR_FOODS, "sr_legacy_food")
+    with zipfile.ZipFile(path) as archive:
+        tables = {name: archive.read(name).decode() for name in archive.namelist()}
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, text in tables.items():
+            archive.writestr(name, text.replace("sr_legacy_food", "renamed"))
+    assert usda.read_zip(path) == []
+    assert f"Found no foods in odd.zip. food.csv has {{'renamed': {len(SR_FOODS)}, 'sub_sample_food': 1}}" in caplog.text
+
+
+def test_check_finds_what_is_missing(session, foods, tmp_path, monkeypatch, capsys):
+    names = tmp_path / "names.json"
+    names.write_text(json.dumps([
+        {"names": ["banana"], "ref": "sr:9040"}, {"names": ["pepper"], "ref": "sr:1", "cooking": "sr:11944"},
+    ]))
+    monkeypatch.setattr(usda, "COMMON_FOODS", names)
+    assert usda.find_problems(session) == [
+        "“pepper” leads to sr:1, which isn't there. Search finds: Pepper, banana, raw (sr:11944)"
+    ]
+    assert usda.main(["check"]) == 1
+    assert "leads to sr:1" in capsys.readouterr().out
 
 
 def test_everyday_names_point_to_real_foods():
