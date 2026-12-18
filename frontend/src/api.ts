@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { HEALTH_NEWS, iphoneApp } from './lib/iphone';
+import { HEALTH_NEWS, iphoneApp, keyHere } from './lib/iphone';
 import type {
   BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, Meal, MealieDraft, MealiePage, NutrientList, Nutrients,
   PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput, RecipeSummary, Session,
@@ -350,11 +350,18 @@ export const useConnectAppleHealth = () =>
 
 async function disconnectAppleHealth() {
   const app = iphoneApp();
-  const connected = (await app?.health())?.connected;
-  if (!app || !connected) return;
-  // The key may be gone already, or belong to someone else
-  await deleteToken(connected.token_id).catch(() => {});
+  const status = await app?.health();
+  if (!app || !status?.connected) return;
+  const key = keyHere(status);
+  // It may be gone already, or belong to someone else
+  if (key !== null) await deleteToken(key).catch(() => {});
   await app.disconnect();
+}
+
+/** Leaves this server, and goes back to where the app asks for one */
+export async function changeServer() {
+  await disconnectAppleHealth().catch(() => {});
+  iphoneApp()!.changeServer();
 }
 
 export const useDisconnectAppleHealth = () => useChange(disconnectAppleHealth, 'apple-health', 'tokens');

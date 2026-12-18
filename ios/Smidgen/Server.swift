@@ -8,11 +8,12 @@ struct Server: Codable, Hashable {
     /// From a full address, such as "http://192.168.1.20:8082". Anything after the port is left out.
     init?(_ address: String) {
         guard let parts = URLComponents(string: address), let scheme = parts.scheme?.lowercased(),
-              ["http", "https"].contains(scheme), let host = parts.host, !host.isEmpty else { return nil }
+              ["http", "https"].contains(scheme), let host = parts.host?.lowercased(), !host.isEmpty else { return nil }
         var server = URLComponents()
         server.scheme = scheme
         server.host = host
-        server.port = parts.port
+        // Written like a website's origin, which leaves out the usual port, so the two can be compared
+        server.port = parts.port == (scheme == "https" ? 443 : 80) ? nil : parts.port
         guard let url = server.url else { return nil }
         self.url = url
     }
@@ -43,8 +44,20 @@ struct Server: Codable, Hashable {
 
     /// Makes sure there's a Smidgen server here, and returns it at the address it wants to be reached at.
     ///
-    /// The first time, this also makes the iPhone ask whether the app may use the local network.
+    /// The first time, this also makes the iPhone ask whether the app may use the local network. Until
+    /// that's answered, it says there's no connection, so this keeps trying for a while.
     func check() async throws -> Server {
+        let end = Date.now.addingTimeInterval(20)
+        while true {
+            do {
+                return try await ask()
+            } catch let error as URLError where error.code == .notConnectedToInternet && .now < end {
+                try await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func ask() async throws -> Server {
         struct Session: Decodable { let version: String, setup_needed: Bool }
         let (data, response) = try await Server.session.data(from: url.appending(path: "api/session"))
         guard (response as? HTTPURLResponse)?.statusCode == 200,
@@ -56,10 +69,7 @@ struct Server: Codable, Hashable {
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
-        // While the iPhone asks about the local network, connections fail. Waiting gets through after the answer.
-        configuration.waitsForConnectivity = true
-        configuration.timeoutIntervalForRequest = 10
-        configuration.timeoutIntervalForResource = 30
+        configuration.timeoutIntervalForRequest = 8
         return URLSession(configuration: configuration)
     }()
 }

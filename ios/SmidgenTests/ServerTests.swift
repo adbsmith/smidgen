@@ -12,6 +12,7 @@ struct ServerTests {
         (" food.example.com ", ["https://food.example.com", "http://food.example.com"]),
         ("https://food.example.com/settings/phone?x=1", ["https://food.example.com"]),
         ("HTTP://192.168.1.20:8082/", ["http://192.168.1.20:8082"]),
+        ("https://Food.Example.com:443", ["https://food.example.com"]),
         ("ftp://nas", []),
         ("http://", []),
     ])

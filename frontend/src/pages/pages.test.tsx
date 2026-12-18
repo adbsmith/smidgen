@@ -231,6 +231,8 @@ describe('in the iPhone app', () => {
     ({ available: true, connected: null, syncing: false, last: null, problem: null, ...changes });
   const key = { id: 4, name: 'iPhone app', created_at: '2026-12-18T18:00:00', last_used_at: null, last_summary: null, reads_diary: true };
 
+  const here = { person: 'alex', server: window.location.origin, token_id: 4 };
+
   let asked: { ask: string }[];
   let replies: Record<string, unknown>;
 
@@ -278,9 +280,9 @@ describe('in the iPhone app', () => {
     answers['POST /health/tokens'] = { ...key, token: 'sm_secret' };
     open('/settings/phone');
     const button = await screen.findByRole('button', { name: 'Connect Apple Health' });
-    replies.connect = health({ connected: { person: 'alex', token_id: 4 } });
+    replies.connect = health({ connected: here });
     replies.health = health({
-      connected: { person: 'alex', token_id: 4 }, last: { at: '2026-12-18T18:10:00Z', sent: '14 step counts', added: 3 },
+      connected: here, last: { at: '2026-12-18T18:10:00Z', sent: '14 step counts', added: 3 },
     });
     answers['GET /health/tokens'] = [key];
     await userEvent.click(button);
@@ -311,8 +313,21 @@ describe('in the iPhone app', () => {
     await waitFor(() => expect(asked).toContainEqual({ ask: 'food-changed' }));
   });
 
+  it('leaves another server’s key alone, whatever has its number here', async () => {
+    const android = { ...key, name: 'Android phone', reads_diary: false };
+    answers['GET /health/tokens'] = [android];
+    replies.health = health({ connected: { ...here, server: 'http://192.168.1.20:8082' } });
+    replies.disconnect = health();
+    open('/settings/phone');
+    expect(await screen.findByText(/This iPhone still syncs with/)).toHaveTextContent('http://192.168.1.20:8082');
+    expect(await screen.findByRole('button', { name: 'Disconnect Android phone' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(asked).toContainEqual({ ask: 'disconnect' }));
+    expect(sent).toEqual([]);
+  });
+
   it('disconnects Apple Health before signing out', async () => {
-    replies.health = health({ connected: { person: 'alex', token_id: 4 } });
+    replies.health = health({ connected: here });
     replies.disconnect = health();
     Object.assign(answers, {
       'GET /targets': [], 'DELETE /health/tokens/4': {}, 'POST /sign-out': {}, [`GET /diary/${today()}`]: emptyDay(today()),

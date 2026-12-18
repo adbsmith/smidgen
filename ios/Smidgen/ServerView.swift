@@ -59,6 +59,7 @@ struct ServerView: View {
             .frame(maxWidth: .infinity)
 
             Link("No server yet? Here’s how to set one up.", destination: URL(string: "https://github.com/adbsmith/smidgen")!)
+                .foregroundStyle(Color.accentColor)
                 .font(.footnote)
                 .padding()
         }

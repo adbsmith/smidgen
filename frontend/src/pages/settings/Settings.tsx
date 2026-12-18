@@ -2,7 +2,7 @@ import { ChevronRight, Download } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { useChangePassword, usePhoneTokens, useSession, useSignOut, useTargets } from '../../api';
+import { changeServer, useChangePassword, usePhoneTokens, useSession, useSignOut, useTargets } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
 import { Button, ErrorNote, PageHeader, TextField } from '../../components/ui';
@@ -53,7 +53,7 @@ export function Settings() {
             <span className="flex flex-wrap items-center justify-between gap-x-5">
               <span className="min-w-0 break-words">{window.location.origin}</span>
               <button
-                type="button" onClick={() => iphoneApp()!.changeServer()}
+                type="button" onClick={() => void changeServer()}
                 className="min-h-10 text-base font-bold text-berry"
               >
                 Use another server

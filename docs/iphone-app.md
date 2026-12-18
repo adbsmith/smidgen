@@ -23,7 +23,8 @@ You need:
 
 - A Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) 26 or later.
 - An iPhone with iOS 17 or later, and its cable.
-- An Apple Account. A free one is enough, with [some limits](#with-a-free-apple-account).
+- An Apple Account. A free one is enough, with
+  [a limit](#with-a-free-apple-account).
 - A Smidgen server that's up to date, and that the iPhone can reach. To use it
   away from home, you need [HTTPS](deployment.md#use-https) or a VPN such as
   Tailscale or WireGuard.
@@ -144,8 +145,13 @@ workouts from before that, disconnect Apple Health in Smidgen and connect it
 again.
 
 **It only syncs when I open it.** iOS decides when an app may run in the
-background. It does so less for apps you don't open often, in Low Power Mode,
-and not at all after you swipe the app away in the app switcher.
+background. It does so less for apps you don't open often and in Low Power Mode.
+It doesn't at all after you swipe the app away in the app switcher, or with
+**Settings > General > Background App Refresh** turned off.
+
+**The server has a new address.** In the app, choose **Use another server** and
+type in the new one. Then open **Settings > Phone health data**, disconnect
+Apple Health, and connect it again. Nothing is added twice.
 
 **The app doesn't open anymore.** The 7 days are over. See
 [With a free Apple Account](#with-a-free-apple-account).

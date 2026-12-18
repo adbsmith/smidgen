@@ -8,7 +8,7 @@ import { useShowError, useToast } from '../../components/Toast';
 import { Button, Checkbox, Choices, ErrorNote, IconButton, Loading } from '../../components/ui';
 import { momentText } from '../../lib/dates';
 import { bodyWeightText } from '../../lib/format';
-import { iphoneApp } from '../../lib/iphone';
+import { iphoneApp, keyHere } from '../../lib/iphone';
 import { connectLink, isOnlyThisComputer } from '../../lib/phone';
 import type { PhoneToken, Profile, ProfileInput } from '../../types';
 import { AppleHealth } from './AppleHealth';
@@ -19,7 +19,7 @@ type Kind = 'android' | 'iphone';
 export function Phone() {
   const { data: tokens, error } = usePhoneTokens();
   const { data: profile } = useProfile();
-  const thisPhone = useAppleHealth().data?.connected?.token_id;
+  const thisPhone = keyHere(useAppleHealth().data);
   const others = tokens?.filter((token) => token.id !== thisPhone) ?? [];
 
   return (

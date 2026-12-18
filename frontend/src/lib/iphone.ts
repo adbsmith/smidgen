@@ -10,8 +10,8 @@
 export interface AppleHealth {
   /** False on a device without Apple Health, or when the app was installed without permission for it */
   available: boolean;
-  /** Whose diary it's connected to, and with which key */
-  connected: { person: string; token_id: number } | null;
+  /** Whose diary it's connected to, on which server, and with which key there */
+  connected: { person: string; server: string; token_id: number } | null;
   syncing: boolean;
   last: {
     at: string;
@@ -50,6 +50,14 @@ const app = {
   foodChanged: () => void ask({ ask: 'food-changed' }).catch(() => {}),
   changeServer: () => void ask({ ask: 'change-server' }).catch(() => {}),
 };
+
+/**
+ * The key the app uses, if it's one of this server's. Keys are numbered on
+ * each server, so another server's key could have the number of someone
+ * else's phone here.
+ */
+export const keyHere = (status: AppleHealth | undefined) =>
+  (status?.connected?.server === window.location.origin ? status.connected.token_id : null);
 
 /** The app around this page, or null in a browser */
 export const iphoneApp = () => (handler() ? app : null);

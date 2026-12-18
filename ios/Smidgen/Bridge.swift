@@ -42,7 +42,6 @@ extension PageController: WKScriptMessageHandlerWithReply {
             health.syncSoon()
             return nil
         case "change-server":
-            health.disconnect()
             Settings.shared.server = nil
             return nil
         default:

@@ -43,11 +43,17 @@ function Connected({ status, person }: { status: Status; person: string }) {
   const showError = useShowError();
   const busy = sync.isPending || status.syncing;
   const { last } = status;
+  const { person: connectedTo, server } = status.connected!;
 
   return (
     <div className="space-y-4">
-      {status.connected!.person !== person && (
-        <p>This iPhone is connected to <b>{status.connected!.person}</b>’s diary.</p>
+      {server !== window.location.origin ? (
+        <p>
+          This iPhone still syncs with <b className="break-words">{server}</b>. To use this address instead, disconnect
+          it and connect it again.
+        </p>
+      ) : connectedTo !== person && (
+        <p>This iPhone is connected to <b>{connectedTo}</b>’s diary.</p>
       )}
       <ErrorNote error={status.problem} />
       <p role="status">

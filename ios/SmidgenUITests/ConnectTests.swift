@@ -7,6 +7,8 @@ final class ConnectTests: XCTestCase {
     private var page: XCUIElement { app.webViews.firstMatch }
     private let server = ProcessInfo.processInfo.environment["SMIDGEN_SERVER"] ?? "http://127.0.0.1:8082"
     private let bar = "Oat and almond bar"
+    /// The bar in the diary, which is named after everything on its line
+    private var loggedBar: XCUIElement { page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", bar)).firstMatch }
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -38,7 +40,7 @@ final class ConnectTests: XCTestCase {
     func test2Scanning() {
         openDiary()
         scanAndLog()
-        picture("5 logged")
+        picture("6 logged")
         // Stays signed in, and on the same server
         app.terminate()
         app.launchArguments = []
@@ -93,18 +95,18 @@ final class ConnectTests: XCTestCase {
     private func scanAndLog() {
         page.buttons["Add food"].firstMatch.tap()
         waitFor(page.buttons["Scan a barcode"])
+        picture("4 add")
         page.buttons["Scan a barcode"].tap()
         // The app's own camera opens by itself, and closes when it has read something
         waitFor(page.buttons["Add"], timeout: 30)
-        picture("4 scanned")
+        picture("5 scanned")
         page.buttons["Add"].tap()
-        waitFor(page.staticTexts[bar])
+        waitFor(loggedBar)
     }
 
     private func delete() {
-        let food = page.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", bar)).firstMatch
-        waitFor(food, timeout: 30)
-        food.tap()
+        waitFor(loggedBar, timeout: 30)
+        loggedBar.tap()
         waitFor(page.buttons["Delete"])
         page.buttons["Delete"].tap()
         waitFor(page.staticTexts["Deleted \(bar)"])
@@ -124,10 +126,10 @@ final class ConnectTests: XCTestCase {
         page.links.containing(NSPredicate(format: "label BEGINSWITH 'Phone health data'")).firstMatch.tap()
         let connect = page.buttons["Connect Apple Health"]
         waitFor(connect)
-        picture("6 connect")
-        allowAppleHealth(by: connect, picture: "7 permission")
+        picture("7 connect")
+        allowAppleHealth(by: connect, picture: "8 permission")
         waitFor(page.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Last synced'")).firstMatch, timeout: 90)
-        picture("8 connected")
+        picture("9 connected")
     }
 
     private func checkTheDiaryHasTheActivity() throws {

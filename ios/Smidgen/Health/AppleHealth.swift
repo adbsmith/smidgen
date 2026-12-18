@@ -60,13 +60,15 @@ final class AppleHealth {
     func status() async -> [String: Any] {
         var connected: [String: Any]?, last: [String: Any]?
         if let connection {
-            connected = ["person": connection.person, "token_id": connection.keyID]
+            connected = [
+                "person": connection.person, "server": connection.server.url.absoluteString, "token_id": connection.keyID,
+            ]
         }
         if let sync = connection?.last {
             last = ["at": sync.at.formatted(.iso8601), "sent": sync.sent, "added": sync.added]
         }
         return [
-            "available": await isAvailable(), "syncing": running != nil,
+            "available": await isAvailable(), "syncing": running != nil || waiting != nil,
             "connected": connected ?? NSNull(), "last": last ?? NSNull(), "problem": problem ?? NSNull(),
         ]
     }
