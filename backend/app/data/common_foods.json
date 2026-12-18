@@ -236,7 +236,7 @@
   {"names": ["whole wheat bread", "wheat bread"], "ref": "sr:18075"},
   {"names": ["sourdough", "sourdough bread", "french bread", "baguette", "ciabatta", "italian bread"], "ref": "sr:18029"},
   {"names": ["rye bread"], "ref": "sr:18060"},
-  {"names": ["multigrain bread"], "ref": "sr:18035"},
+  {"names": ["multi-grain bread", "multigrain bread"], "ref": "sr:18035"},
   {"names": ["pita", "pita bread"], "ref": "sr:18041"},
   {"names": ["naan", "naan bread"], "ref": "sr:28307"},
   {"names": ["tortilla", "flour tortilla"], "ref": "sr:18364"},
@@ -416,6 +416,6 @@
   {"names": ["pizza", "cheese pizza"], "ref": "sr:21224"},
   {"names": ["pepperoni pizza"], "ref": "sr:22903"},
   {"names": ["cheeseburger"], "ref": "sr:21091"},
-  {"names": ["hamburger", "burger"], "ref": "sr:21109"},
+  {"names": ["hamburger", "burger"], "ref": "sr:21108"},
   {"names": ["chocolate chip cookie", "cookie"], "ref": "sr:18159"}
 ]

@@ -64,7 +64,8 @@ UNDETERMINED_UNIT = "9999"
 def _rows(archive: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
     """The rows of one CSV file, wherever it is in the zip. Nothing if it isn't there."""
     for member in archive.namelist():
-        if member.rsplit("/", 1)[-1].lower() == name:
+        # Zips made on Windows may have the wrong kind of slash
+        if re.split(r"[/\\]", member)[-1].lower() == name:
             with archive.open(member) as raw:
                 yield from csv.DictReader(io.TextIOWrapper(raw, "utf-8-sig", newline=""))
             return
@@ -174,6 +175,7 @@ def _tidy_servings(food: dict[str, Any]) -> list[dict[str, Any]]:
 def read_zip(path: Path) -> list[dict[str, Any]]:
     """Read the foods in one of USDA's CSV downloads."""
     with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
         categories = {row["id"]: row["description"] for row in _rows(archive, "food_category.csv")}
         numbers = {
             row["id"]: _nutrient_number(row["nutrient_nbr"])
@@ -219,8 +221,8 @@ def read_zip(path: Path) -> list[dict[str, Any]]:
     if not result:
         # Most likely, the layout of the files has changed
         logger.warning(
-            "Found no foods in %s. food.csv has %s; %s of them with an NDB number, and %s of those with calories",
-            path.name, dict(kinds) or "nothing", len(foods), len(result),
+            "Found no foods in %s (%s bytes). It has %s. food.csv lists %s. Foods with an NDB number: %s",
+            path.name, path.stat().st_size, ", ".join(names) or "no files", dict(kinds) or "nothing", len(foods),
         )
     return result
 
