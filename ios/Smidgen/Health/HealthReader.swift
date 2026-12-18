@@ -34,7 +34,16 @@ struct HealthReader {
 
     /// Sends what's new since the last time
     func send(to server: HealthServer, for connection: inout AppleHealth.Connection) async throws -> String {
-        let first = Day.start(daysAgo: Self.daysToSend(since: connection.last?.at))
+        let limit = try await findLimit()
+        var last = connection.last?.at
+        if let before = connection.limit, (limit ?? .distantPast) < before {
+            // There's more to read than the last time, which continuing from there would miss
+            last = nil
+            connection.weightsRead = nil
+            connection.workoutsRead = nil
+        }
+
+        let first = Self.firstDay(since: last, limit: limit)
         let steps = try await totals(of: Self.steps, in: .count(), since: first)
         let calories = try await totals(of: Self.activeCalories, in: .kilocalorie(), since: first)
         var delivery = HealthDelivery()
@@ -59,7 +68,26 @@ struct HealthReader {
         // Only now, so anything that didn't arrive is sent again
         connection.weightsRead = try Self.data(weights.newAnchor)
         connection.workoutsRead = try Self.data(workouts.newAnchor)
+        connection.limit = limit
         return received
+    }
+
+    /// Since iOS 27, someone can share only the last 30 days and what comes after. Everything from before that
+    /// looks as if it isn't there. This is when it begins, or nil if there's no limit.
+    private func findLimit() async throws -> Date? {
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) {
+            return try await store.earliestAuthorizedSampleDate(for: Self.types).values.max()
+        }
+        #endif
+        return nil
+    }
+
+    /// The first day to send totals for. The day that a limit falls on is left out, because part of it is missing.
+    static func firstDay(since last: Date?, limit: Date?) -> Date {
+        let first = Day.start(daysAgo: daysToSend(since: last))
+        guard let limit, limit > first else { return first }
+        return Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: 1, to: limit)!)
     }
 
     /// How many days back to send totals for. Two weeks at least, because a watch can be late with its part,

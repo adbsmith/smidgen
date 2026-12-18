@@ -37,7 +37,7 @@ struct TestingView: View {
         }
     }
 
-    /// Yesterday: 7,500 steps, 410 active calories, 82.4 kg, and a run of 5 km
+    /// Yesterday: 7,500 steps, 410 active calories, 82.4 kg, and a run of 5 km. 60 days ago: 2,000 steps.
     private func fill() async throws {
         let steps = HKQuantityType(.stepCount), energy = HKQuantityType(.activeEnergyBurned)
         let weight = HKQuantityType(.bodyMass), distance = HKQuantityType(.distanceWalkingRunning)
@@ -52,6 +52,7 @@ struct TestingView: View {
             sample(weight, 82.4, .gramUnit(with: .kilo), 7, 7),
             sample(steps, 3000, .count(), 9, 10), sample(steps, 4500, .count(), 18, 18.5),
             sample(energy, 90, .kilocalorie(), 9, 10),
+            sample(steps, 2000, .count(), 12 - 59 * 24, 13 - 59 * 24),
         ])
 
         let configuration = HKWorkoutConfiguration()

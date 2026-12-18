@@ -7,6 +7,7 @@ final class ConnectTests: XCTestCase {
     private var page: XCUIElement { app.webViews.firstMatch }
     private let server = ProcessInfo.processInfo.environment["SMIDGEN_SERVER"] ?? "http://127.0.0.1:8082"
     private let bar = "Oat and almond bar"
+    private let isIOS27 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
     /// The bar in the diary, which is named after everything on its line
     private var loggedBar: XCUIElement { page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", bar)).firstMatch }
 
@@ -109,7 +110,10 @@ final class ConnectTests: XCTestCase {
         waitFor(loggedBar, timeout: 240)
         print("Asking for the diary again took \(Int(Date.now.timeIntervalSince(start))) seconds")
         // Dinner is at the bottom, behind the links to the other pages
-        page.swipeUp()
+        for _ in 1...5 where loggedBar.frame.maxY > page.links["Foods"].firstMatch.frame.minY {
+            page.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+        }
         loggedBar.tap()
         waitFor(page.buttons["Delete"])
         page.buttons["Delete"].tap()
@@ -137,9 +141,17 @@ final class ConnectTests: XCTestCase {
     }
 
     private func checkTheDiaryHasTheActivity() throws {
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: .now)!
-        let day = yesterday.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-        let activity = try XCTUnwrap(ask("diary/\(day)")["activity"] as? [String: Any])
+        func getActivity(daysAgo: Int) throws -> [String: Any] {
+            let date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
+            let day = date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+            return try XCTUnwrap(ask("diary/\(day)")["activity"] as? [String: Any])
+        }
+        // With iOS 27, only the last 30 days were shared
+        let before = try getActivity(daysAgo: 60)["steps"] as? Double
+        print("Steps 60 days ago: \(before ?? 0)")
+        XCTAssertEqual(before, isIOS27 ? nil : 2000)
+
+        let activity = try getActivity(daysAgo: 1)
         XCTAssertEqual(activity["steps"] as? Double, 7500)
         XCTAssertEqual(activity["active_kcal"] as? Double, 410)
         XCTAssertEqual(activity["weight_kg"] as? Double, 82.4)
@@ -172,27 +184,41 @@ final class ConnectTests: XCTestCase {
         XCTFail("\(element) didn’t show up", line: line)
     }
 
-    /// Presses a button that asks for Apple Health, and allows everything in the sheet iOS shows then.
-    ///
-    /// On a slow machine, iOS can give up before its sheet is there, so this asks again a few times.
+    /// Presses a button that asks for Apple Health, and allows everything on the sheet iOS shows then
     private func allowAppleHealth(by button: XCUIElement, picture name: String? = nil) {
-        // iOS 27 has other words for it than the versions before
-        let everything = NSPredicate(format: "label == 'Turn On All' OR label BEGINSWITH 'Select All'")
-        let text = app.staticTexts.matching(everything).firstMatch, choice = app.buttons.matching(everything).firstMatch
-        for attempt in 1...8 where !text.exists && !choice.exists {
+        let all = app.staticTexts.matching(NSPredicate(format: "label == 'Turn On All' OR label BEGINSWITH 'Select All'")).firstMatch
+        // On a slow machine, iOS can give up before its sheet is there
+        for attempt in 1...8 where !all.exists {
             print("Asking for Apple Health, try \(attempt)")
             if button.isHittable { button.tap() }
-            for _ in 1...30 where !text.exists && !choice.exists { Thread.sleep(forTimeInterval: 1) }
+            for _ in 1...30 where !all.exists { Thread.sleep(forTimeInterval: 1) }
         }
-        if choice.exists { choice.tap() } else { waitFor(text); text.tap() }
+        waitFor(all)
+        all.tap()
         if let name { picture(name) }
-        for round in 1...5 {
-            Thread.sleep(forTimeInterval: 2)
-            picture("sheet \(round)")
-            print("SHEET \(round)\n\(app.debugDescription)\nEND OF SHEET")
-            guard let next = ["Allow", "Continue", "Next", "Done"].map({ app.buttons[$0].firstMatch }).first(where: { $0.exists && $0.isHittable }) else { break }
+        guard isIOS27 else { return app.buttons["Allow"].firstMatch.tap() }
+
+        // iOS 27 has the button at the end of the list, and asks on a second page how far back the app may look
+        let sheet = app.navigationBars["Health Access"], last30Days = text(startingWith: "Past 30 Days")
+        let next = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label IN {'Continue', 'Allow'} AND (elementType == %d OR elementType == %d)",
+            XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.button.rawValue
+        )).firstMatch
+        for number in 1...4 where sheet.exists {
+            if last30Days.exists { last30Days.tap() }
+            // Away from the screen, it says it's at the left edge
+            for _ in 1...12 where !next.exists || next.frame.minX < 60 { app.swipeUp(velocity: .fast) }
+            picture("sheet \(number)")
+            print("SHEET \(number)\n\(app.debugDescription)\nEND OF SHEET")
             next.tap()
+            Thread.sleep(forTimeInterval: 3)
         }
+        picture("after the sheet")
+        print("SHEET after\n\(app.debugDescription)\nEND OF SHEET")
+    }
+
+    private func text(startingWith start: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
 
     private func picture(_ name: String) {

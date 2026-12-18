@@ -37,6 +37,14 @@ struct HealthTests {
         #expect(days(ago: 900) == 365)
     }
 
+    @Test func aDayThatIsOnlyPartlySharedIsLeftOut() {
+        // Some time during that day
+        let limit = Day.start(daysAgo: 30).addingTimeInterval(15 * 3600)
+        #expect(HealthReader.firstDay(since: nil, limit: limit) == Day.start(daysAgo: 29))
+        #expect(HealthReader.firstDay(since: .now, limit: limit) == Day.start(daysAgo: 14))
+        #expect(HealthReader.firstDay(since: nil, limit: nil) == Day.start(daysAgo: 365))
+    }
+
     @Test func theServerGetsTheNamesItKnows() throws {
         var delivery = HealthDelivery()
         delivery.days = [.init(date: "2026-12-17", steps: 7500, activeCalories: 410)]

@@ -23,6 +23,8 @@ final class AppleHealth {
         /// Where reading weights and workouts left off
         var weightsRead: Data?
         var workoutsRead: Data?
+        /// Apple Health from before this wasn't shared the last time
+        var limit: Date?
         var last: Sync?
     }
 
@@ -86,7 +88,11 @@ final class AppleHealth {
     }
 
     func connect(to server: Server, key: String, id: Int, person: String) async throws {
-        try await store.requestAuthorization(toShare: FoodWriter.types, read: HealthReader.types)
+        do {
+            try await store.requestAuthorization(toShare: FoodWriter.types, read: HealthReader.types)
+        } catch let error as HKError where error.code == .errorAuthorizationDenied || error.code == .errorUserCanceled {
+            throw Problem("Apple Health wasn’t connected, because you didn’t allow it.")
+        }
         Keychain.key = key
         problem = nil
         connection = Connection(server: server, person: person, keyID: id)
