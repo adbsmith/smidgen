@@ -9,11 +9,11 @@ final class ConnectTests: XCTestCase {
     private var page: XCUIElement { app.webViews.firstMatch }
     private let server = ProcessInfo.processInfo.environment["SMIDGEN_SERVER"] ?? "http://127.0.0.1:8082"
 
-    override func setUp() {
+    override func setUp() async throws {
         continueAfterFailure = false
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         if testRun?.hasSucceeded == false {
             picture("failed")
             print(app.debugDescription)
