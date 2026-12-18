@@ -1,0 +1,138 @@
+# Troubleshooting
+
+This page lists common problems with Nutrition Tracker and how to fix them. The
+commands assume the Docker setup from the [deployment guide](deployment.md), and
+run in the project folder.
+
+Most problems leave a message in the app's log. To follow it:
+
+```bash
+docker compose logs --follow nutrition-tracker
+```
+
+## The container doesn't start
+
+Check its status and the end of its log:
+
+```bash
+docker compose ps
+docker compose logs --tail 30 nutrition-tracker
+```
+
+| Message | Fix |
+|---|---|
+| `port is already allocated` | Another program uses port 8082. Stop it, or [change the port](deployment.md#change-the-port). |
+| `unable to open database file` | The app can't write to its data folder. If you replaced the volume with a folder on the server, give it to the user the app runs as: `sudo chown 1000:1000 FOLDER`. |
+
+## Search finds nothing, or the USDA foods couldn't be downloaded
+
+The app downloads the USDA foods the first time it starts, and shows a note
+until they're ready. If that fails, an admin sees **Try again** in the note.
+
+Check that the server can reach the USDA:
+
+```bash
+docker compose exec nutrition-tracker python -c "import httpx2; print(httpx2.head('https://fdc.nal.usda.gov').status_code)"
+```
+
+If it can't, you can bring the files over by hand. On a computer that can,
+download the CSV files of **SR Legacy** and **Foundation Foods** from the
+[USDA's download page](https://fdc.nal.usda.gov/download-datasets). Then load
+them, with your files' names:
+
+```bash
+docker compose cp sr_legacy.zip nutrition-tracker:/tmp/
+docker compose cp foundation.zip nutrition-tracker:/tmp/
+docker compose exec nutrition-tracker python -m app.sources.usda load /tmp/sr_legacy.zip /tmp/foundation.zip
+```
+
+## You can't sign in
+
+**On a new installation:** there's no default account. Open the app and create
+the first one, which becomes the administrator.
+
+**If you forgot your password:** ask an admin to set a new one under
+**Settings > People**.
+
+**If you're the only admin:** set a new password from the command line, with
+your username in place of `NAME`. Your data isn't affected.
+
+```bash
+docker compose exec nutrition-tracker python -m app.manage password NAME
+```
+
+**If it says you've tried too many times:** wait 15 minutes, or restart the app
+with `docker compose restart`. If everyone is locked out at once, [set
+FORWARDED_ALLOW_IPS](deployment.md#set-forwarded_allow_ips).
+
+**If signing in seems to work but you're asked again:** `FORCE_HTTPS` is on, and
+you've opened the app with `http`. Use the `https` address, or turn the setting
+off.
+
+## The camera doesn't start
+
+- **"The live camera needs a secure (https) address":** browsers only give the
+  camera to pages with an `https` address. [Use HTTPS](deployment.md#use-https),
+  or take a photo of the barcode instead.
+- **"The app isn't allowed to use the camera":** you or the browser blocked it.
+  Press the icon next to the address, and allow the camera. On an iPhone, also
+  check **Settings > Apps > Safari > Camera**.
+
+## A barcode isn't found
+
+- **"This product isn't in the database":** nobody has added it to Open Food
+  Facts yet, or it's there without any nutrition facts. Add it from its label,
+  and it works from then on. With an [FDC_API_KEY](deployment.md#settings), the
+  app also looks in the USDA's branded foods, which has many American products.
+- **"The food database can't be reached":** Open Food Facts may be down, which
+  happens now and then. Try again later, or check that the server has internet
+  access.
+
+## Mealie doesn't work
+
+The app says what went wrong when you open **Recipes > From Mealie**.
+
+| Message | Fix |
+|---|---|
+| Couldn't reach Mealie | Check `MEALIE_URL`. It has to work from inside the container, so `localhost` doesn't. Use the server's IP address. |
+| Mealie didn't accept the API token | Make a new token in Mealie and update `MEALIE_API_TOKEN`. |
+| The answer isn't from Mealie | `MEALIE_URL` leads somewhere else, such as a sign-in page in front of Mealie. Use Mealie's own address and port. |
+
+After you change `.env`, run `docker compose up -d`.
+
+## Phone data doesn't arrive
+
+Open **Settings > Phone health data** to see what each phone last sent.
+
+1. **Nothing received yet:** open the app's address in the phone's browser. If
+   that doesn't work, the phone can't reach your server, for example because
+   it's not on your Wi-Fi.
+1. Check that the address in the phone's app ends in `/api/health/import`.
+1. Look for the phone's requests in the app's log:
+
+    | In the log | What it means |
+    |---|---|
+    | `"POST /api/health/import HTTP/1.1" 200` | It worked |
+    | `401` | The key is wrong. Disconnect the phone and set it up again. |
+    | `413` | Too much at once. Send a shorter time range. If this comes from nginx, raise `client_max_body_size`. |
+    | `422` | The data isn't in a format the app knows. On an iPhone, check that the format is **JSON**. |
+    | Nothing | The request didn't get here. Check the address, and any proxy in between. |
+
+**The steps are too high:** two apps on the phone may count the same steps. Pick
+one source for steps in Health Connect or Apple Health.
+
+## The numbers look wrong
+
+- **A food:** open it and compare it with its label. Products come from Open
+  Food Facts, where people sometimes mistype. Press **Copy** or **Change** to
+  correct it.
+- **A recipe from Mealie:** open it, and look for an ingredient with far too
+  many calories. Its amount, unit, or food is probably wrong.
+- **Vitamins are low every day:** products from a barcode often have no vitamin
+  data. Press a nutrient with a **+** to see which foods it's missing for. For
+  simple foods, log the USDA's version instead.
+
+## Ask for help
+
+If none of this helps, open an issue with what you did, what you expected, and
+the end of the log. Remove anything private first.

@@ -187,7 +187,7 @@ function IphoneSteps({ token }: { token: string }) {
         <p>
           With Apple’s Shortcuts instead, use “Get Contents of URL” with the same address and header, the method POST,
           and JSON with <code>date</code>, <code>steps</code>, <code>active_calories</code>, <code>weight</code>, and{' '}
-          <code>weight_unit</code>. All but the date can be left out.
+          <code>weight_unit</code>. Send only what you have. Without a date, it counts for today.
         </p>
         <OnlyOnce />
       </li>

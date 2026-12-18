@@ -1,0 +1,161 @@
+# User guide
+
+This guide explains how to use Nutrition Tracker. For installing it, see the
+[deployment guide](deployment.md).
+
+## Set your targets
+
+The first time you sign in, the app asks for your sex, birth date, height, and
+weight, how active you are, and whether you want to lose, keep, or gain weight.
+You can skip this, and change it later under **Settings > Profile and goal**.
+
+- **Calories** start from what your body uses at rest (the Mifflin–St Jeor
+  equation), times a factor for your activity, plus or minus your goal. About a
+  pound a week is 550 calories a day. The target doesn't go below 1,200
+  calories for women or 1,500 for men, and doesn't aim for weight loss if
+  you're under 19, pregnant, breastfeeding, or already light for your height.
+- **Protein, carbohydrate, and fat** are a share of those calories: 20%, 50%,
+  and 30%, unless you change that.
+- **Vitamins and minerals** are the recommended amounts for your age and sex.
+- **Without a profile,** you get the general amounts that food labels use, for
+  2,000 calories.
+
+To set a target or a limit yourself, open **Settings > Daily targets** and
+press the nutrient.
+
+The calories are an estimate. If your weight doesn't go the way you expect
+after a few weeks, change the target by 100 or 200 calories.
+
+## Log what you eat
+
+1. In the diary, press **+** next to a meal. On a phone, the large **+** picks
+   the meal from the time of day, and you can change it at the top.
+1. Pick a food you've had before, or search for one. The **+** next to a recent
+   food logs it right away, with the same amount as last time.
+1. Fill in how much you had. Amounts can be written as `1.5`, `1 1/2`, or `1½`.
+1. Press **Add**.
+
+To change or delete something, press it in the diary. To log for another day,
+use the arrows or press the date.
+
+If you know roughly how many calories something had but not what was in it,
+press **Just log calories**. If today looks like yesterday, press **Copy
+yesterday** on an empty day.
+
+Search finds everyday names such as "egg" or "brown rice" first. The USDA's own
+names are longer: "Egg, whole, cooked, hard-boiled" is a boiled egg. Pick the
+raw or the cooked version to match how you measured it.
+
+## Scan a barcode
+
+Press the barcode button next to the search box. You can:
+
+- hold the barcode in front of the camera,
+- take a photo of it, or pick one, or
+- type the number.
+
+The live camera only works when the app has an `https` address, which is a rule
+of browsers. A photo works either way.
+
+The first scan of a product looks it up in Open Food Facts, which people like
+you fill in, so check the numbers against the label. After that it's on your
+server. If a product isn't there, you can add it from its label, and its
+barcode works from then on.
+
+## Add your own foods
+
+Open **Foods > New food** and copy the label:
+
+- **Serving size** is what the label says, such as 2 cookies that weigh 30 g.
+  Without a weight, you can only log the food by the serving.
+- **Vitamins and minerals** can be typed as a percentage, such as `15%`, the
+  way labels show them.
+- **Leave out** what the label doesn't say. The app then knows that it's
+  missing, which isn't the same as zero.
+
+USDA foods can't be changed. To correct one, open it, press **Copy**, and
+change the copy.
+
+## Read the Nutrition Facts
+
+The line under each nutrient fills up as you get closer to your target.
+
+| What you see | What it means |
+|---|---|
+| A black line | How far along you are |
+| A green line and a check mark | You've reached the target |
+| A red line and **Over limit** | You're past the upper limit |
+| **% of limit** | There's nothing to reach, only a most to have, as for sodium |
+| **+** after an amount | Some foods have no data for this nutrient, so the real amount is probably higher |
+
+Press a nutrient to see which foods it came from, and which ones have no data
+for it. Products from a barcode usually only have what's on their label, so a
+day with many of them can look lower in vitamins than it was.
+
+## Make a recipe
+
+1. Open **Recipes > New recipe**.
+1. Add each ingredient with its amount. Use the raw version of anything you
+   weigh before cooking; here, "rice" means uncooked rice.
+1. Fill in how many servings it makes.
+1. If you've weighed the finished dish, fill in **Weight when cooked**. You can
+   then log it by weight as well as by the serving.
+
+Recipes show up when you search for a food. A recipe can also be an ingredient
+of another one.
+
+When you change a food or a recipe, what you've already logged stays as it was.
+To correct that too, check **Also correct it where it's already logged**.
+
+## Bring over a recipe from Mealie
+
+This needs a [connection to Mealie](deployment.md#connect-mealie). Open
+**Recipes > From Mealie** and pick a recipe. There are two ways to get its
+nutrients:
+
+- **Its ingredients:** the app matches each one to a food and works out the
+  weight. Gray rows need a look, for example because a "pack" could weigh
+  anything. Ingredients without an amount, such as "salt to taste", are left
+  out unless you fill one in. If the recipe also comes with nutrition facts,
+  the app shows how close the two are.
+- **Its nutrition facts:** quicker, but with few vitamins and minerals.
+
+The app remembers which foods you pick and what a pack weighs, so the next
+recipe needs less checking. If a recipe changes in Mealie, open it here and
+press **Import it again from Mealie**.
+
+## See trends
+
+**Trends** shows your calories and any nutrient over 7 days to a year, and your
+weight and steps if [your phone sends them](phone-health.md). Longer times are
+shown by the week.
+
+Averages only count days with something logged, so a day you forgot doesn't
+pull them down. The label on the same page shows your average day, which says
+more about vitamins than any single day: nobody needs all of them every day.
+
+## Put it on your phone's home screen
+
+- **Android (Chrome):** open the app's address, then pick **Add to Home
+  screen** from the menu.
+- **iPhone (Safari):** open the app's address, press **Share**, then **Add to
+  Home Screen**.
+
+With an `https` address, it then opens like an app of its own. On Android, you
+can also press and hold its icon to add a food or scan a barcode straight away.
+
+## Let other people use it
+
+Admins can add people under **Settings > People**. Everyone has their own
+diary, targets, and phone data. Nobody else can see those in the app, not even
+an admin.
+Foods and recipes are shared. Only the person who added one, or an admin, can
+change it.
+
+If someone forgets their password, an admin can set a new one on the same page.
+
+## Download your diary
+
+Under **Settings > Your data**, you can download everything you've logged as a
+CSV file, for a spreadsheet: one with a row for each food, and one with a row
+for each day. An empty cell means there's no data, not zero.

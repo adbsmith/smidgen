@@ -1,0 +1,19 @@
+# Only backend/ and frontend/ go into the image
+*
+!backend/
+!frontend/
+
+# Not what's made or only used while working on the app
+backend/tests/
+backend/requirements-dev.txt
+backend/ruff.toml
+backend/app/static/
+backend/data/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+frontend/node_modules/
+frontend/dist/
+**/*.test.ts
+**/*.test.tsx
+**/.env

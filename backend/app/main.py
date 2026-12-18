@@ -113,7 +113,7 @@ def load_foods(_: User = Depends(current_admin)) -> dict:
     return {"status": "loading"}
 
 
-@app.get("/health", include_in_schema=False)
+@app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
 def health() -> PlainTextResponse:
     """For Docker's health check."""
     with db.engine.connect() as connection:
@@ -126,7 +126,7 @@ def unknown_api_path(path: str, _: User = Depends(current_user)):
     raise HTTPException(404, "There's nothing at that address.")
 
 
-@app.get("/{path:path}", include_in_schema=False)
+@app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def front_end(path: str) -> FileResponse:
     """The front end's files, and its page for every other address, which it handles itself."""
     root = settings.static_dir.resolve()

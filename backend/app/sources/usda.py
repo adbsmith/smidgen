@@ -8,6 +8,7 @@ downloads the originals the first time it starts.
 
     python -m app.sources.usda build FILE.zip [FILE.zip ...]   make the compact file
     python -m app.sources.usda load [FILE.zip ...]             load foods into the database now
+    python -m app.sources.usda check                           check that everyday names still lead to a food
 
 Download page: https://fdc.nal.usda.gov/download-datasets
 """
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Session
 from .. import __version__, db
 from ..models import AppState, Food, Serving
 from ..nutrients import NUTRIENTS, OMEGA_3, OMEGA_6, clean
-from ..search import normalize, words
+from ..search import COMMON_FOODS, normalize, words
 
 logger = logging.getLogger(__name__)
 
@@ -228,6 +229,11 @@ def download(folder: Path) -> list[Path]:
         for name in DOWNLOADS:
             path = folder / name
             with client.stream("GET", BASE_URL + name) as response, path.open("wb") as file:
+                if response.status_code == 404 and paths:
+                    # A release of Foundation Foods may be taken down one day.
+                    # SR Legacy, which comes first, is final and has nearly everything.
+                    logger.warning("USDA doesn't have %s anymore, so those foods are left out", name)
+                    continue
                 response.raise_for_status()
                 for chunk in response.iter_bytes():
                     file.write(chunk)
@@ -331,9 +337,12 @@ def ensure_loaded() -> None:
                 version = "+".join(Path(name).stem for name in DOWNLOADS)
             count = load_foods(session, foods, version)
             logger.info("Loaded %s USDA foods", count)
-        except Exception:
+        except Exception as error:
             session.rollback()
-            logger.exception("Couldn't load the USDA foods")
+            if isinstance(error, httpx2.HTTPError):
+                logger.error("Couldn't download the USDA foods (%s). Press Try again in the app, or restart it.", error)
+            else:
+                logger.exception("Couldn't load the USDA foods")
             if state.get("status") != "ready":
                 set_state(session, "usda_foods", {"status": "failed"})
                 session.commit()
@@ -343,6 +352,13 @@ def ensure_loaded_in_background() -> threading.Thread:
     thread = threading.Thread(target=ensure_loaded, name="load-usda-foods", daemon=True)
     thread.start()
     return thread
+
+
+def lost_names(session: Session) -> list[str]:
+    """Everyday names in common_foods.json that lead to a food the database doesn't have."""
+    known = set(session.scalars(select(Food.source_ref).where(Food.source == "usda", Food.hidden.is_(False))))
+    entries = json.loads(COMMON_FOODS.read_text())
+    return [f"{entry['names'][0]} ({entry['ref']})" for entry in entries if entry["ref"] not in known]
 
 
 def main(arguments: list[str]) -> int:
@@ -369,6 +385,11 @@ def main(arguments: list[str]) -> int:
                 ensure_loaded()
                 print(foods_state(session))
         return 0
+    if action == "check":
+        with db.SessionLocal() as session:
+            lost = lost_names(session)
+        print("\n".join(["Not in the USDA foods:", *lost]) if lost else "Every everyday name leads to a food")
+        return 1 if lost else 0
     print(__doc__, file=sys.stderr)
     return 2
 

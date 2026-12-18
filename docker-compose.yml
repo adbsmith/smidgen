@@ -1,0 +1,23 @@
+services:
+  nutrition-tracker:
+    build: .
+    container_name: nutrition-tracker
+    ports:
+      - "8082:8000"
+    volumes:
+      # The database. Anything else in the container is lost when it's rebuilt.
+      - nutrition-data:/data
+    environment:
+      # Settings from your .env file. Only the ones listed here reach the app.
+      - MEALIE_URL=${MEALIE_URL:-}
+      - MEALIE_API_TOKEN=${MEALIE_API_TOKEN:-}
+      - FDC_API_KEY=${FDC_API_KEY:-}
+      - OPEN_FOOD_FACTS=${OPEN_FOOD_FACTS:-true}
+      - CONTACT_EMAIL=${CONTACT_EMAIL:-}
+      - FORCE_HTTPS=${FORCE_HTTPS:-}
+      # Which address may say who a request is really from. See .env.example.
+      - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    restart: unless-stopped
+
+volumes:
+  nutrition-data:

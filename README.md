@@ -1,0 +1,87 @@
+# Nutrition Tracker
+
+Nutrition Tracker is a self-hosted food diary, in the spirit of Cronometer: it
+counts every vitamin and mineral, not just calories. You log what you eat, and
+a Nutrition Facts label fills up toward your own daily targets.
+
+![The diary, with a day's meals on the left and its Nutrition Facts on the right](docs/images/diary.png)
+
+## Features
+
+- **Food diary:** search about 8,000 foods from the USDA, or log again what you
+  had before. Each food has up to 56 nutrients.
+- **Your own targets:** calories from your body, activity, and goal, and the
+  recommended amount of each vitamin and mineral for your age and sex. Any of
+  them can be changed.
+- **Barcodes:** scan a product with your phone, and its label comes from
+  [Open Food Facts](https://world.openfoodfacts.org).
+- **Your own foods and recipes:** type in a label, or add up what goes into a
+  dish and log it by the serving.
+- **Mealie:** bring over recipes from [Mealie](https://mealie.io), with each
+  ingredient matched to a food.
+- **Phone health data:** steps, active calories, weight, and workouts from
+  Health Connect or Apple Health.
+- **Trends:** any nutrient, your weight, and your steps, over a week to a year.
+- **Several people:** everyone has a private diary. Foods and recipes are
+  shared, so a product only has to be added once.
+
+It works on phones, where you can put it on the home screen, and follows your
+light or dark preference. Your diary never leaves your server.
+
+![On a phone: the diary, adding a food, the day's nutrients, and trends](docs/images/phone.png)
+
+## Quick start
+
+To run Nutrition Tracker with Docker:
+
+1. Get the code:
+
+    ```bash
+    git clone https://github.com/adbsmith/nutrition-tracker.git
+    cd nutrition-tracker
+    ```
+
+1. Start the app:
+
+    ```bash
+    docker compose up -d
+    ```
+
+1. Open `http://localhost:8082` and create the first account. That account is
+   the administrator; there's no default username or password.
+
+The first start downloads the USDA foods, which takes a minute or two. To
+connect Mealie, use HTTPS, or change other settings, see the
+[deployment guide](docs/deployment.md).
+
+## Documentation
+
+| Guide | What's in it |
+|---|---|
+| [User guide](docs/user-guide.md) | Targets, logging, barcodes, foods, recipes, Mealie, and trends |
+| [Phone health data](docs/phone-health.md) | Connecting an Android phone or an iPhone, and sending data from a script |
+| [Deployment guide](docs/deployment.md) | Installing, every setting, HTTPS, backups, and updates |
+| [Troubleshooting](docs/troubleshooting.md) | Fixes for common problems, including a forgotten password |
+| [Development guide](docs/development.md) | Running the app and its tests, the project layout, and how the data works |
+
+## Where the numbers come from
+
+- **Foods:** [USDA FoodData Central](https://fdc.nal.usda.gov) (SR Legacy and
+  Foundation Foods), which is in the public domain.
+- **Products:** [Open Food Facts](https://world.openfoodfacts.org), under the
+  [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), and
+  the USDA's branded foods if you add a key.
+- **Targets:** the Dietary Reference Intakes of the US National Academies, and
+  the Mifflin–St Jeor equation for calories.
+
+The targets are for healthy people in general. They aren't medical advice; if
+you have a condition that affects what you should eat, use the numbers from
+your doctor or dietitian.
+
+## Built with
+
+[FastAPI](https://fastapi.tiangolo.com), [SQLite](https://www.sqlite.org) with
+[SQLAlchemy](https://www.sqlalchemy.org), [React](https://react.dev),
+[Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com),
+[ZXing](https://github.com/Sec-ant/zxing-wasm) for barcodes, and the typeface
+[Public Sans](https://public-sans.digital.gov).

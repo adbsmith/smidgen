@@ -1,0 +1,37 @@
+# Dependabot opens pull requests to keep what the app is built on up to date.
+# Minor and patch updates come together; each new major version comes on its
+# own, because it's more likely to need changes.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    # Leave a range such as "pytest>=8.0" alone while it allows the new version
+    versioning-strategy: increase-if-necessary
+    groups:
+      python-packages:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      npm-packages:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

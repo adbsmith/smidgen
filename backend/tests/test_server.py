@@ -29,6 +29,7 @@ def test_every_page_gets_the_front_end(anonymous, pages):
     assert "immutable" in anonymous.get("/assets/app-1a2b3c.js").headers["cache-control"]
     assert anonymous.get("/icon.svg").headers["cache-control"] == "no-cache"
     assert anonymous.get("/assets/gone.js").status_code == 404, "a missing script must not come back as a page"
+    assert anonymous.head("/").status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/../secret.txt", "/..%2fsecret.txt", "/assets/..%2f..%2fsecret.txt", "/%2e%2e/secret.txt"])

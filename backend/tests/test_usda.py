@@ -1,6 +1,7 @@
 """Reading USDA's files and keeping the database in step with them."""
 import json
 
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -123,6 +124,25 @@ def test_failed_download_is_reported_and_can_be_retried(client, session, tmp_pat
     monkeypatch.setattr(usda, "download", lambda _: [make_usda_zip(tmp_path / "a.zip", SR_FOODS, "sr_legacy_food")])
     usda.ensure_loaded()
     assert client.get("/api/session").json()["foods"]["status"] == "ready"
+
+
+def test_download_goes_on_without_a_release_that_was_taken_down(tmp_path, monkeypatch):
+    content = make_usda_zip(tmp_path / "sr.zip", SR_FOODS, "sr_legacy_food").read_bytes()
+    there = {usda.DOWNLOADS[0]}
+
+    def answer(request):
+        found = request.url.path.rsplit("/", 1)[-1] in there
+        return httpx2.Response(200, content=content) if found else httpx2.Response(404)
+
+    real_client = httpx2.Client
+    monkeypatch.setattr(httpx2, "Client", lambda **options: real_client(transport=httpx2.MockTransport(answer), **options))
+    paths = usda.download(tmp_path)
+    assert [path.name for path in paths] == [usda.DOWNLOADS[0]]
+    assert usda.read_zip(paths[0])
+
+    there.clear()
+    with pytest.raises(httpx2.HTTPStatusError):
+        usda.download(tmp_path)
 
 
 def test_everyday_names_point_to_real_foods():
