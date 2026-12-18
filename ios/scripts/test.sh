@@ -59,7 +59,7 @@ say "built"
 if [ $status = 0 ]; then
   wait $booting || cat "$build/simulator.log"
   # A simulator is busy with itself for a while after its first start
-  for _ in $(seq 30); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 4 ] && break; sleep 10; done
+  for _ in $(seq 12); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 4 ] && break; sleep 10; done
   say "the simulator is ready"
   # The address this Mac has on its network, because that's what a phone would use
   TEST_RUNNER_SMIDGEN_SERVER=http://$(ipconfig getifaddr en0 || echo 127.0.0.1):8082 \
