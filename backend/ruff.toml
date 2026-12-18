@@ -15,9 +15,11 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-"migrations/versions/*" = ["E501"]
+"migrations/*" = ["E501"]
+"app/targets.py" = ["E501"]  # Wide tables that are easier to check in one piece
 # Settings and test shortcuts have to be in place before the app is imported
-"tests/conftest.py" = ["E402", "E501"]
+"tests/*" = ["E501"]
+"tests/conftest.py" = ["E402"]
 
 [lint.isort]
 known-first-party = ["app", "tests"]

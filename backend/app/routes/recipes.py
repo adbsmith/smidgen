@@ -9,6 +9,7 @@ from ..db import get_db
 from ..foods import (
     describe,
     get_food,
+    recipe_unit,
     require_editable,
     set_ingredients,
     unit_options,
@@ -52,7 +53,7 @@ def describe_recipe(recipe: Recipe, user: User, detail: bool = True) -> dict[str
 def describe_ingredient(ingredient: RecipeIngredient) -> dict[str, Any]:
     units = unit_options(ingredient.food)
     if ingredient.unit not in {unit["label"] for unit in units}:
-        units.insert(0, {"label": ingredient.unit, "grams": ingredient.unit_grams, "default_amount": 1})
+        units.insert(0, recipe_unit(ingredient.unit, ingredient.unit_grams))
     return {
         "food": {**describe(ingredient.food), "units": units},
         "amount": ingredient.amount,

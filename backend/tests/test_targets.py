@@ -27,7 +27,7 @@ def born(age: int) -> date:
     ("male", 25, "none", {
         "vitamin_a": (900, None), "vitamin_c": (90, 2000), "vitamin_d": (15, 100), "vitamin_k": (120, None),
         "calcium": (1000, 2500), "iron": (8, 45), "magnesium": (400, None), "potassium": (3400, None),
-        "sodium": (1500, 2300), "zinc": (11, 40), "fiber": (38, None), "omega_3": (1.6, None), "water": (3700, None),
+        "sodium": (None, 2300), "zinc": (11, 40), "fiber": (38, None), "omega_3": (1.6, None), "water": (3700, None),
     }),
     ("male", 75, "none", {
         "vitamin_d": (20, 100), "vitamin_b6": (1.7, 100), "calcium": (1200, 2000), "magnesium": (420, None),

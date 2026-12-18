@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..foods import describe, unit_options
+from ..foods import describe, recipe_unit, unit_options
 from ..models import Food, MealieMatch, Recipe
 from ..search import normalize, rank_foods, singular, words
 from ..units import GRAMS, MILLILITERS, canonical
@@ -122,7 +122,9 @@ _QUANTITY = re.compile(rf"^\s*(\d+(?:\.\d+)?)?\s*(?:(\d+)\s*/\s*(\d+)|([{''.join
 
 # A package and its size, such as "(14.5 oz) can" or "15-ounce can"
 _PACKAGE = r"(?:cans?|jars?|packages?|packs?|packets?|pkgs?|bags?|boxe?s?|bottles?|containers?|tins?|cartons?)"
-_SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*-?\s*(fl\.? oz|fluid ounces?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|l)\b\.?", re.I)
+_SIZE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*-?\s*(fl\.? oz|fluid ounces?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|l)\b\.?", re.I
+)
 _SIZED_PACKAGES = (
     re.compile(rf"^\(?\s*{_SIZE.pattern}[^)a-z]*\)?\s*{_PACKAGE}\s+(?:of\s+)?", re.I),   # (15 oz) can beans
     re.compile(rf"^{_PACKAGE}\s*\(\s*{_SIZE.pattern}[^)]*\)\s*(?:of\s+)?", re.I),        # can (15 oz) beans
@@ -302,7 +304,12 @@ def match_ingredient(db: Session, item: dict[str, Any]) -> Optional[dict[str, An
     if not sure:
         result["check"].append("food")
 
-    unit, grams, reliable = suggest_weight(food, ingredient)
+    if ingredient.quantity or ingredient.unit:
+        unit, grams, reliable = suggest_weight(food, ingredient)
+    else:
+        # "Salt, to taste": whatever it's usually measured in
+        usual = unit_options(food)[0]
+        unit, grams, reliable = usual["label"], usual["grams"], True
     remembered = db.get(MealieMatch, ingredient.name.lower())
     if remembered and remembered.food_id == food.id and (ingredient.unit or "whole") in remembered.unit_grams:
         unit = ingredient.unit or "whole"
@@ -313,7 +320,7 @@ def match_ingredient(db: Session, item: dict[str, Any]) -> Optional[dict[str, An
         result["check"].append("weight")
     units = unit_options(food)
     if unit not in {option["label"] for option in units}:
-        units.insert(0, {"label": unit, "grams": grams, "default_amount": 1})
+        units.insert(0, recipe_unit(unit, grams))
     result |= {"food": {**describe(food), "units": units}, "unit": unit, "unit_grams": grams}
     return result
 
@@ -343,7 +350,8 @@ def remember(db: Session, matches: dict[str, int], ingredients: list[dict[str, A
     """Keep the foods someone picked, and the weights they filled in, for the next recipe."""
     weights: dict[int, dict[str, float]] = {}
     for item in ingredients:
-        if item.get("unit_grams"):
+        own = {option["label"] for option in unit_options(db.get(Food, item["food_id"]))}
+        if item.get("unit_grams") and item["unit"] not in own:
             weights.setdefault(item["food_id"], {})[item["unit"]] = item["unit_grams"]
     for name, food_id in matches.items():
         key = name.lower()

@@ -189,4 +189,4 @@ def test_ingredients_can_have_their_own_unit(client, foods):
     assert recipe["calories_per_serving"] == pytest.approx(161.2, rel=1e-4)
     ingredient = recipe["ingredients"][0]
     assert (ingredient["unit"], ingredient["unit_grams"]) == ("pack", 20)
-    assert ingredient["food"]["units"][0] == {"label": "pack", "grams": 20, "default_amount": 1}
+    assert ingredient["food"]["units"][0] == {"label": "pack", "grams": 20, "default_amount": 1, "custom": True}

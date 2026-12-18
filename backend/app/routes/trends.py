@@ -20,17 +20,22 @@ router = APIRouter(prefix="/api", tags=["trends"])
 MAX_DAYS = 366
 
 
-def totals_by_day(db: Session, user: User, start: date, end: date) -> dict[date, dict[str, float]]:
+def totals_by_day(db: Session, user: User, start: date, end: date) -> tuple[dict[date, dict[str, float]], set[str]]:
+    """Each day's totals, and the nutrients that some of the foods have no data for."""
     rows = db.execute(
-        select(DiaryEntry.day, DiaryEntry.nutrients)
+        select(DiaryEntry.day, DiaryEntry.nutrients, DiaryEntry.incomplete)
         .where(DiaryEntry.user_id == user.id, DiaryEntry.day.between(start, end)).order_by(DiaryEntry.day)
-    )
+    ).all()
     days: dict[date, dict[str, float]] = {}
-    for day, nutrients in rows:
+    for day, nutrients, _ in rows:
         totals = days.setdefault(day, {})
         for key, amount in nutrients.items():
             totals[key] = totals.get(key, 0) + amount
-    return days
+    logged = {key for totals in days.values() for key in totals}
+    incomplete: set[str] = set()
+    for _, nutrients, unsure in rows:
+        incomplete |= (logged - nutrients.keys()) | (logged & set(unsure))
+    return days, incomplete
 
 
 @router.get("/trends")
@@ -47,7 +52,7 @@ def trends(
     """
     if not 0 <= (end - start).days < MAX_DAYS:
         raise HTTPException(422, f"Pick a range of up to {MAX_DAYS} days.")
-    totals = totals_by_day(db, user, start, end)
+    totals, incomplete = totals_by_day(db, user, start, end)
     steps = daily_totals(db, user.id, "steps", start, end)
     active = daily_totals(db, user.id, "active_energy", start, end)
     # The last weight of each day
@@ -76,6 +81,8 @@ def trends(
             n.key: sum(t.get(n.key, 0) for t in logged) / len(logged)
             for n in NUTRIENTS if any(n.key in t for t in logged)
         },
+        # Averages of these are probably too low
+        "incomplete": sorted(incomplete),
         "targets": {
             key: {"target": t.target, "limit": t.limit} for key, t in targets_for(db, user, end, active_kcal=0).items()
         },
@@ -125,7 +132,7 @@ def export_diary(user: User = Depends(current_user), db: Session = Depends(get_d
 @router.get("/export/days.csv")
 def export_days(user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
     """Each day's totals."""
-    totals = totals_by_day(db, user, date.min, date.max)
+    totals, _ = totals_by_day(db, user, date.min, date.max)
     rows: list[list[Any]] = [["Day", *NUTRIENT_COLUMNS]]
     rows += [[day.isoformat(), *nutrient_cells(nutrients)] for day, nutrients in totals.items()]
     return csv_response(rows, "days.csv")

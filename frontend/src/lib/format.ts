@@ -1,0 +1,104 @@
+import type { BaseUnit, Meal, Nutrient, Nutrients, UnitOption, UnitSystem } from '../types';
+
+const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const upToTwo = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+/** A number with about three digits that matter: 1,430, 48, 9.5, 0.82 */
+export function short(value: number): string {
+  const size = Math.abs(value);
+  const decimals = size >= 10 ? 0 : size >= 1 ? 1 : 2;
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: decimals }).format(value);
+}
+
+export const round = (value: number) => whole.format(value);
+
+/** An amount someone typed or picked: 1.5, 0.33, 2 */
+export const amountText = (value: number) => upToTwo.format(value);
+
+export function nutrientText(value: number, unit: Nutrient['unit']): string {
+  return unit === 'kcal' ? round(value) : `${short(value)} ${unit}`;
+}
+
+const FRACTIONS: Record<string, number> = {
+  '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8,
+};
+
+/** Read an amount the way people write them: "1.5", "1/2", "1 1/2", "1½", "1,5". Null if it isn't one. */
+export function parseAmount(text: string): number | null {
+  let rest = text.trim();
+  let total = 0;
+  const symbol = rest.at(-1);
+  if (symbol && symbol in FRACTIONS) {
+    total = FRACTIONS[symbol]!;
+    rest = rest.slice(0, -1).trim();
+    if (!rest) return total;
+  }
+  const fraction = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(rest);
+  if (fraction && Number(fraction[3])) {
+    return total + Number(fraction[1] ?? 0) + Number(fraction[2]) / Number(fraction[3]);
+  }
+  // A comma followed by three digits separates thousands; otherwise it's a decimal comma
+  const plain = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(rest) ? rest.replaceAll(',', '') : rest.replace(',', '.');
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(plain)) return null;
+  return total + Number(plain);
+}
+
+/** The nutrients in an amount of food, from its nutrients per 100 */
+export function scale(nutrients: Nutrients, grams: number): Nutrients {
+  return Object.fromEntries(Object.entries(nutrients).map(([key, value]) => [key, (value * grams) / 100]));
+}
+
+const PLURALS: Record<string, string> = {
+  serving: 'servings', slice: 'slices', cup: 'cups', piece: 'pieces', can: 'cans', container: 'containers', bar: 'bars',
+};
+
+/** An amount with its unit: "2 slices", "1.5 cup, chopped" */
+export function servingText(amount: number, unit: string): string {
+  // Some units are an amount already, and "1 3 oz" would look like 13
+  if (/^\d/.test(unit)) return amount === 1 ? unit : `${amountText(amount)} × ${unit}`;
+  // Most units are phrases, so only simple ones get a plural
+  return `${amountText(amount)} ${amount > 1 ? (PLURALS[unit] ?? unit) : unit}`;
+}
+
+/** How the calories compare with the target. Only a day that isn't over has any left. */
+export function caloriesLeft(calories: number, target: number, over = false): string {
+  const left = Math.round(target) - Math.round(calories);
+  if (left < 0) return `${round(-left)} more than ${round(target)}`;
+  return over ? `${round(left)} less than ${round(target)}` : `${round(left)} left of ${round(target)}`;
+}
+
+export const mealName = (meal: Meal) => meal[0]!.toUpperCase() + meal.slice(1);
+
+/** "1 food", "3 foods" */
+export const count = (n: number, one: string, many = `${one}s`) => `${round(n)} ${n === 1 ? one : many}`;
+
+/** A food's usual serving: its first measure, or 100 g */
+export function usualServing(food: { units: UnitOption[] }): { amount: number; unit: UnitOption } {
+  const unit = food.units[0]!;
+  return { amount: unit.default_amount, unit };
+}
+
+export function weightText(amount: number, baseUnit: BaseUnit): string {
+  return baseUnit === 'serving' ? '' : `${short(amount)} ${baseUnit}`;
+}
+
+// --- Body measurements ---
+
+const KG_PER_LB = 0.45359237;
+const CM_PER_INCH = 2.54;
+
+export const toPounds = (kg: number) => kg / KG_PER_LB;
+export const fromPounds = (lb: number) => lb * KG_PER_LB;
+export const toFeet = (cm: number) => {
+  const inches = Math.round(cm / CM_PER_INCH);
+  return { feet: Math.floor(inches / 12), inches: inches % 12 };
+};
+export const fromFeet = (feet: number, inches: number) => (feet * 12 + inches) * CM_PER_INCH;
+
+export function bodyWeightText(kg: number, units: UnitSystem): string {
+  return units === 'us' ? `${toPounds(kg).toFixed(1)} lb` : `${kg.toFixed(1)} kg`;
+}
+
+export function distanceText(meters: number, units: UnitSystem): string {
+  return units === 'us' ? `${short(meters / 1609.344)} mi` : `${short(meters / 1000)} km`;
+}

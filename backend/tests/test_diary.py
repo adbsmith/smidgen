@@ -128,8 +128,17 @@ def test_trends_only_average_days_with_food(client, log):
     assert result["days_logged"] == 2
     assert result["averages"]["energy"] == pytest.approx(178)
     assert [d["nutrients"].get("energy") for d in result["days"]] == [None, None, 89, None, 267, None, None]
+    assert result["incomplete"] == []
     assert client.get("/api/trends", params={"start": "2026-01-01", "end": "2027-12-18"}).status_code == 422
     assert client.get("/api/trends", params={"start": "2026-12-18", "end": "2026-12-01"}).status_code == 422
+
+
+def test_trends_say_which_averages_are_missing_something(client, log):
+    log("Bananas", 100, "g")
+    client.post("/api/diary/2026-12-18/quick-entries", json={"meal": "dinner", "nutrients": {"energy": 700}})
+    result = client.get("/api/trends", params={"start": "2026-12-18", "end": "2026-12-18"}).json()
+    assert "energy" not in result["incomplete"]
+    assert "potassium" in result["incomplete"], "the quick entry says nothing about potassium"
 
 
 def test_downloading_the_diary(client, log, foods):

@@ -1,0 +1,275 @@
+/** The shapes the API sends and takes. They match backend/app/schemas.py and the describe functions there. */
+
+export type Nutrients = Record<string, number>;
+
+export interface Nutrient {
+  key: string;
+  name: string;
+  unit: 'kcal' | 'g' | 'mg' | 'µg';
+  group: string;
+  parent: string | null;
+  daily_value: number | null;
+}
+
+export interface NutrientList {
+  groups: { key: string; name: string }[];
+  nutrients: Nutrient[];
+}
+
+export interface User {
+  id: number;
+  username: string;
+  is_admin: boolean;
+}
+
+export type UnitSystem = 'us' | 'metric';
+
+export interface Session {
+  setup_needed: boolean;
+  version: string;
+  user: User | null;
+  welcomed?: boolean;
+  units?: UnitSystem;
+  foods?: { status: 'missing' | 'loading' | 'ready' | 'failed'; count?: number; version?: string };
+  mealie?: boolean;
+}
+
+export interface UnitOption {
+  label: string;
+  /** Weight of one. Null when nobody has said yet, as for "1 pack" in an imported recipe. */
+  grams: number | null;
+  default_amount: number;
+  /** Not the food's own unit or a standard one, so the recipe has to say what it weighs */
+  custom?: boolean;
+}
+
+export type BaseUnit = 'g' | 'ml' | 'serving';
+
+export interface FoodSummary {
+  id: number;
+  source: 'usda' | 'openfoodfacts' | 'usda_branded' | 'custom' | 'recipe';
+  name: string;
+  brand: string | null;
+  category: string | null;
+  base_unit: BaseUnit;
+  /** Per 100 of the base unit */
+  calories: number | null;
+  units: UnitOption[];
+  hidden: boolean;
+}
+
+export interface RecentFood extends FoodSummary {
+  last: { amount: number; unit: string; calories: number | null };
+}
+
+export interface Food extends FoodSummary {
+  barcode: string | null;
+  /** Per 100 of the base unit. A nutrient that isn't here has no data, which isn't zero. */
+  nutrients: Nutrients;
+  incomplete: string[];
+  can_edit: boolean;
+}
+
+export interface FoodInput {
+  name: string;
+  brand: string | null;
+  barcode: string | null;
+  base_unit: BaseUnit;
+  nutrients: Nutrients;
+  servings: { label: string; grams: number; default_amount?: number }[];
+  update_diary?: boolean;
+}
+
+export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const;
+export type Meal = (typeof MEALS)[number];
+
+export interface Entry {
+  id: number;
+  day: string;
+  meal: Meal;
+  position: number;
+  food_id: number | null;
+  name: string;
+  brand: string | null;
+  amount: number;
+  unit: string;
+  unit_grams: number;
+  base_unit: BaseUnit;
+  nutrients: Nutrients;
+  incomplete: string[];
+}
+
+export interface Target {
+  nutrient: string;
+  target: number | null;
+  limit: number | null;
+  basis: 'rda' | 'ai' | 'calories' | 'weight' | 'guideline' | 'daily_value' | 'custom' | 'none';
+  note: string | null;
+}
+
+export interface TargetSetting extends Target {
+  calculated: { target: number | null; limit: number | null };
+}
+
+export interface Workout {
+  id: number;
+  name: string;
+  minutes: number;
+  energy_kcal: number | null;
+  distance_m: number | null;
+}
+
+export interface Day {
+  day: string;
+  meals: Record<Meal, Entry[]>;
+  totals: Nutrients;
+  /** For each nutrient, the entries with no data for it */
+  missing: Record<string, number[]>;
+  grams: number;
+  targets: Record<string, Target>;
+  activity: { steps: number | null; active_kcal: number | null; weight_kg: number | null; workouts: Workout[] };
+}
+
+export interface Ingredient {
+  food: Food;
+  amount: number;
+  unit: string;
+  unit_grams: number;
+  original_text: string | null;
+}
+
+export interface RecipeSummary extends FoodSummary {
+  servings: number;
+  serving_grams: number;
+  calories_per_serving: number;
+  mealie_id: string | null;
+  /** The nutrients came from the recipe's own nutrition facts */
+  from_label: boolean;
+}
+
+export interface Recipe extends RecipeSummary, Food {
+  cooked_weight_g: number | null;
+  notes: string | null;
+  mealie_slug: string | null;
+  ingredients: Ingredient[];
+}
+
+export interface IngredientInput {
+  food_id: number;
+  amount: number;
+  unit: string;
+  unit_grams?: number;
+  original_text?: string | null;
+}
+
+export interface RecipeInput {
+  name: string;
+  servings: number;
+  cooked_weight_g: number | null;
+  notes: string | null;
+  ingredients: IngredientInput[];
+  update_diary?: boolean;
+}
+
+export interface MealiePage {
+  page: number;
+  pages: number;
+  total: number;
+  recipes: {
+    mealie_id: string;
+    slug: string;
+    name: string;
+    servings: number;
+    image: string | null;
+    recipe_id: number | null;
+  }[];
+}
+
+export interface MealieIngredient {
+  name: string;
+  text: string;
+  amount: number;
+  unit: string | null;
+  unit_grams: number | null;
+  food: Food | null;
+  check: ('food' | 'weight' | 'amount')[];
+}
+
+export interface MealieDraft {
+  mealie_id: string;
+  slug: string;
+  name: string;
+  servings: number;
+  ingredients: MealieIngredient[];
+  label: Nutrients | null;
+  recipe_id: number | null;
+}
+
+export interface ProfileInput {
+  sex: 'male' | 'female' | null;
+  birth_date: string | null;
+  height_cm: number | null;
+  weight_kg: number | null;
+  activity: 'sedentary' | 'light' | 'moderate' | 'very';
+  goal: 'lose_faster' | 'lose' | 'maintain' | 'gain' | 'gain_faster';
+  life_stage: 'none' | 'pregnant' | 'breastfeeding';
+  protein_pct: number;
+  carbs_pct: number;
+  fat_pct: number;
+  units: UnitSystem;
+  timezone: string;
+  use_phone_activity: boolean;
+  use_phone_weight: boolean;
+}
+
+export interface EnergyEstimate {
+  calories: number;
+  bmr: number;
+  maintenance: number;
+  goal_adjustment: number;
+  adjusted_for: 'minimum' | 'underweight' | 'age' | 'life_stage' | null;
+}
+
+export interface Profile extends ProfileInput {
+  phone_weight_kg: number | null;
+  energy: EnergyEstimate | null;
+}
+
+export interface ProfilePreview {
+  energy: EnergyEstimate | null;
+  targets: Record<'energy' | 'protein' | 'carbs' | 'fat' | 'fiber', number>;
+}
+
+export interface TrendDay {
+  day: string;
+  logged: boolean;
+  nutrients: Nutrients;
+  steps: number | null;
+  active_kcal: number | null;
+  weight_kg: number | null;
+}
+
+export interface Trends {
+  days: TrendDay[];
+  days_logged: number;
+  averages: Nutrients;
+  /** Nutrients some foods had no data for, so their averages are probably too low */
+  incomplete: string[];
+  targets: Record<string, { target: number | null; limit: number | null }>;
+}
+
+export interface PhoneToken {
+  id: number;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  last_summary: string | null;
+  /** Only there right after it's made */
+  token?: string;
+}
+
+export interface BarcodeResult {
+  barcode: string;
+  food: Food | null;
+  problem: 'not_found' | 'offline' | null;
+}

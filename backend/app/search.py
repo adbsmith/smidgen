@@ -31,9 +31,9 @@ KINDS = {
 
 # Words that make a food less likely to be what someone means, unless they typed them
 UNLIKELY = {
-    "babyfood": 14, "infant": 14, "toddler": 14, "formula": 4, "industrial": 6, "imported": 3, "commodity": 4, "imitation": 3,
-    "substitute": 3, "dehydrated": 3, "dried": 2, "freeze": 3, "powder": 2, "powdered": 2, "mix": 2, "dry": 1.5,
-    "canned": 1, "frozen": 1, "restaurant": 3, "fast": 3, "low": 1, "reduced": 1, "free": 1, "light": 0.5,
+    "babyfood": 14, "infant": 14, "toddler": 14, "formula": 4, "industrial": 6, "imported": 3, "commodity": 4,
+    "imitation": 3, "substitute": 3, "dehydrated": 3, "dried": 2, "freeze": 3, "powder": 2, "powdered": 2, "mix": 2,
+    "dry": 1.5, "canned": 1, "frozen": 1, "restaurant": 3, "fast": 3, "low": 1, "reduced": 1, "free": 1, "light": 0.5,
     "unprepared": 2, "concentrate": 2, "formulated": 4, "alaska": 4, "school": 3, "pickled": 2, "candied": 2,
     "flavored": 1, "sweetened": 1, "juice": 2, "soup": 2, "pie": 2, "filling": 2, "leaves": 1, "peel": 3,
     "separable": 0.5, "variety": 1, "bread": 1, "cake": 1.5, "cookies": 1.5, "seasoned": 1,

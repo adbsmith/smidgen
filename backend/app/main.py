@@ -1,5 +1,6 @@
 """The server: the API under /api, and the front end everywhere else."""
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -18,6 +19,9 @@ from .sources import usda
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 # One line for every request to Mealie or a food database is too many
 logging.getLogger("httpx2").setLevel(logging.WARNING)
+
+# Python doesn't know this one, and the Docker image has no list of its own
+mimetypes.add_type("font/woff2", ".woff2")
 
 # Requests bigger than this are refused. A phone's first delivery can be large.
 MAX_BODY_BYTES = 25 * 1024 * 1024

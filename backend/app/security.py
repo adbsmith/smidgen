@@ -83,7 +83,8 @@ def require_app_request(request: Request) -> None:
     The front end sends this header with every change. A page on another site
     can't: browsers ask this server for permission first, and it never gives it.
     """
-    if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-Requested-With") != "nutrition-tracker":
+    changes_something = request.method not in ("GET", "HEAD", "OPTIONS")
+    if changes_something and request.headers.get("X-Requested-With") != "nutrition-tracker":
         raise HTTPException(403, "This request didn't come from the app.")
 
 
@@ -137,7 +138,7 @@ def api_token(request: Request, db: Session = Depends(get_db)) -> ApiToken:
     found = db.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(token))) if token else None
     if found is None:
         limiter.record(client_address(request))
-        raise HTTPException(401, "That token isn't valid. Copy it again, or make a new one in Settings.")
+        raise HTTPException(401, "That key isn't valid. Copy it again, or set up the phone again in Settings.")
     return found
 
 

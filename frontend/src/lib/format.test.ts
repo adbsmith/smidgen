@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+
+import { caloriesLeft, distanceText, parseAmount, servingText, short, toFeet, fromFeet } from './format';
+
+describe('reading amounts', () => {
+  it.each([
+    ['2', 2], ['1.5', 1.5], ['1,5', 1.5], ['.5', 0.5], ['1/2', 0.5], ['1 1/2', 1.5], ['1½', 1.5], ['½', 0.5],
+    ['1 ¾', 1.75], [' 3 ', 3], ['1,200', 1200], ['1,200.5', 1200.5], ['0', 0],
+  ])('%s is %f', (text, value) => expect(parseAmount(text)).toBeCloseTo(value));
+
+  it.each(['', 'two', '1/0', '1.2.3', '-1', '5 g', '1/2/3'])('"%s" isn’t one', (text) => expect(parseAmount(text)).toBeNull());
+});
+
+describe('writing amounts', () => {
+  it('keeps about three digits', () => {
+    expect([1432.4, 48.4, 9.52, 0.824, 0].map(short)).toEqual(['1,432', '48', '9.5', '0.82', '0']);
+  });
+
+  it('puts a unit in the plural only if it’s a simple one', () => {
+    expect(servingText(1, 'slice')).toBe('1 slice');
+    expect(servingText(2, 'slice')).toBe('2 slices');
+    expect(servingText(1.5, 'cup, chopped')).toBe('1.5 cup, chopped');
+  });
+
+  it('keeps an amount apart from a unit that starts with a number', () => {
+    expect(servingText(1, '3 oz')).toBe('3 oz');
+    expect(servingText(2, '3 oz')).toBe('2 × 3 oz');
+  });
+
+  it('only calls calories left while the day is going on', () => {
+    expect(caloriesLeft(1500, 2000)).toBe('500 left of 2,000');
+    expect(caloriesLeft(1500, 2000, true)).toBe('500 less than 2,000');
+    expect(caloriesLeft(2130.4, 2000)).toBe('130 more than 2,000');
+  });
+
+  it('converts height and distance', () => {
+    expect(toFeet(180)).toEqual({ feet: 5, inches: 11 });
+    expect(toFeet(182.5)).toEqual({ feet: 6, inches: 0 });
+    expect(fromFeet(5, 11)).toBeCloseTo(180.34);
+    expect(distanceText(5000, 'us')).toBe('3.1 mi');
+    expect(distanceText(5000, 'metric')).toBe('5 km');
+  });
+});

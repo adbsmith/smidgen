@@ -1,0 +1,180 @@
+@import 'tailwindcss';
+
+/*
+ * The look comes from the Nutrition Facts label: black rules of three weights,
+ * heavy type for names and figures, and nothing boxed in or shaded. The thin
+ * rule under a nutrient fills up as the day goes on.
+ *
+ * Color always means something: berry is for things you can press, green for a
+ * target that's been reached, and red for a limit that's been passed.
+ */
+
+:root {
+  --paper: #ffffff;
+  --ink: #000000;
+  --quiet: #555b64;
+  --hairline: #b9bdc4;
+  --wash: #f1f2f5;
+  --berry: #3a3fa8;
+  --berry-deep: #2a2e85;
+  --berry-wash: #eceefb;
+  --on-berry: #ffffff;
+  --reached: #1b7a43;
+  --over: #c22f1b;
+  --over-wash: #fbebe8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #191c22;
+    --ink: #ffffff;
+    --quiet: #aeb4bf;
+    --hairline: #4b515c;
+    --wash: #262a32;
+    --berry: #aab0ff;
+    --berry-deep: #c9cdff;
+    --berry-wash: #2a2e4d;
+    --on-berry: #14163a;
+    --reached: #5fcb8c;
+    --over: #ff8f7a;
+    --over-wash: #47241e;
+  }
+}
+
+@theme {
+  --color-*: initial;
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-hairline: var(--hairline);
+  --color-wash: var(--wash);
+  --color-berry: var(--berry);
+  --color-berry-deep: var(--berry-deep);
+  --color-berry-wash: var(--berry-wash);
+  --color-on-berry: var(--on-berry);
+  --color-reached: var(--reached);
+  --color-over: var(--over);
+  --color-over-wash: var(--over-wash);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: 'Public Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --breakpoint-xs: 26rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    font-feature-settings: 'tnum';
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 850;
+    text-wrap: balance;
+  }
+
+  button,
+  summary,
+  label,
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--berry);
+    outline-offset: 2px;
+  }
+
+  /* Numbers are typed, and the arrows only get in the way */
+  input[type='number'] {
+    appearance: textfield;
+  }
+
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+
+  ::placeholder {
+    color: var(--quiet);
+    opacity: 1;
+  }
+
+  dialog {
+    color: inherit;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  /* The page behind an open dialog stays where it is */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+}
+
+/* The label's three rules: 7 point, 3 point, and hairline */
+@utility rule-thick {
+  border-top: 9px solid var(--ink);
+}
+
+@utility rule-medium {
+  border-top: 4px solid var(--ink);
+}
+
+@utility rule-thin {
+  border-top: 1px solid var(--hairline);
+}
+
+/* A box to type or pick in */
+@utility field {
+  min-height: 2.75rem;
+  width: 100%;
+  border: 1px solid var(--quiet);
+  border-radius: 3px;
+  background: var(--paper);
+  padding: 0.5rem 0.75rem;
+
+  /* Safari zooms in on anything smaller */
+  font-size: 1rem;
+
+  &:focus-visible {
+    outline-offset: -1px;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--over);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fill-rule {
+    transition: width 0.4s ease-out;
+  }
+
+  dialog[open].sheet {
+    animation: rise 0.18s ease-out;
+  }
+
+  @keyframes rise {
+    from {
+      transform: translateY(1.5rem);
+      opacity: 0;
+    }
+  }
+}

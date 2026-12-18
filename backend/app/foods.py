@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .models import DiaryEntry, Food, Recipe, RecipeIngredient, Serving, User
 from .nutrients import clean, scale
-from .units import weight_units
+from .units import canonical, weight_units
 
 # An ingredient this small doesn't make a recipe's total noticeably wrong when
 # it has no data for a nutrient: the vitamins in a pinch of salt, for example
@@ -45,11 +45,23 @@ def unit_options(food: Food) -> list[dict[str, Any]]:
     ]
 
 
-def grams_in(food: Food, unit: str) -> float:
-    """The weight of one of a food's units."""
+def recipe_unit(label: str, grams: Optional[float]) -> dict[str, Any]:
+    """
+    A unit that's in a recipe but isn't one of the food's own.
+
+    Pounds and cups speak for themselves. For anything else, such as "pack",
+    someone has to say what one weighs, so the weight may not be known yet.
+    """
+    return {"label": label, "grams": grams, "default_amount": 1, "custom": canonical(label) is None}
+
+
+def grams_in(food: Food, unit: str, otherwise: Optional[float] = None) -> float:
+    """The weight of one of a food's units, or the weight given for a unit it doesn't have."""
     for option in unit_options(food):
         if option["label"] == unit:
             return option["grams"]
+    if otherwise:
+        return otherwise
     raise HTTPException(422, f"{food.name} can't be measured in “{unit}”.")
 
 
@@ -169,8 +181,7 @@ def set_ingredients(db: Session, recipe: Recipe, ingredients: list[dict[str, Any
             position=position,
             amount=item["amount"],
             unit=item["unit"],
-            # A unit the food doesn't have, such as "pack", comes with its own weight
-            unit_grams=item.get("unit_grams") or grams_in(food, item["unit"]),
+            unit_grams=grams_in(food, item["unit"], otherwise=item.get("unit_grams")),
             original_text=item.get("original_text"),
         ))
 

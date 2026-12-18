@@ -26,7 +26,7 @@ _ALIASES = {
     "dash": "dash dashes",
 }
 _CANONICAL = {alias: unit for unit, aliases in _ALIASES.items() for alias in aliases.split()}
-_CANONICAL |= {"fl oz": "fl oz", "fluid ounce": "fl oz", "fluid ounces": "fl oz", "fluid_ounce": "fl oz", "floz": "fl oz"}
+_CANONICAL |= dict.fromkeys(("fl oz", "fl. oz", "floz", "fluid ounce", "fluid ounces", "fluid_ounce"), "fl oz")
 
 
 def canonical(unit: Optional[str]) -> Optional[str]:

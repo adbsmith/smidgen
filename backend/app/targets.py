@@ -61,7 +61,6 @@ _RECOMMENDED: dict[str, tuple[str, tuple[float, ...]]] = {
     "phosphorus":       ("rda", (1250, 700, 700, 700, 700,      1250, 700, 700, 700, 700,      700, 700,    700, 700)),
     "potassium":        ("ai",  (3000, 3400, 3400, 3400, 3400,  2300, 2600, 2600, 2600, 2600,  2900, 2900,  2800, 2800)),
     "selenium":         ("rda", (55, 55, 55, 55, 55,            55, 55, 55, 55, 55,            60, 60,      70, 70)),
-    "sodium":           ("ai",  (1500, 1500, 1500, 1500, 1500,  1500, 1500, 1500, 1500, 1500,  1500, 1500,  1500, 1500)),
     "zinc":             ("rda", (11, 11, 11, 11, 11,            9, 8, 8, 8, 8,                 11, 11,      12, 12)),
 }
 
@@ -109,8 +108,8 @@ _NOTES = {
     "omega_6": "The target is for linoleic acid, the main omega-6 fat.",
     "saturated_fat": "The limit is 10% of your calories.",
     "added_sugars": "The limit is 10% of your calories.",
-    "sodium": "The target is the adequate intake. The limit is the level above which cutting back lowers "
-              "the risk of heart disease.",
+    "sodium": "Above this level, cutting back lowers the risk of heart disease. There's no target to reach, "
+              "because nearly everyone gets more than the adequate intake of 1,500 mg.",
 }
 
 ACTIVITY_FACTORS = {
@@ -291,6 +290,7 @@ def calculate_targets(
         for key, (basis, amounts) in _RECOMMENDED.items():
             upper = _UPPER.get(key)
             targets[key] = Target(key, target=amounts[index], limit=upper[index] if upper else None, basis=basis)
+        targets["sodium"] = Target("sodium", limit=_UPPER["sodium"][index], basis="guideline")
         if column[0] in "mf" and not column.endswith("14"):
             for key, mg_per_kg in _AMINO_ACIDS.items():
                 targets[key] = Target(key, target=round(mg_per_kg * profile.weight_kg / 1000, 2), basis="weight")

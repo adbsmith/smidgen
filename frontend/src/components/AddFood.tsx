@@ -1,0 +1,234 @@
+import { ScanBarcode } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
+
+import { scanBarcode, useAddEntry, useAddQuickEntry, useDeleteEntry, useFood, useRecentFoods } from '../api';
+import { parseAmount, usualServing } from '../lib/format';
+import { useOverlay } from '../lib/overlay';
+import { MEALS, type BarcodeResult, type Entry, type Food, type Meal, type Nutrients, type RecentFood } from '../types';
+import { AmountForm, type Amount } from './AmountForm';
+import { BarcodeScanner } from './BarcodeScanner';
+import { Dialog } from './Dialog';
+import { Origin } from './FoodFacts';
+import { FoodSearch, RecentFoods } from './FoodSearch';
+import { useShowError, useToast } from './Toast';
+import { Button, ErrorNote, IconButton, Loading, TextField } from './ui';
+
+/**
+ * Adds a food to a meal: find it, then say how much.
+ *
+ * Which step it's on is in the address: ?add=lunch, then &food=12, or
+ * &with=scan or &with=calories.
+ */
+export function AddFood({ day, meal }: { day: string; meal: Meal }) {
+  const { params, close } = useOverlay();
+  const toast = useToast();
+  const remove = useDeleteEntry();
+  const foodId = Number(params.get('food')) || null;
+
+  function added(entry: Entry) {
+    close();
+    toast(`Added to ${entry.meal}`, { action: { label: 'Undo', run: () => remove.mutate(entry.id) } });
+  }
+
+  if (foodId) return <HowMuch key={foodId} {...{ day, meal, foodId, added }} />;
+  if (params.get('with') === 'scan') return <Scan {...{ day, meal }} />;
+  if (params.get('with') === 'calories') return <JustCalories {...{ day, meal, added }} />;
+  return <FindFood {...{ day, meal, added }} />;
+}
+
+interface Step {
+  day: string;
+  meal: Meal;
+  added: (entry: Entry) => void;
+}
+
+/** Opens the food editor, which comes back to this meal when it's done */
+function useCreateFood(day: string, meal: Meal) {
+  const { depth } = useOverlay();
+  const navigate = useNavigate();
+  return (barcode = '') =>
+    navigate(`/foods/new?${new URLSearchParams({ day, meal, barcode })}`, { state: { overlayDepth: depth } });
+}
+
+function FindFood({ day, meal, added }: Step) {
+  const { open, swap, close } = useOverlay();
+  const createFood = useCreateFood(day, meal);
+  const add = useAddEntry();
+  const showError = useShowError();
+
+  const repeat = (food: RecentFood) =>
+    add.mutate(
+      { day, meal, food_id: food.id, amount: food.last.amount, unit: food.last.unit },
+      { onSuccess: added, onError: showError },
+    );
+
+  return (
+    <Dialog
+      title={`Add to ${meal}`} onClose={close}
+      heading={(
+        <label>
+          Add to{' '}
+          <select
+            aria-label="Meal" value={meal} onChange={(event) => swap({ add: event.target.value })}
+            className="min-h-11 bg-paper font-[inherit] text-berry"
+          >
+            {MEALS.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+      )}
+    >
+      <FoodSearch
+        onPick={(food) => open({ food: String(food.id) })}
+        idle={<RecentFoods meal={meal} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />}
+        beside={(
+          <IconButton
+            icon={ScanBarcode} label="Scan a barcode" onClick={() => open({ with: 'scan' })}
+            className="border border-ink"
+          />
+        )}
+      >
+        <div className="rule-medium mt-4 flex flex-wrap gap-x-2 pt-2">
+          <Button look="quiet" onClick={() => open({ with: 'calories' })}>Just log calories</Button>
+          <Button look="quiet" onClick={() => createFood()}>Create a food</Button>
+        </div>
+      </FoodSearch>
+    </Dialog>
+  );
+}
+
+function HowMuch({ day, meal, foodId, added }: Step & { foodId: number }) {
+  const { back, close } = useOverlay();
+  const food = useFood(foodId);
+  // If it's been logged before, start from that amount
+  const recent = useRecentFoods(meal);
+  const add = useAddEntry();
+  const goBack = () => back({ food: null });
+
+  const submit = (value: Amount) => add.mutate({ day, food_id: foodId, ...value }, { onSuccess: added });
+
+  return (
+    <Dialog
+      title={food.data?.name ?? 'Food'} onClose={close} onBack={goBack}
+      footer={<Button type="submit" form="how-much" busy={add.isPending} className="w-full">Add</Button>}
+    >
+      <ErrorNote error={food.error ?? add.error} />
+      {(food.isPending || recent.isPending) && !food.error && <Loading />}
+      {food.data && !recent.isPending && <Origin food={food.data} />}
+      {food.data && !recent.isPending && (
+        <AmountForm
+          formId="how-much" units={food.data.units} nutrients={food.data.nutrients} onSubmit={submit}
+          start={{ ...firstAmount(food.data, recent.data?.find((item) => item.id === foodId)), meal }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function firstAmount(food: Food, recent: RecentFood | undefined) {
+  if (recent && food.units.some((unit) => unit.label === recent.last.unit)) {
+    return { amount: recent.last.amount, unit: recent.last.unit };
+  }
+  const { amount, unit } = usualServing(food);
+  return { amount, unit: unit.label };
+}
+
+function Scan({ day, meal }: Omit<Step, 'added'>) {
+  const { open, back, close } = useOverlay();
+  const createFood = useCreateFood(day, meal);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [missing, setMissing] = useState<BarcodeResult | null>(null);
+
+  async function lookUp(code: string) {
+    setBusy(true);
+    setError(null);
+    setMissing(null);
+    try {
+      const result = await scanBarcode(code);
+      if (result.food) open({ food: String(result.food.id), with: null });
+      else setMissing(result);
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Scan a barcode" onClose={close} onBack={() => back({ with: null })}>
+      <ErrorNote error={error} />
+      {missing ? (
+        <div className="space-y-4">
+          <p className="text-xl font-extrabold">
+            {missing.problem === 'offline' ? 'The food database can’t be reached' : 'This product isn’t in the database'}
+          </p>
+          <p>
+            {missing.problem === 'offline'
+              ? 'The server couldn’t connect to Open Food Facts. Try again, or add the food from its label.'
+              : 'You can add it from its label. Next time you scan it, it’ll be there.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => createFood(missing.barcode)}>Add it from the label</Button>
+            <Button look="plain" onClick={() => setMissing(null)}>Scan again</Button>
+          </div>
+        </div>
+      ) : (
+        <BarcodeScanner onCode={(code) => void lookUp(code)} busy={busy} />
+      )}
+    </Dialog>
+  );
+}
+
+const QUICK_FIELDS = [
+  ['energy', 'Calories', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbohydrate', 'g'], ['fat', 'Fat', 'g'],
+] as const;
+
+function JustCalories({ day, meal, added }: Step) {
+  const { back, close } = useOverlay();
+  const add = useAddQuickEntry();
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const nutrients: Nutrients = {};
+    for (const [key, name] of QUICK_FIELDS) {
+      const text = String(form.get(key) ?? '').trim();
+      if (!text) continue;
+      const value = parseAmount(text);
+      if (value === null) {
+        setProblem(`${name} has to be a number.`);
+        return;
+      }
+      nutrients[key] = value;
+    }
+    if (nutrients.energy === undefined) {
+      setProblem('Enter the calories.');
+      return;
+    }
+    setProblem(null);
+    add.mutate({ day, meal, name: String(form.get('name')).trim() || 'Quick entry', nutrients }, { onSuccess: added });
+  }
+
+  return (
+    <Dialog
+      title="Just log calories" onClose={close} onBack={() => back({ with: null })}
+      footer={<Button type="submit" form="just-calories" busy={add.isPending} className="w-full">Add</Button>}
+    >
+      <form id="just-calories" onSubmit={submit} className="space-y-4">
+        <p>For when you know roughly what something had, but not what was in it.</p>
+        <ErrorNote error={problem ?? add.error} />
+        <TextField label="What was it?" name="name" placeholder="Quick entry" maxLength={200} autoComplete="off" />
+        <div className="grid grid-cols-2 gap-3">
+          {QUICK_FIELDS.map(([key, name, unit]) => (
+            <TextField
+              key={key} label={name} name={key} unit={unit} inputMode="decimal" autoComplete="off"
+              autoFocus={key === 'energy'}
+            />
+          ))}
+        </div>
+      </form>
+    </Dialog>
+  );
+}

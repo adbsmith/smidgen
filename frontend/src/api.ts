@@ -1,0 +1,335 @@
+import { QueryClient, useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+
+import type {
+  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, Meal, MealieDraft, MealiePage, NutrientList, Nutrients,
+  PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput, RecipeSummary, Session,
+  TargetSetting, Trends, UnitOption, User, IngredientInput,
+} from './types';
+
+/** Something went wrong, with a message that can be shown to the person using the app. */
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: {
+        // Shows the server that a change comes from this app and not another website
+        'X-Requested-With': 'nutrition-tracker',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Can't reach the server. Check your connection and try again.", 0);
+  }
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = (data as { detail?: unknown } | null)?.detail;
+    throw new ApiError(
+      typeof detail === 'string' ? detail : `Something went wrong on the server (${response.status}).`,
+      response.status,
+    );
+  }
+  return data as T;
+}
+
+/** An address with a query, leaving out anything that isn't set */
+function withQuery(path: string, query: Record<string, string | number | boolean | undefined | string[]>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (Array.isArray(value)) value.forEach((item) => params.append(key, item));
+    else if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  return params.size ? `${path}?${params}` : path;
+}
+
+export function makeQueryClient(): QueryClient {
+  const client: QueryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 15_000,
+        // Asking again doesn't help when the server has said no
+        retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status >= 400),
+      },
+    },
+  });
+  // Being signed out shows up as a 401 on whatever was asked for next
+  client.getQueryCache().subscribe((event) => {
+    const error = event.query.state.error;
+    if (event.type === 'updated' && error instanceof ApiError && error.status === 401) {
+      void client.invalidateQueries({ queryKey: ['session'] });
+    }
+  });
+  return client;
+}
+
+// --- Reading ---
+
+export const useSession = () =>
+  useQuery({
+    queryKey: ['session'],
+    queryFn: () => api<Session>('/session'),
+    // Keep checking while a new installation is loading its foods
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return data?.user && ['missing', 'loading'].includes(data.foods?.status ?? '') ? 3000 : false;
+    },
+  });
+
+export const useNutrients = () =>
+  useQuery({ queryKey: ['nutrients'], queryFn: () => api<NutrientList>('/nutrients'), staleTime: Infinity });
+
+export const useDay = (day: string) =>
+  useQuery({ queryKey: ['day', day], queryFn: () => api<Day>(`/diary/${day}`) });
+
+export const useFoodSearch = (query: string, cooking: boolean) =>
+  useQuery({
+    queryKey: ['search', query, cooking],
+    queryFn: () => api<FoodSummary[]>(withQuery('/foods/search', { q: query, cooking: cooking || undefined })),
+    enabled: query.length > 0,
+    placeholderData: keepPreviousData,
+  });
+
+export const useRecentFoods = (meal: Meal | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ['recent', meal],
+    queryFn: () => api<RecentFood[]>(withQuery('/foods/recent', { meal })),
+    enabled,
+  });
+
+const foodQuery = (id: number | null) => ({ queryKey: ['food', id], queryFn: () => api<Food>(`/foods/${id}`) });
+
+export const useFood = (id: number | null) => useQuery({ ...foodQuery(id), enabled: id !== null });
+
+/** Gets a food's nutrients at the moment someone picks it */
+export function useFetchFood() {
+  const client = useQueryClient();
+  return (id: number) => client.fetchQuery(foodQuery(id));
+}
+
+export const useLibrary = (kind: 'custom' | 'scanned') =>
+  useQuery({ queryKey: ['library', kind], queryFn: () => api<FoodSummary[]>(withQuery('/foods', { kind })) });
+
+export const useEntryUnits = (id: number) =>
+  useQuery({ queryKey: ['entry-units', id], queryFn: () => api<UnitOption[]>(`/diary/entries/${id}/units`) });
+
+export const useRecipes = () =>
+  useQuery({ queryKey: ['recipes'], queryFn: () => api<RecipeSummary[]>('/recipes') });
+
+export const useRecipe = (id: number | null) =>
+  useQuery({ queryKey: ['recipe', id], queryFn: () => api<Recipe>(`/recipes/${id}`), enabled: id !== null });
+
+export const useMealieRecipes = (search: string, page: number) =>
+  useQuery({
+    queryKey: ['mealie', search, page],
+    queryFn: () => api<MealiePage>(withQuery('/mealie/recipes', { search, page })),
+    placeholderData: keepPreviousData,
+  });
+
+export const useMealieDraft = (slug: string) =>
+  useQuery({
+    queryKey: ['mealie-draft', slug],
+    queryFn: () => api<MealieDraft>(`/mealie/recipes/${encodeURIComponent(slug)}`),
+    // Someone is editing what this filled in, so don't swap it out underneath them
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
+export const useTrends = (start: string, end: string, nutrients: string[]) =>
+  useQuery({
+    queryKey: ['trends', start, end, nutrients],
+    queryFn: () => api<Trends>(withQuery('/trends', { start, end, nutrient: nutrients })),
+    placeholderData: keepPreviousData,
+  });
+
+export const useProfile = () => useQuery({ queryKey: ['profile'], queryFn: () => api<Profile>('/profile') });
+
+export const useProfilePreview = (profile: ProfileInput | null) =>
+  useQuery({
+    queryKey: ['profile-preview', profile],
+    queryFn: () => api<ProfilePreview>('/profile/preview', 'POST', profile),
+    enabled: profile !== null,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+
+export const useTargets = () =>
+  useQuery({ queryKey: ['targets'], queryFn: () => api<TargetSetting[]>('/targets') });
+
+export const usePhoneTokens = () =>
+  useQuery({ queryKey: ['tokens'], queryFn: () => api<PhoneToken[]>('/health/tokens') });
+
+export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
+
+export const scanBarcode = (code: string) => api<BarcodeResult>(`/barcode/${encodeURIComponent(code)}`);
+
+// --- Changing ---
+
+interface Callbacks<Result> {
+  onSuccess?: (result: Result) => void;
+  onError?: (error: unknown) => void;
+}
+
+/** A change to send, and the queries whose answers it makes out of date. */
+function useChange<Input, Result = void>(send: (input: Input) => Promise<Result>, ...outdated: string[]) {
+  const client = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: send,
+    // Done once the new answers are in, so nothing shows the old ones in between
+    onSuccess: () => Promise.all(outdated.map((key) => client.invalidateQueries({ queryKey: [key] }))),
+  });
+  const { mutateAsync } = mutation;
+  return {
+    ...mutation,
+    // The library's own version doesn't call back if what was on screen is
+    // gone by then, which it is after deleting it
+    mutate: (input: Input, { onSuccess, onError }: Callbacks<Result> = {}) =>
+      void mutateAsync(input).then(onSuccess, onError ?? (() => {})),
+  };
+}
+
+// What logging something changes
+const DIARY = ['day', 'recent', 'trends'];
+// What changing a food changes: recipes are made of foods, and the diary may be corrected too
+const FOODS = ['food', 'library', 'search', 'recipes', 'recipe', ...DIARY];
+
+type NewEntry = { day: string; meal: Meal; food_id: number; amount: number; unit: string };
+
+export const useAddEntry = () =>
+  useChange(({ day, ...body }: NewEntry) => api<Entry>(`/diary/${day}/entries`, 'POST', body), ...DIARY);
+
+export const useAddQuickEntry = () =>
+  useChange(
+    ({ day, ...body }: { day: string; meal: Meal; name?: string; nutrients: Nutrients }) =>
+      api<Entry>(`/diary/${day}/quick-entries`, 'POST', body),
+    ...DIARY,
+  );
+
+export const useChangeEntry = () =>
+  useChange(
+    ({ id, ...body }: { id: number; amount?: number; unit?: string; meal?: Meal; day?: string }) =>
+      api<Entry>(`/diary/entries/${id}`, 'PATCH', body),
+    ...DIARY,
+  );
+
+export const useDeleteEntry = () =>
+  useChange((id: number) => api<Entry>(`/diary/entries/${id}`, 'DELETE'), ...DIARY);
+
+export const useRestoreEntry = () =>
+  useChange((entry: Entry) => {
+    const { day, id, ...body } = entry;
+    return api<Entry>(`/diary/${day}/restore`, 'POST', body);
+  }, ...DIARY);
+
+export const useCopyMeals = () =>
+  useChange(
+    ({ day, ...body }: { day: string; from_day: string; meal?: Meal }) =>
+      api<{ copied: number }>(`/diary/${day}/copy`, 'POST', body),
+    ...DIARY,
+  );
+
+export const useSaveFood = (id: number | null) =>
+  useChange(
+    (food: FoodInput) => {
+      const { update_diary, ...body } = food;
+      return id === null ? api<Food>('/foods', 'POST', body) : api<Food>(`/foods/${id}`, 'PUT', { ...body, update_diary });
+    },
+    ...FOODS,
+  );
+
+export const useDeleteFood = () => useChange((id: number) => api(`/foods/${id}`, 'DELETE'), ...FOODS);
+
+export const useSaveRecipe = (id: number | null) =>
+  useChange(
+    (recipe: RecipeInput) => {
+      const { update_diary, ...body } = recipe;
+      return id === null
+        ? api<Recipe>('/recipes', 'POST', body)
+        : api<Recipe>(`/recipes/${id}`, 'PUT', { ...body, update_diary });
+    },
+    ...FOODS,
+  );
+
+export const useDeleteRecipe = () => useChange((id: number) => api(`/recipes/${id}`, 'DELETE'), ...FOODS);
+
+export interface MealieImport {
+  name: string;
+  servings: number;
+  cooked_weight_g: number | null;
+  ingredients: IngredientInput[];
+  matches: Record<string, number>;
+}
+
+export const useImportFromMealie = (slug: string) =>
+  useChange(
+    (body: MealieImport) => api<Recipe>(`/mealie/recipes/${encodeURIComponent(slug)}`, 'POST', body),
+    'mealie', ...FOODS,
+  );
+
+export const useImportMealieLabel = (slug: string) =>
+  useChange(
+    (servings: number) => api<Recipe>(`/mealie/recipes/${encodeURIComponent(slug)}/label`, 'POST', { servings }),
+    'mealie', ...FOODS,
+  );
+
+export const useSaveProfile = () =>
+  useChange((body: ProfileInput) => api<Profile>('/profile', 'PUT', body), 'profile', 'session', 'targets', 'day', 'trends');
+
+export const useSetTarget = () =>
+  useChange(
+    ({ nutrient, ...body }: { nutrient: string; target: number | null; limit: number | null }) =>
+      api(`/targets/${nutrient}`, 'PUT', body),
+    'targets', 'day', 'trends',
+  );
+
+export const useResetTarget = () =>
+  useChange((nutrient: string) => api(`/targets/${nutrient}`, 'DELETE'), 'targets', 'day', 'trends');
+
+export const useAddToken = () =>
+  useChange((name: string) => api<PhoneToken>('/health/tokens', 'POST', { name }), 'tokens');
+
+export const useDeleteToken = () => useChange((id: number) => api(`/health/tokens/${id}`, 'DELETE'), 'tokens');
+
+export const useAddUser = () =>
+  useChange((body: { username: string; password: string; is_admin: boolean }) => api<User>('/users', 'POST', body), 'users');
+
+export const useChangeUser = () =>
+  useChange(({ id, ...body }: { id: number; is_admin: boolean }) => api<User>(`/users/${id}`, 'PATCH', body), 'users');
+
+export const useResetPassword = () =>
+  useChange(({ id, password }: { id: number; password: string }) => api(`/users/${id}/password`, 'POST', { password }));
+
+export const useDeleteUser = () => useChange((id: number) => api(`/users/${id}`, 'DELETE'), 'users');
+
+export const useChangePassword = () =>
+  useChange((body: { current_password: string; password: string }) => api('/password', 'POST', body));
+
+export const useLoadFoods = () => useChange<void, unknown>(() => api('/load-foods', 'POST'), 'session');
+
+/** Signing in, setting up, and signing out all start over with nothing remembered. */
+export function useSignIn(path: '/sign-in' | '/setup') {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { username: string; password: string }) => api<User>(path, 'POST', body),
+    onSuccess: () => client.resetQueries(),
+  });
+}
+
+export function useSignOut() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api('/sign-out', 'POST'),
+    onSuccess: () => client.resetQueries(),
+  });
+}
