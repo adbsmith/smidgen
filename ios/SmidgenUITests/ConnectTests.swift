@@ -76,13 +76,17 @@ final class ConnectTests: XCTestCase {
     }
 
     private func signIn() {
-        waitFor(page.textFields["Username"], timeout: 60)
-        picture("2 sign in")
-        page.textFields["Username"].tap()
-        page.textFields["Username"].typeText("sam")
-        page.secureTextFields["Password"].tap()
-        page.secureTextFields["Password"].typeText("only-for-this-test\n")
-        waitFor(page.staticTexts["Breakfast"], timeout: 30)
+        let username = page.textFields["Username"], diary = page.staticTexts["Breakfast"]
+        // The website remembers someone who signed in during an earlier test
+        for _ in 1...60 where !username.exists && !diary.exists { Thread.sleep(forTimeInterval: 1) }
+        if username.exists {
+            picture("2 sign in")
+            username.tap()
+            username.typeText("sam")
+            page.secureTextFields["Password"].tap()
+            page.secureTextFields["Password"].typeText("only-for-this-test\n")
+        }
+        waitFor(diary, timeout: 30)
         picture("3 diary")
     }
 
