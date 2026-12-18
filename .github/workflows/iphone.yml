@@ -47,3 +47,17 @@ jobs:
           path: |
             ios/build/*.log
             ios/build/pictures
+      # Only while this is being built: pictures can't be fetched from where it's written, but logs can
+      - name: Print small copies of the pictures
+        if: always()
+        run: |
+          cd ios/build/pictures 2>/dev/null || exit 0
+          python3 -c '
+          import json
+          for test in json.load(open("manifest.json")):
+              for a in test["attachments"]:
+                  print(a["exportedFileName"], a["suggestedHumanReadableName"], sep="\t")' | sort -k2 | while IFS=$'\t' read -r file name; do
+            case $file in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
+            sips --resampleWidth 390 --setProperty format jpeg --setProperty formatOptions 45 "$file" --out /tmp/small.jpg > /dev/null
+            echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
+          done

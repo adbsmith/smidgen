@@ -37,6 +37,7 @@ struct FoodAnswer: Decodable {
 /// The two things this app asks a server by itself. Everything else goes through the website.
 struct HealthServer {
     enum Refused: Error { case key }
+    private struct Explanation: Decodable { let detail: String }
 
     let server: Server
     let key: String
@@ -69,7 +70,6 @@ struct HealthServer {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 { throw Refused.key }
         guard status == 200 else {
-            struct Explanation: Decodable { let detail: String }
             let explanation = try? JSONDecoder().decode(Explanation.self, from: data)
             throw Problem(explanation?.detail ?? "The server answered with an error (\(status)).")
         }
