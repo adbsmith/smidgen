@@ -1,0 +1,137 @@
+"""Reading USDA's files and keeping the database in step with them."""
+import json
+
+import pytest
+from sqlalchemy import select
+
+from app.models import Food
+from app.sources import usda
+
+from .conftest import SR_FOODS, make_usda_zip
+
+
+@pytest.fixture
+def by_name(usda_foods):
+    return {food["name"]: food for food in usda_foods}
+
+
+def test_reads_nutrients_per_100_grams(by_name):
+    banana = by_name["Bananas, raw"]
+    assert banana["ref"] == "sr:9040"
+    assert banana["category"] == "Fruits and Fruit Juices"
+    assert banana["nutrients"] == {
+        "energy": 89, "protein": 1.09, "fat": 0.33, "carbs": 22.84, "fiber": 2.6, "potassium": 358, "vitamin_c": 8.7,
+    }
+
+
+def test_leaves_out_samples_and_foods_without_calories(by_name):
+    assert "A laboratory sample" not in by_name
+    assert "A food with no calories listed" not in by_name
+
+
+def test_uses_calculated_calories_when_there_are_no_others(by_name):
+    milk = by_name["Milk, whole, 3.25% milkfat, with added vitamin D"]
+    assert milk["ref"] == "foundation:100001"
+    assert milk["nutrients"]["energy"] == 60.4, "food-specific factors are better than general ones"
+    assert milk["nutrients"]["sugars"] == 4.81
+
+
+def test_carbohydrate_just_below_zero_is_zero(by_name):
+    assert by_name["Beef, chuck, roast, cooked"]["nutrients"]["carbs"] == 0
+
+
+def test_vitamin_d_in_iu_is_converted(by_name):
+    assert by_name["Egg, whole, raw, fresh"]["nutrients"]["vitamin_d"] == pytest.approx(2.05)
+
+
+def test_omega_3_adds_up_the_most_specific_fats(by_name):
+    # 0.148 ALA (not the 0.36 that counts every 18:3 fat) + 0.862 EPA + 1.104 DHA
+    assert by_name["Fish, salmon, Atlantic, farmed, raw"]["nutrients"]["omega_3"] == pytest.approx(2.114)
+    # Only the broader measurement is there
+    assert by_name["Oil, olive, salad or cooking"]["nutrients"]["omega_3"] == pytest.approx(0.761)
+
+
+@pytest.mark.parametrize("name, servings", [
+    ("Bananas, raw", [('medium (7" to 7-7/8" long)', 118), ("cup, mashed", 225), ("standard serving", 126)]),
+    ("Egg, whole, raw, fresh", [("large", 50), ("medium", 44)]),
+    ("Garlic, raw", [("clove", 3)]),
+    ("Oil, olive, salad or cooking", [("tbsp", 13.5), ("cup", 216)]),
+    ("Milk, whole, 3.25% milkfat, with added vitamin D", [("cup", 249), ("standard serving", 240)]),
+    ("Beef, chuck, roast, cooked", [
+        ("3 oz", 85), ("piece, cooked, excluding refuse (yield from 1 lb raw meat with refuse)", 266),
+    ]),
+])
+def test_likeliest_serving_comes_first(by_name, name, servings):
+    found = [(s["label"], s["grams"]) for s in by_name[name]["servings"]]
+    if name.startswith("Egg"):
+        assert found[0] == servings[0]
+    else:
+        assert found == servings
+
+
+def test_loading_again_keeps_ids_and_hides_what_is_gone(session, foods, tmp_path):
+    banana, pepper = foods("Bananas"), foods("Pepper")
+    changed = [(9040, "Bananas, raw", "9", {"208": 90, "203": 1.1}, [(1, "9999", "", "each", 120)])]
+    usda.load_foods(session, usda.read_zip(make_usda_zip(tmp_path / "new.zip", changed, "sr_legacy_food")), "new")
+
+    session.expire_all()
+    food = session.get(Food, banana)
+    assert food.nutrients == {"energy": 90, "protein": 1.1}
+    assert [s.label for s in food.servings] == ["each"]
+    assert session.get(Food, pepper).hidden
+    assert usda.foods_state(session)["version"] == "new"
+
+
+def test_compact_file_gives_the_same_foods(tmp_path, usda_foods):
+    out = tmp_path / "foods.json.gz"
+    source = make_usda_zip(tmp_path / "sr.zip", SR_FOODS, "sr_legacy_food")
+    count = usda.build_bundle([source], out)
+    first = out.read_bytes()
+    bundle = usda.read_bundle(out)
+    assert bundle["version"] == "sr"
+    assert len(bundle["foods"]) == count
+    assert {f["ref"] for f in bundle["foods"]} == {f["ref"] for f in usda_foods if f["ref"].startswith("sr:")}
+    usda.build_bundle([source], out)
+    assert out.read_bytes() == first, "building again from the same file should change nothing"
+
+
+def test_first_start_loads_the_compact_file_once(session, tmp_path, monkeypatch):
+    out = tmp_path / "foods.json.gz"
+    usda.build_bundle([make_usda_zip(tmp_path / "sr.zip", SR_FOODS, "sr_legacy_food")], out)
+    monkeypatch.setattr(usda, "BUNDLE", out)
+    usda.ensure_loaded()
+    assert usda.foods_state(session)["status"] == "ready"
+    assert session.scalar(select(Food).where(Food.name == "Bananas, raw"))
+
+    def fail(*_args):
+        raise AssertionError("it's already loaded")
+
+    monkeypatch.setattr(usda, "load_foods", fail)
+    usda.ensure_loaded()
+
+
+def test_failed_download_is_reported_and_can_be_retried(client, session, tmp_path, monkeypatch):
+    monkeypatch.setattr(usda, "BUNDLE", tmp_path / "missing")
+
+    def fail(_folder):
+        raise OSError("no network")
+
+    monkeypatch.setattr(usda, "download", fail)
+    usda.ensure_loaded()
+    assert client.get("/api/session").json()["foods"] == {"status": "failed"}
+
+    monkeypatch.setattr(usda, "download", lambda _: [make_usda_zip(tmp_path / "a.zip", SR_FOODS, "sr_legacy_food")])
+    usda.ensure_loaded()
+    assert client.get("/api/session").json()["foods"]["status"] == "ready"
+
+
+def test_everyday_names_point_to_real_foods():
+    """If the app ships with foods, every entry in common_foods.json has to be one of them."""
+    entries = json.loads((usda.DATA / "common_foods.json").read_text())
+    names = [name for entry in entries for name in entry["names"]]
+    assert len(names) == len(set(names))
+    if not usda.BUNDLE.exists():
+        pytest.skip("the app was built without its food file")
+    known = {food["ref"] for food in usda.read_bundle()["foods"]}
+    missing = [e["names"][0] for e in entries if not {e["ref"], e.get("cooking", e["ref"])} <= known]
+    assert not missing

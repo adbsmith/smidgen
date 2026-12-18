@@ -1,0 +1,24 @@
+# Settings and data
+.env
+/data/
+backend/data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Front end
+node_modules/
+dist/
+backend/app/static/
+frontend/test-results/
+frontend/playwright-report/
+
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store

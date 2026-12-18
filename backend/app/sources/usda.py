@@ -1,0 +1,377 @@
+"""
+Loads USDA FoodData Central's basic foods: SR Legacy and Foundation Foods.
+
+USDA publishes both as zipped CSV files, in the public domain. They're turned
+into one compact file that ships with the app (app/data/usda_foods.json.gz),
+so a new installation has its foods straight away. Without that file, the app
+downloads the originals the first time it starts.
+
+    python -m app.sources.usda build FILE.zip [FILE.zip ...]   make the compact file
+    python -m app.sources.usda load [FILE.zip ...]             load foods into the database now
+
+Download page: https://fdc.nal.usda.gov/download-datasets
+"""
+import csv
+import gzip
+import io
+import json
+import logging
+import sys
+import tempfile
+import threading
+import zipfile
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+from typing import Any, Optional
+
+import httpx2
+from sqlalchemy import delete, insert, select, update
+from sqlalchemy.orm import Session
+
+from .. import __version__, db
+from ..models import AppState, Food, Serving
+from ..nutrients import NUTRIENTS, OMEGA_3, OMEGA_6, clean
+from ..search import normalize, words
+
+logger = logging.getLogger(__name__)
+
+DATA = Path(__file__).parent.parent / "data"
+BUNDLE = DATA / "usda_foods.json.gz"
+ALIASES = DATA / "food_aliases.json"
+
+BASE_URL = "https://fdc.nal.usda.gov/fdc-datasets/"
+DOWNLOADS = (
+    "FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+    "FoodData_Central_foundation_food_csv_2026-10-29.zip",
+)
+
+DATASETS = {"sr_legacy_food": "sr", "foundation_food": "foundation"}
+# The files that link each food to its NDB number, which stays the same from
+# one release to the next. FoodData Central's own IDs don't.
+NDB_FILES = ("sr_legacy_food.csv", "foundation_food.csv")
+
+# Every food can already be logged by weight in these
+WEIGHT_UNITS = {"oz", "ounce", "lb", "pound", "g", "gram", "grams", "kg"}
+UNIT_NAMES = {"racc": "standard serving", "nlea serving": "standard serving", "tablespoon": "tbsp", "teaspoon": "tsp"}
+UNDETERMINED_UNIT = "9999"
+
+
+# --- Reading USDA's files ---
+
+def _rows(archive: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
+    """The rows of one CSV file, wherever it is in the zip. Nothing if it isn't there."""
+    for member in archive.namelist():
+        if member.rsplit("/", 1)[-1].lower() == name:
+            with archive.open(member) as raw:
+                yield from csv.DictReader(io.TextIOWrapper(raw, "utf-8-sig", newline=""))
+            return
+
+
+def _number(text: Optional[str]) -> Optional[float]:
+    try:
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+def _nutrient_number(text: str) -> str:
+    """Nutrient numbers as text, without a pointless ".0": "208", "269.3"."""
+    return text[:-2] if text.endswith(".0") else text
+
+
+def to_nutrients(amounts: dict[str, float]) -> dict[str, float]:
+    """Turn {USDA nutrient number: amount} into the app's nutrients."""
+    def first(numbers: Iterable[str]) -> Optional[float]:
+        return next((amounts[n] for n in numbers if n in amounts), None)
+
+    result = {}
+    for nutrient in NUTRIENTS:
+        amount = first(nutrient.usda)
+        if amount is not None:
+            # Carbohydrate is worked out by subtraction, so it can come out just below zero
+            result[nutrient.key] = max(amount, 0.0)
+
+    # Older entries only give vitamin D in IU
+    if "vitamin_d" not in result and "324" in amounts:
+        result["vitamin_d"] = amounts["324"] * 0.025
+
+    for key, acids in (("omega_3", OMEGA_3), ("omega_6", OMEGA_6)):
+        # Only with the main acid (ALA or linoleic), or the total would be far too low
+        if first(acids[0]) is not None:
+            result[key] = sum(first(numbers) or 0 for numbers in acids)
+    return clean(result)
+
+
+def _serving(row: dict[str, str], units: dict[str, str]) -> Optional[dict[str, Any]]:
+    """One household measure, with the weight of a single one."""
+    grams = _number(row.get("gram_weight"))
+    amount = _number(row.get("amount")) or 1
+    if not grams or grams <= 0:
+        return None
+
+    unit = units.get(row.get("measure_unit_id", ""), "")
+    details = [row.get("portion_description") or "", row.get("modifier") or ""]
+    if row.get("measure_unit_id") == UNDETERMINED_UNIT or unit == "undetermined":
+        unit = ""
+    parts = [UNIT_NAMES.get(part.strip().lower(), part.strip()) for part in [unit, *details] if part.strip()]
+    label = ", ".join(dict.fromkeys(parts))
+    if label.lower() == "oz" and amount != 1:
+        # "3 oz" is how the USDA gives a serving of meat, so keep it as one
+        return {"label": f"{amount:g} oz", "grams": round(grams, 3)}
+    if not label or label.lower() in WEIGHT_UNITS:
+        return None
+    serving: dict[str, Any] = {"label": label, "grams": round(grams / amount, 3)}
+    if amount != 1:
+        serving["amount"] = amount
+    return serving
+
+
+def _priority(label: str, food_name: str) -> int:
+    """Where a measure goes in the list. The first is the one suggested when logging."""
+    parts = words(label)
+    if {"yield", "refuse", "eaten"} & set(parts):
+        # Amounts for working out what's left of raw meat, or bread without its crust
+        return 9
+    if food_name.startswith("Egg,"):
+        # Recipes and cartons mean large eggs
+        return 0 if label == "large" else 2
+    if parts[:1] == ["medium"]:
+        return 0
+    if "medium" in parts and not {"head", "bunch", "cup", "slice", "wedge", "leaf", "strip"} & set(parts):
+        return 1
+    # Nobody has an ounce of coffee
+    return 3 if label == "fl oz" else 2
+
+
+def _tidy_servings(food: dict[str, Any]) -> list[dict[str, Any]]:
+    """Put the likeliest measure first, and leave out repeats such as "clove" and "cloves"."""
+    result: list[dict[str, Any]] = []
+    for serving in sorted(food["servings"], key=lambda s: _priority(s["label"], food["name"])):
+        name = normalize(serving["label"])
+        if any(normalize(s["label"]) == name and abs(s["grams"] / serving["grams"] - 1) < 0.1 for s in result):
+            continue
+        if serving["label"] == "fl oz" and not result:
+            serving["amount"] = 8
+        result.append(serving)
+    return result
+
+
+def read_zip(path: Path) -> list[dict[str, Any]]:
+    """Read the foods in one of USDA's CSV downloads."""
+    with zipfile.ZipFile(path) as archive:
+        categories = {row["id"]: row["description"] for row in _rows(archive, "food_category.csv")}
+        numbers = {
+            row["id"]: _nutrient_number(row["nutrient_nbr"])
+            for row in _rows(archive, "nutrient.csv") if row.get("nutrient_nbr")
+        }
+        units = {row["id"]: row["name"] for row in _rows(archive, "measure_unit.csv")}
+        ndb = {row["fdc_id"]: row["NDB_number"] for name in NDB_FILES for row in _rows(archive, name)}
+
+        foods: dict[str, dict[str, Any]] = {}
+        for row in _rows(archive, "food.csv"):
+            dataset = DATASETS.get(row["data_type"])
+            # Foundation Foods also lists the samples each food was measured from
+            if dataset and row["fdc_id"] in ndb:
+                foods[row["fdc_id"]] = {
+                    "ref": f"{dataset}:{ndb[row['fdc_id']]}",
+                    "name": row["description"].strip(),
+                    "category": categories.get(row["food_category_id"]),
+                    "amounts": {},
+                    "servings": [],
+                }
+
+        for row in _rows(archive, "food_nutrient.csv"):
+            food = foods.get(row["fdc_id"])
+            amount = _number(row["amount"])
+            if food is not None and amount is not None and row["nutrient_id"] in numbers:
+                food["amounts"][numbers[row["nutrient_id"]]] = amount
+
+        for row in sorted(_rows(archive, "food_portion.csv"), key=lambda r: _number(r.get("seq_num")) or 0):
+            food = foods.get(row["fdc_id"])
+            serving = _serving(row, units) if food is not None else None
+            if serving and serving["label"] not in {s["label"] for s in food["servings"]}:
+                food["servings"].append(serving)
+
+    result = []
+    for food in foods.values():
+        food["nutrients"] = to_nutrients(food.pop("amounts"))
+        food["servings"] = _tidy_servings(food)
+        # Without calories there's nothing useful to log
+        if "energy" in food["nutrients"]:
+            result.append(food)
+    return result
+
+
+# --- The compact file ---
+
+def build_bundle(zips: list[Path], out: Optional[Path] = None) -> int:
+    """Make the file that ships with the app. Returns how many foods are in it."""
+    foods = sorted((food for path in zips for food in read_zip(path)), key=lambda food: food["ref"])
+    contents = {"version": "+".join(path.stem for path in zips), "foods": foods}
+    out = out or BUNDLE
+    out.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(contents, ensure_ascii=False, separators=(",", ":")).encode()
+    # mtime=0, so building from the same files gives the same bytes
+    out.write_bytes(gzip.compress(data, compresslevel=9, mtime=0))
+    return len(foods)
+
+
+def read_bundle(path: Optional[Path] = None) -> dict[str, Any]:
+    return json.loads(gzip.decompress((path or BUNDLE).read_bytes()))
+
+
+def download(folder: Path) -> list[Path]:
+    """Fetch USDA's files. They're about 11 MB together."""
+    paths = []
+    headers = {"User-Agent": f"nutrition-tracker/{__version__}"}
+    with httpx2.Client(timeout=60, follow_redirects=True, headers=headers) as client:
+        for name in DOWNLOADS:
+            path = folder / name
+            with client.stream("GET", BASE_URL + name) as response, path.open("wb") as file:
+                response.raise_for_status()
+                for chunk in response.iter_bytes():
+                    file.write(chunk)
+            paths.append(path)
+    return paths
+
+
+# --- Loading into the database ---
+
+def _aliases() -> dict[str, str]:
+    return json.loads(ALIASES.read_text()) if ALIASES.exists() else {}
+
+
+def load_foods(session: Session, foods: list[dict[str, Any]], version: str) -> int:
+    """
+    Add or update USDA foods, and hide ones that are no longer in the data.
+
+    Foods keep their database ID, so recipes and diaries that use them stay
+    linked, and diaries keep the amounts they were logged with.
+    """
+    aliases = _aliases()
+    existing = dict(session.execute(select(Food.source_ref, Food.id).where(Food.source == "usda")).all())
+
+    new, changed = [], []
+    for food in foods:
+        values = {
+            "name": food["name"],
+            "category": food["category"],
+            "aliases": aliases.get(food["ref"]),
+            "nutrients": food["nutrients"],
+            "hidden": False,
+        }
+        if food["ref"] in existing:
+            changed.append({"id": existing[food["ref"]], **values})
+        else:
+            new.append({"source": "usda", "source_ref": food["ref"], "base_unit": "g", "incomplete": [], **values})
+
+    if new:
+        session.execute(insert(Food), new)
+    if changed:
+        session.execute(update(Food), changed)
+
+    ids = dict(session.execute(select(Food.source_ref, Food.id).where(Food.source == "usda")).all())
+    gone = set(ids) - {food["ref"] for food in foods}
+    if gone:
+        session.execute(
+            update(Food).where(Food.source == "usda", Food.source_ref.in_(gone)).values(hidden=True)
+            .execution_options(synchronize_session=False)
+        )
+
+    session.execute(delete(Serving).where(
+        Serving.food_id.in_(select(Food.id).where(Food.source == "usda", Food.hidden.is_(False)))
+    ).execution_options(synchronize_session=False))
+    servings = [
+        {
+            "food_id": ids[food["ref"]],
+            "label": serving["label"],
+            "grams": serving["grams"],
+            "default_amount": serving.get("amount", 1),
+            "position": position,
+        }
+        for food in foods for position, serving in enumerate(food["servings"])
+    ]
+    if servings:
+        session.execute(insert(Serving), servings)
+
+    set_state(session, "usda_foods", {"status": "ready", "version": version, "count": len(foods)})
+    session.commit()
+    return len(foods)
+
+
+def set_state(session: Session, key: str, value: Any) -> None:
+    session.merge(AppState(key=key, value=value))
+
+
+def foods_state(session: Session) -> dict[str, Any]:
+    """Whether the USDA foods are there yet: "missing", "loading", "ready", or "failed"."""
+    state = session.get(AppState, "usda_foods")
+    return state.value if state else {"status": "missing"}
+
+
+def ensure_loaded() -> None:
+    """Load the foods if this database doesn't have them, or has older ones than the app ships with."""
+    with db.SessionLocal() as session:
+        state = foods_state(session)
+        try:
+            if BUNDLE.exists():
+                bundle = read_bundle()
+                if state.get("status") == "ready" and state.get("version") == bundle["version"]:
+                    return
+                foods, version = bundle["foods"], bundle["version"]
+            else:
+                if state.get("status") == "ready":
+                    return
+                set_state(session, "usda_foods", {"status": "loading"})
+                session.commit()
+                logger.info("Downloading the USDA food data")
+                with tempfile.TemporaryDirectory() as folder:
+                    paths = download(Path(folder))
+                    foods = [food for path in paths for food in read_zip(path)]
+                version = "+".join(Path(name).stem for name in DOWNLOADS)
+            count = load_foods(session, foods, version)
+            logger.info("Loaded %s USDA foods", count)
+        except Exception:
+            session.rollback()
+            logger.exception("Couldn't load the USDA foods")
+            if state.get("status") != "ready":
+                set_state(session, "usda_foods", {"status": "failed"})
+                session.commit()
+
+
+def ensure_loaded_in_background() -> threading.Thread:
+    thread = threading.Thread(target=ensure_loaded, name="load-usda-foods", daemon=True)
+    thread.start()
+    return thread
+
+
+def main(arguments: list[str]) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    action, paths = (arguments[0] if arguments else ""), [Path(a) for a in arguments[1:]]
+    missing = [str(path) for path in paths if not path.exists()]
+    if missing:
+        print("Not found:", ", ".join(missing), file=sys.stderr)
+        return 1
+    if action == "build" and paths:
+        count = build_bundle(paths)
+        print(f"Wrote {count} foods to {BUNDLE} ({BUNDLE.stat().st_size / 1e6:.1f} MB)")
+        return 0
+    if action == "load":
+        db.migrate()
+        with db.SessionLocal() as session:
+            if paths:
+                foods = [food for path in paths for food in read_zip(path)]
+                count = load_foods(session, foods, "+".join(path.stem for path in paths))
+                print(f"Loaded {count} foods")
+            else:
+                session.execute(delete(AppState).where(AppState.key == "usda_foods"))
+                session.commit()
+                ensure_loaded()
+                print(foods_state(session))
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

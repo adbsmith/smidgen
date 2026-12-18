@@ -1,0 +1,23 @@
+# Settings for `ruff check .`, which GitHub Actions runs too
+target-version = "py313"
+line-length = 120
+
+[lint]
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings (stray whitespace)
+    "F",  # pyflakes: unused imports and variables, undefined names
+    "I",  # import order
+    "B",  # bugbear: likely bugs
+]
+ignore = [
+    "B008",  # FastAPI's Depends() and Query() defaults are calls by design
+]
+
+[lint.per-file-ignores]
+"migrations/versions/*" = ["E501"]
+# Settings and test shortcuts have to be in place before the app is imported
+"tests/conftest.py" = ["E402", "E501"]
+
+[lint.isort]
+known-first-party = ["app", "tests"]

@@ -1,0 +1,6 @@
+# For running the tests and the linter. Install with the app's own:
+#   pip install -r requirements.txt -r requirements-dev.txt
+
+pytest>=8.0
+anyio>=4.0     # Needed by Starlette's TestClient
+ruff==0.17.7   # Pinned, so a new release can't add checks that fail CI out of the blue
