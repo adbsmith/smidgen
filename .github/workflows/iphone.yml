@@ -74,6 +74,6 @@ jobs:
               for a in test["attachments"]:
                   print(a["exportedFileName"], a["suggestedHumanReadableName"], sep="\t")' | sort -k2 | while IFS=$'\t' read -r file name; do
             case $file in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
-            sips --resampleWidth 390 --setProperty format jpeg --setProperty formatOptions 45 "$file" --out /tmp/small.jpg > /dev/null
+            sips --resampleWidth 600 --setProperty format jpeg --setProperty formatOptions 70 "$file" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
           done

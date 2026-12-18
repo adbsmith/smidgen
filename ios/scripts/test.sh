@@ -16,9 +16,9 @@ found = []
 for runtime, devices in json.load(sys.stdin)["devices"].items():
     version = tuple(int(n) for n in re.findall(r"\d+", runtime.rpartition("iOS")[2])) if "iOS" in runtime else ()
     if version and sys.argv[1] in ("", str(version[0])):
-        # The plain Pro before any other, because its screen is the most usual size
-        found += [(version, "Pro" in d["name"], "Max" not in d["name"], d["udid"], d["name"]) for d in devices if "iPhone" in d["name"]]
-version, _, _, udid, name = max(found)
+        # A plain Pro if there is one, because its screen is the most usual size
+        found += [(d["name"].endswith(" Pro"), version, d["udid"], d["name"]) for d in devices if "iPhone" in d["name"]]
+_, version, udid, name = max(found)
 print(udid, name, "with iOS", ".".join(map(str, version)))' "${1:-}")"
 say "Testing on $name, $(xcodebuild -version | tr '\n' ' ')"
 # Starting one takes minutes the first time, so it gets a head start
@@ -26,7 +26,7 @@ xcrun simctl bootstatus "$simulator" -b > "$build/simulator.log" 2>&1 &
 booting=$!
 
 # --- A server ---
-(cd ../frontend && npm ci --no-fund --no-audit && npm run build) > "$build/website.log" 2>&1 || { cat "$build/website.log"; exit 1; }
+(cd ../frontend && npm ci --no-fund --no-audit --fetch-retries 5 && npm run build) > "$build/website.log" 2>&1 || { cat "$build/website.log"; exit 1; }
 python3 -m venv "$build/venv"
 "$build/venv/bin/pip" install --quiet --disable-pip-version-check --requirement ../backend/requirements.txt
 (

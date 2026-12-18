@@ -106,6 +106,8 @@ final class ConnectTests: XCTestCase {
 
     private func delete() {
         waitFor(loggedBar, timeout: 30)
+        // Dinner is at the bottom, behind the links to the other pages
+        page.swipeUp()
         loggedBar.tap()
         waitFor(page.buttons["Delete"])
         page.buttons["Delete"].tap()
