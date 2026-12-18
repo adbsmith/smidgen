@@ -35,7 +35,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Nutrition Tracker", version=__version__, lifespan=lifespan, docs_url="/api/docs",
+app = FastAPI(title="Smidgen", version=__version__, lifespan=lifespan, docs_url="/api/docs",
               openapi_url="/api/openapi.json", redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 

@@ -22,7 +22,7 @@ export function Layout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-paper focus:p-3">Skip to the page</a>
       <header className="sticky top-0 z-10 hidden border-b border-ink bg-paper lg:block">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6">
-          <span className="text-lg font-black">Nutrition Tracker</span>
+          <span className="text-lg font-black">Smidgen</span>
           <nav aria-label="Pages" className="-mr-3 flex">
             {PAGES.map(({ to, label }) => (
               <Link

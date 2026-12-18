@@ -71,7 +71,7 @@ export function Settings() {
       </Section>
 
       <p className="rule-medium pt-3 text-sm text-quiet">
-        Nutrition Tracker {session.version}
+        Smidgen {session.version}
         {session.foods?.status === 'ready' && session.foods.count
           ? `, with ${round(session.foods.count)} foods from USDA FoodData Central` : ''}.
         Barcodes are looked up in Open Food Facts.

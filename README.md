@@ -1,8 +1,8 @@
-# Nutrition Tracker
+# Smidgen
 
-Nutrition Tracker is a self-hosted food diary, in the spirit of Cronometer: it
-counts every vitamin and mineral, not just calories. You log what you eat, and
-a Nutrition Facts label fills up toward your own daily targets.
+Smidgen is a self-hosted food diary, in the spirit of Cronometer: it counts
+every smidgen of vitamins and minerals, not just calories. You log what you eat,
+and a Nutrition Facts label fills up toward your own daily targets.
 
 ![The diary, with a day's meals on the left and its Nutrition Facts on the right](docs/images/diary.png)
 
@@ -32,13 +32,13 @@ light or dark preference. Your diary never leaves your server.
 
 ## Quick start
 
-To run Nutrition Tracker with Docker:
+To run Smidgen with Docker:
 
 1. Get the code:
 
     ```bash
-    git clone https://github.com/adbsmith/nutrition-tracker.git
-    cd nutrition-tracker
+    git clone https://github.com/adbsmith/smidgen.git
+    cd smidgen
     ```
 
 1. Start the app:
@@ -85,3 +85,10 @@ your doctor or dietitian.
 [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com),
 [ZXing](https://github.com/Sec-ant/zxing-wasm) for barcodes, and the typeface
 [Public Sans](https://public-sans.digital.gov).
+
+## License
+
+[MIT](LICENSE). The food data has its own terms, listed under
+[Where the numbers come from](#where-the-numbers-come-from).
+
+Smidgen isn't connected to Cronometer, the USDA, Open Food Facts, or Mealie.

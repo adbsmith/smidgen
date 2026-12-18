@@ -1,7 +1,7 @@
 # Deployment guide
 
-This guide explains how to install Nutrition Tracker, configure it, put it
-behind HTTPS, and back it up and update it. For using the app, see the
+This guide explains how to install Smidgen, configure it, put it behind HTTPS,
+and back it up and update it. For using the app, see the
 [user guide](user-guide.md).
 
 ## Before you begin
@@ -19,15 +19,9 @@ without.
 1. Get the code:
 
     ```bash
-    git clone https://github.com/adbsmith/nutrition-tracker.git
-    cd nutrition-tracker
+    git clone https://github.com/adbsmith/smidgen.git
+    cd smidgen
     ```
-
-    If the repository is private, Git asks you to sign in. GitHub doesn't take
-    your password there. For a server, a
-    [deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
-    is a good way: it can only read this one repository. The address is then
-    `git@github.com:adbsmith/nutrition-tracker.git`.
 
 1. Optional: to change any [settings](#settings), make a `.env` file:
 
@@ -161,9 +155,9 @@ server {
 ```yaml
 labels:
   - "traefik.enable=true"
-  - "traefik.http.routers.nutrition.rule=Host(`food.example.com`)"
-  - "traefik.http.routers.nutrition.tls.certresolver=YOUR_RESOLVER"
-  - "traefik.http.services.nutrition.loadbalancer.server.port=8000"
+  - "traefik.http.routers.smidgen.rule=Host(`food.example.com`)"
+  - "traefik.http.routers.smidgen.tls.certresolver=YOUR_RESOLVER"
+  - "traefik.http.services.smidgen.loadbalancer.server.port=8000"
 ```
 
 ### Set FORWARDED_ALLOW_IPS
@@ -188,7 +182,7 @@ anyone can fake it to keep guessing passwords.
     To find the gateway:
 
     ```bash
-    docker inspect nutrition-tracker \
+    docker inspect smidgen \
       --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}'
     ```
 
@@ -196,7 +190,7 @@ anyone can fake it to keep guessing passwords.
    `docker compose up -d`.
 
 1. Open the app through the proxy, then check the log with
-   `docker compose logs --tail 5 nutrition-tracker`. If each request shows your
+   `docker compose logs --tail 5 smidgen`. If each request shows your
    own IP address, the setting works. If it shows the gateway's, the value
    doesn't match the proxy.
 
@@ -209,14 +203,14 @@ Everything is in the database. This command makes a copy of it, also while the
 app is running:
 
 ```bash
-docker compose exec -T nutrition-tracker python -m app.manage backup > nutrition-$(date +%F).db
+docker compose exec -T smidgen python -m app.manage backup > smidgen-$(date +%F).db
 ```
 
 To do this every night, add the command to the server's crontab with the full
 path to the project folder. In a crontab, `%` has to be written as `\%`:
 
 ```none
-15 3 * * * cd /opt/nutrition-tracker && docker compose exec -T nutrition-tracker python -m app.manage backup > /srv/backups/nutrition-$(date +\%F).db
+15 3 * * * cd /opt/smidgen && docker compose exec -T smidgen python -m app.manage backup > /srv/backups/smidgen-$(date +\%F).db
 ```
 
 ## Restore from a backup
@@ -230,7 +224,7 @@ path to the project folder. In a crontab, `%` has to be written as `\%`:
 1. Put the copy back. This replaces everything in the app:
 
     ```bash
-    docker compose run --rm -T nutrition-tracker python -m app.manage restore < nutrition-2026-12-18.db
+    docker compose run --rm -T smidgen python -m app.manage restore < smidgen-2026-12-18.db
     ```
 
 1. Start the app:

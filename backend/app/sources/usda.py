@@ -269,7 +269,7 @@ def check_complete(path: Path) -> None:
 
 def _fetch(name: str, path: Path) -> None:
     """Download one file, asking again a few times if something goes wrong on the way."""
-    headers = {"User-Agent": f"nutrition-tracker/{__version__}"}
+    headers = {"User-Agent": f"smidgen/{__version__}"}
     for wait in (1, 2, 4, 8, None):
         try:
             # A new connection each time, which may lead to another of their servers

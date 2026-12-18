@@ -154,7 +154,7 @@ def test_damaged_records_are_skipped(send, data):
 def test_tokens_work_in_either_header_and_only_while_they_exist(client, send, token):
     assert send({"steps": 1}, {"X-API-Key": token}).status_code == 200
     assert send({"steps": 1}, {"Authorization": token}).status_code == 200
-    assert send({"steps": 1}, {"Authorization": "Bearer nt_wrong"}).status_code == 401
+    assert send({"steps": 1}, {"Authorization": "Bearer sm_wrong"}).status_code == 401
     assert send({"steps": 1}, {}).status_code == 401
 
     listed = client.get("/api/health/tokens").json()

@@ -53,18 +53,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the image
-        run: docker build --pull --tag nutrition-tracker .
+        run: docker build --pull --tag smidgen .
       - name: Check that it starts
         run: |
-          docker run --detach --name nutrition-tracker --publish 8000:8000 nutrition-tracker
+          docker run --detach --name smidgen --publish 8000:8000 smidgen
           scripts/wait-for.sh "the app to start" 30 curl --silent --fail --output /dev/null http://localhost:8000/health
-          curl --silent --fail http://localhost:8000/ | grep --quiet "<title>Nutrition Tracker</title>"
+          curl --silent --fail http://localhost:8000/ | grep --quiet "<title>Smidgen</title>"
       - name: Check that the USDA foods load
         run: |
           scripts/try-api.sh setup --json '{"username": "check", "password": "only-for-this-check"}'
           scripts/wait-for.sh "the USDA foods" 180 sh -c 'scripts/try-api.sh session | jq --exit-status ".foods.status == \"ready\""'
           scripts/try-api.sh "foods/search?q=banana" | jq --exit-status '.[0] | {name, calories}'
-          docker exec nutrition-tracker python -m app.sources.usda check
+          docker exec smidgen python -m app.sources.usda check
       # Open Food Facts is run by volunteers and not always up, so this only warns
       - name: Look up a real barcode
         run: |
@@ -72,4 +72,4 @@ jobs:
             echo "::warning title=Barcodes::Couldn't look up a well-known product in Open Food Facts"
       - name: Show what the app logged
         if: always()
-        run: docker logs nutrition-tracker
+        run: docker logs smidgen

@@ -9,7 +9,7 @@ function Frame({ intro, children }: { intro: ReactNode; children: ReactNode }) {
     <main className="mx-auto w-full max-w-sm px-4 pt-[12dvh] pb-16">
       <div className="border border-ink p-2">
         <div className="@container">
-          <h1 className="text-[12cqw] leading-none font-black tracking-[-0.02em] whitespace-nowrap">Nutrition Tracker</h1>
+          <h1 className="-ml-[0.035em] text-[24cqw] leading-none font-black tracking-[-0.02em] whitespace-nowrap">Smidgen</h1>
         </div>
         <p className="rule-thin mt-1.5 pt-1.5 pb-2.5">{intro}</p>
         <div className="rule-thick pt-3">{children}</div>

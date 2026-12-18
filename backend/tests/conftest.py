@@ -27,7 +27,7 @@ from app.main import app
 from app.models import Food
 from app.sources import usda
 
-HEADERS = {"X-Requested-With": "nutrition-tracker"}
+HEADERS = {"X-Requested-With": "smidgen"}
 PASSWORD = "correct horse"
 
 

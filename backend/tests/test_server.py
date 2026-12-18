@@ -13,7 +13,7 @@ from app.nutrients import BY_KEY, GROUPS, NUTRIENTS
 def pages(tmp_path, monkeypatch):
     root = tmp_path / "static"
     (root / "assets").mkdir(parents=True)
-    (root / "index.html").write_text("<!doctype html><title>Nutrition Tracker</title>")
+    (root / "index.html").write_text("<!doctype html><title>Smidgen</title>")
     (root / "assets" / "app-1a2b3c.js").write_text("1")
     (root / "icon.svg").write_text("<svg/>")
     (tmp_path / "secret.txt").write_text("secret")
@@ -24,7 +24,7 @@ def pages(tmp_path, monkeypatch):
 def test_every_page_gets_the_front_end(anonymous, pages):
     for path in ("/", "/recipes", "/foods/12/edit"):
         response = anonymous.get(path)
-        assert "Nutrition Tracker" in response.text
+        assert "Smidgen" in response.text
         assert response.headers["cache-control"] == "no-cache"
     assert "immutable" in anonymous.get("/assets/app-1a2b3c.js").headers["cache-control"]
     assert anonymous.get("/icon.svg").headers["cache-control"] == "no-cache"

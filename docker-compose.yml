@@ -1,7 +1,7 @@
 services:
-  nutrition-tracker:
+  smidgen:
     build: .
-    container_name: nutrition-tracker
+    container_name: smidgen
     ports:
       - "8082:8000"
     volumes:

@@ -23,7 +23,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
       method,
       headers: {
         // Shows the server that a change comes from this app and not another website
-        'X-Requested-With': 'nutrition-tracker',
+        'X-Requested-With': 'smidgen',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

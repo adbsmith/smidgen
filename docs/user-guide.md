@@ -1,6 +1,6 @@
 # User guide
 
-This guide explains how to use Nutrition Tracker. For installing it, see the
+This guide explains how to use Smidgen. For installing it, see the
 [deployment guide](deployment.md).
 
 ## Set your targets

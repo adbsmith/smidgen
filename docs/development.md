@@ -1,7 +1,7 @@
 # Development guide
 
-This guide explains how to run Nutrition Tracker on your computer, run its
-tests, and find your way around the code.
+This guide explains how to run Smidgen on your computer, run its tests, and find
+your way around the code.
 
 ## Set up
 
@@ -10,8 +10,8 @@ You need Python 3.13 and Node.js 22 or later.
 1. Get the code and install both halves:
 
     ```bash
-    git clone https://github.com/adbsmith/nutrition-tracker.git
-    cd nutrition-tracker/backend
+    git clone https://github.com/adbsmith/smidgen.git
+    cd smidgen/backend
     python3.13 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt -r requirements-dev.txt

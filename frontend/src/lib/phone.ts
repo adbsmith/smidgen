@@ -2,7 +2,7 @@
 export function connectLink(address: string, token: string): string {
   const params = new URLSearchParams({
     v: '1',
-    name: 'Nutrition Tracker',
+    name: 'Smidgen',
     url: address,
     secret: token,
     types: 'STEPS,ACTIVE_CALORIES,WEIGHT,EXERCISE',

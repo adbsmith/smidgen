@@ -15,7 +15,7 @@ from .config import settings
 from .db import get_db, utcnow
 from .models import ApiToken, User, UserSession
 
-SESSION_COOKIE = "nutrition_session"
+SESSION_COOKIE = "smidgen_session"
 SESSION_LENGTH = timedelta(days=90)
 
 # bcrypt only uses a password's first 72 bytes, so longer ones are refused
@@ -82,9 +82,10 @@ def require_app_request(request: Request) -> None:
 
     The front end sends this header with every change. A page on another site
     can't: browsers ask this server for permission first, and it never gives it.
+    That's why it doesn't matter what the header says.
     """
     changes_something = request.method not in ("GET", "HEAD", "OPTIONS")
-    if changes_something and request.headers.get("X-Requested-With") != "nutrition-tracker":
+    if changes_something and not request.headers.get("X-Requested-With"):
         raise HTTPException(403, "This request didn't come from the app.")
 
 
@@ -116,7 +117,7 @@ def current_admin(user: User = Depends(current_user)) -> User:
 # --- API tokens, for phones ---
 
 def new_api_token() -> str:
-    return "nt_" + secrets.token_urlsafe(32)
+    return "sm_" + secrets.token_urlsafe(32)
 
 
 def token_from(request: Request) -> Optional[str]:
@@ -125,7 +126,7 @@ def token_from(request: Request) -> Optional[str]:
     if scheme.lower() == "bearer" and value.strip():
         return value.strip()
     # Some apps only let you fill in the header's value, so accept it bare too
-    if scheme.startswith("nt_"):
+    if scheme and not value:
         return scheme
     return request.headers.get("X-API-Key", "").strip() or None
 

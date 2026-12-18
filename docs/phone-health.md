@@ -1,8 +1,8 @@
 # Phone health data
 
 Your phone can send your steps, active calories, weight, and workouts to
-Nutrition Tracker. They show up in the diary and under **Trends**. You can also
-let them set your targets:
+Smidgen. They show up in the diary and under **Trends**. You can also let them
+set your targets:
 
 - **Use the latest weight for my targets** keeps your calories in line with
   your weight.
@@ -20,8 +20,8 @@ address, they send your data there.
   your network, such as `http://192.168.1.20:8082`. To send data from
   elsewhere, you need [HTTPS and a reverse proxy](deployment.md#use-https), or
   a VPN such as Tailscale or WireGuard.
-- Open Nutrition Tracker at that address, not as `localhost`, before you follow
-  the steps. The app puts the address you're using into the phone's settings.
+- Open Smidgen at that address, not as `localhost`, before you follow the steps.
+  The app puts the address you're using into the phone's settings.
 
 ## Connect an Android phone
 
@@ -31,8 +31,8 @@ which is free.
 1. On the phone, check that your fitness app writes to Health Connect. In
    Android's settings, search for **Health Connect**.
 1. Install Health Connect Webhook.
-1. In Nutrition Tracker, open **Settings > Phone health data**, pick
-   **Android**, and press **Set up an Android phone**.
+1. In Smidgen, open **Settings > Phone health data**, pick **Android**, and
+   press **Set up an Android phone**.
 1. On the phone, press the link, or scan the code from another screen. Health
    Connect Webhook opens with everything filled in.
 1. Let it read steps, active calories, weight, and exercise.
@@ -47,10 +47,10 @@ section.
 
 1. Install Health Auto Export, and let it read steps, active energy, weight,
    and workouts.
-1. In Nutrition Tracker, open **Settings > Phone health data**, pick
-   **iPhone**, and press **Set up an iPhone**.
+1. In Smidgen, open **Settings > Phone health data**, pick **iPhone**, and press
+   **Set up an iPhone**.
 1. In Health Auto Export, add an automation of the type **REST API**, with the
-   address and the header that Nutrition Tracker shows.
+   address and the header that Smidgen shows.
 1. Choose **JSON** as the format, and pick step count, active energy, and
    weight as the metrics.
 1. For workouts, add a second automation with the same address and header.
@@ -61,8 +61,8 @@ section.
 
 Apple's Shortcuts app can send a day's totals for free:
 
-1. In Nutrition Tracker, open **Settings > Phone health data**, pick
-   **iPhone**, and press **Set up an iPhone** to get the address and the key.
+1. In Smidgen, open **Settings > Phone health data**, pick **iPhone**, and press
+   **Set up an iPhone** to get the address and the key.
 1. In Shortcuts, make a shortcut that finds today's steps with **Find Health
    Samples** and adds them up with **Calculate Statistics**. Do the same for
    active energy, and get the latest weight.

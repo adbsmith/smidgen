@@ -1,13 +1,13 @@
 # Troubleshooting
 
-This page lists common problems with Nutrition Tracker and how to fix them. The
-commands assume the Docker setup from the [deployment guide](deployment.md), and
-run in the project folder.
+This page lists common problems with Smidgen and how to fix them. The commands
+assume the Docker setup from the [deployment guide](deployment.md), and run in
+the project folder.
 
 Most problems leave a message in the app's log. To follow it:
 
 ```bash
-docker compose logs --follow nutrition-tracker
+docker compose logs --follow smidgen
 ```
 
 ## The container doesn't start
@@ -16,7 +16,7 @@ Check its status and the end of its log:
 
 ```bash
 docker compose ps
-docker compose logs --tail 30 nutrition-tracker
+docker compose logs --tail 30 smidgen
 ```
 
 | Message | Fix |
@@ -36,7 +36,7 @@ asks for it again every time it starts, so run `docker compose restart` later.
 If nothing came at all, check that the server can reach the USDA:
 
 ```bash
-docker compose exec nutrition-tracker python -c "import httpx2; print(httpx2.head('https://fdc.nal.usda.gov').status_code)"
+docker compose exec smidgen python -c "import httpx2; print(httpx2.head('https://fdc.nal.usda.gov').status_code)"
 ```
 
 If it can't, you can bring the files over by hand. On a computer that can,
@@ -45,9 +45,9 @@ download the CSV files of **SR Legacy** and **Foundation Foods** from the
 them, with your files' names:
 
 ```bash
-docker compose cp sr_legacy.zip nutrition-tracker:/tmp/
-docker compose cp foundation.zip nutrition-tracker:/tmp/
-docker compose exec nutrition-tracker python -m app.sources.usda load /tmp/sr_legacy.zip /tmp/foundation.zip
+docker compose cp sr_legacy.zip smidgen:/tmp/
+docker compose cp foundation.zip smidgen:/tmp/
+docker compose exec smidgen python -m app.sources.usda load /tmp/sr_legacy.zip /tmp/foundation.zip
 ```
 
 ## You can't sign in
@@ -62,7 +62,7 @@ the first one, which becomes the administrator.
 your username in place of `NAME`. Your data isn't affected.
 
 ```bash
-docker compose exec nutrition-tracker python -m app.manage password NAME
+docker compose exec smidgen python -m app.manage password NAME
 ```
 
 **If it says you've tried too many times:** wait 15 minutes, or restart the app

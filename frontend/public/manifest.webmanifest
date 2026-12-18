@@ -1,6 +1,6 @@
 {
-  "name": "Nutrition Tracker",
-  "short_name": "Nutrition",
+  "name": "Smidgen",
+  "short_name": "Smidgen",
   "description": "A food diary with vitamins, minerals, and recipes, on your own server.",
   "start_url": "/",
   "scope": "/",

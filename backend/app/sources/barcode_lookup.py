@@ -44,7 +44,7 @@ class LookupFailed(Exception):
 
 def user_agent() -> str:
     contact = f" ({settings.contact_email})" if settings.contact_email else ""
-    return f"nutrition-tracker/{__version__}{contact}"
+    return f"smidgen/{__version__}{contact}"
 
 
 def get_json(url: str, params: dict[str, Any], api_key: str = "") -> Optional[dict[str, Any]]:

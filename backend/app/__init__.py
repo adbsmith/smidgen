@@ -1,3 +1,3 @@
-"""Nutrition Tracker's API."""
+"""Smidgen's API."""
 
 __version__ = "0.1.0"
