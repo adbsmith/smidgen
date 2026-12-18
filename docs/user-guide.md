@@ -144,6 +144,9 @@ more about vitamins than any single day: nobody needs all of them every day.
 With an `https` address, it then opens like an app of its own. On Android, you
 can also press and hold its icon to add a food or scan a barcode straight away.
 
+If you have a Mac, you can install the [iPhone app](iphone-app.md) instead. Its
+scanner works without `https`, and it exchanges data with Apple Health.
+
 ## Let other people use it
 
 Admins can add people under **Settings > People**. Everyone has their own

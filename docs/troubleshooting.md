@@ -77,7 +77,8 @@ off.
 
 - **"The live camera needs a secure (https) address":** browsers only give the
   camera to pages with an `https` address. [Use HTTPS](deployment.md#use-https),
-  or take a photo of the barcode instead.
+  or take a photo of the barcode instead. The [iPhone app](iphone-app.md) doesn't
+  have this limit.
 - **"The app isn't allowed to use the camera":** you or the browser blocked it.
   Press the icon next to the address, and allow the camera. On an iPhone, also
   check **Settings > Apps > Safari > Camera**.

@@ -10,6 +10,8 @@ does, and adds what a website can't do:
 - **From your diary to Apple Health:** the food you log, with its calories,
   vitamins, and minerals.
 
+![The diary in the app, a scanned product, Apple asking what Smidgen may read and write, and the result of the first sync](images/iphone.png)
+
 It isn't in the App Store. You install it from a Mac with Xcode, which is free.
 
 > [!NOTE]
