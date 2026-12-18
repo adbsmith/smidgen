@@ -35,6 +35,7 @@ final class AppleHealth {
     private var running: Task<Void, Never>?
     private var isAgain = false
     private var waiting: Task<Void, Never>?
+    private var backgroundTime = UIBackgroundTaskIdentifier.invalid
 
     private var connection: Connection? {
         didSet {
@@ -147,19 +148,28 @@ final class AppleHealth {
             isAgain = true
             return await running.value
         }
-        // Lets it finish when someone leaves the app
-        let time = UIApplication.shared.beginBackgroundTask(withName: "Sync")
         let task = Task {
             repeat {
                 isAgain = false
                 await syncOnce()
-            } while isAgain
+            } while isAgain && !Task.isCancelled
         }
         running = task
+        // Lets it finish when someone leaves the app. iOS closes an app that goes on for longer than it may.
+        backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "Sync") {
+            task.cancel()
+            self.endBackgroundTime()
+        }
         await task.value
         running = nil
-        UIApplication.shared.endBackgroundTask(time)
+        endBackgroundTime()
         onNews?()
+    }
+
+    private func endBackgroundTime() {
+        guard backgroundTime != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTime)
+        backgroundTime = .invalid
     }
 
     private func syncOnce() async {
@@ -176,6 +186,8 @@ final class AppleHealth {
             return
         } catch let error as HKError where error.code == .errorDatabaseInaccessible {
             // Apple Health is locked while the phone is. The next sync gets it.
+        } catch where Task.isCancelled {
+            // Out of time. The next sync goes on from here.
         } catch {
             problem = Problem.explain(error)
         }

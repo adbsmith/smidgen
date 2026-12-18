@@ -85,6 +85,7 @@ struct RootView: View {
         }
         .tint(.berry)
         .onChange(of: settings.server, initial: true) {
+            page?.close()
             page = settings.server.map(PageController.init)
         }
     }

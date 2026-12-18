@@ -21,9 +21,6 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
 _, version, udid, name = max(found)
 print(udid, name, "with iOS", ".".join(map(str, version)))' "${1:-}")"
 say "Testing on $name, $(xcodebuild -version | tr '\n' ' ')"
-# Starting one takes minutes the first time, so it gets a head start
-xcrun simctl bootstatus "$simulator" -b > "$build/simulator.log" 2>&1 &
-booting=$!
 
 # --- A server ---
 (cd ../frontend && npm ci --no-fund --no-audit --fetch-retries 5 && npm run build) > "$build/website.log" 2>&1 || { cat "$build/website.log"; exit 1; }
@@ -48,8 +45,10 @@ status=0
 xcodebuild build-for-testing "${options[@]}" -showBuildTimingSummary > "$log" 2>&1 || status=$?
 say "built"
 if [ $status = 0 ]; then
-  wait $booting || cat "$build/simulator.log"
-  # A simulator is busy with itself for a while after its first start
+  # Not while building: the first start takes a small machine's full attention
+  xcrun simctl bootstatus "$simulator" -b > "$build/simulator.log" 2>&1 || cat "$build/simulator.log"
+  say "the simulator is up"
+  # It's busy with itself for a while after that
   for _ in $(seq 12); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 4 ] && break; sleep 10; done
   say "the simulator is ready"
   # The address this Mac has on its network, because that's what a phone would use

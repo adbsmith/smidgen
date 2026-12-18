@@ -12,7 +12,7 @@ import httpx2
 from app import db
 from app.sources.usda import set_state
 
-server = httpx2.Client(base_url=sys.argv[1] + "/api", headers={"X-Requested-With": "smidgen"})
+server = httpx2.Client(base_url=sys.argv[1] + "/api", headers={"X-Requested-With": "smidgen"}, timeout=60)
 
 
 def ask(method, path, **data):

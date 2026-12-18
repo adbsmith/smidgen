@@ -119,6 +119,12 @@ final class PageController: NSObject {
         webView.load(URLRequest(url: server.url))
     }
 
+    /// For when another server takes its place. Without this, the page would go on running where nobody sees it.
+    func close() {
+        webView.stopLoading()
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+
     /// Opens the camera, and waits for the number in a barcode. Nothing if it's closed without one.
     func readBarcode() async -> String? {
         guard scan == nil else { return nil }

@@ -164,7 +164,7 @@ final class ConnectTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func waitFor(_ element: XCUIElement, timeout: TimeInterval = 20, line: UInt = #line) {
+    private func waitFor(_ element: XCUIElement, timeout: TimeInterval = 45, line: UInt = #line) {
         guard !element.waitForExistence(timeout: timeout) else { return }
         print("WHAT WAS ON SCREEN\n\(app.debugDescription)\nEND OF SCREEN")
         XCTFail("\(element) didn’t show up", line: line)
