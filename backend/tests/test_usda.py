@@ -70,6 +70,19 @@ def test_likeliest_serving_comes_first(by_name, name, servings):
         assert found == servings
 
 
+@pytest.mark.parametrize("written, label", [
+    ("serving 1/2 cup", "serving (1/2 cup)"),
+    ("serving ( 3 oz )", "serving (3 oz)"),
+    ("can 12 fl oz", "can (12 fl oz)"),
+    ("frankfurter 1", "frankfurter"),
+    ("cup (8 fl oz)", "cup (8 fl oz)"),
+    ("cup, chopped", "cup, chopped"),
+    ("medium (2-1/2\" dia)", "medium (2-1/2\" dia)"),
+])
+def test_measures_read_well_after_an_amount(written, label):
+    assert usda._tidy_label(written) == label
+
+
 def test_loading_again_keeps_ids_and_hides_what_is_gone(session, foods, tmp_path):
     banana, pepper = foods("Bananas"), foods("Pepper")
     changed = [(9040, "Bananas, raw", "9", {"208": 90, "203": 1.1}, [(1, "9999", "", "each", 120)])]

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -44,8 +44,9 @@ beforeEach(() => {
   });
 });
 
-function open(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+/** Opens a page. Any pages before the last one are in the history. */
+function open(...paths: string[]) {
+  const router = createMemoryRouter(routes, { initialEntries: paths });
   render(
     <QueryClientProvider client={makeQueryClient()}>
       <ToastProvider><RouterProvider router={router} /></ToastProvider>
@@ -78,12 +79,43 @@ describe('the diary', () => {
     await user.type(amount, '1 1/2');
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
-    expect(await screen.findByText('Added to dinner')).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent('Added to dinner');
     expect(sent).toEqual([{
       request: `POST /diary/${today()}/entries`, body: { meal: 'dinner', food_id: 12, amount: 1.5, unit: 'cup' },
     }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(router.state.location.pathname + router.state.location.search).toBe('/');
+  });
+
+  it('adds several foods without starting over', async () => {
+    const user = userEvent.setup();
+    const recent = [1, 2].map((id) => ({
+      ...food({ id, name: `Food ${id}` }), last: { amount: 2, unit: 'cup', calories: 410 },
+    }));
+    answers[`GET /diary/${today()}`] = emptyDay(today());
+    answers['GET /foods/recent'] = recent;
+    answers[`POST /diary/${today()}/entries`] = ({ food_id }: { food_id: number }) => entry({ food_id });
+    open('/?add=breakfast');
+
+    await user.click(await screen.findByRole('button', { name: 'Add Food 1 again' }));
+    await user.click(screen.getByRole('button', { name: 'Add Food 2 again' }));
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText('Added 2 foods')).toBeInTheDocument();
+    expect(sent.map(({ body }) => body)).toEqual([1, 2].map((id) => ({ meal: 'breakfast', food_id: id, amount: 2, unit: 'cup' })));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
+  it('doesn’t go back twice when Close is pressed twice', async () => {
+    const user = userEvent.setup();
+    answers[`GET /diary/${today()}`] = emptyDay(today());
+    const router = open('/recipes', '/');
+    await user.click(await screen.findByRole('button', { name: 'Add to lunch' }));
+    const close = screen.getByRole('button', { name: 'Close' });
+    act(() => { close.click(); close.click(); });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('shows totals against the targets, and what has no data', async () => {
@@ -123,7 +155,7 @@ describe('the diary', () => {
 
     await user.click(await screen.findByRole('button', { name: /Lentil soup/ }));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText('Deleted Lentil soup')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Deleted Lentil soup'));
     expect(screen.queryByRole('button', { name: /Lentil soup/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Undo' }));

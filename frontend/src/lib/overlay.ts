@@ -1,7 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 type Params = Record<string, string | null>;
+
+// The entry in the browser's history that's being left. Going back takes a
+// moment, and a second press in that time must not go back twice.
+let leaving: string | null = null;
 
 /**
  * Opens and closes things on top of a page by changing the address, so the
@@ -10,15 +14,28 @@ type Params = Record<string, string | null>;
 export function useOverlay() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const location = useLocation();
-  const depth: number = location.state?.overlayDepth ?? 0;
+  const { key, state } = useLocation();
+  const depth = (state as { overlayDepth?: number } | null)?.overlayDepth ?? 0;
+
+  useEffect(() => {
+    leaving = null;
+  }, [key]);
+
+  const goBack = useCallback(
+    (steps: number) => {
+      if (leaving === key) return;
+      leaving = key;
+      void navigate(-steps);
+    },
+    [key, navigate],
+  );
 
   const change = useCallback(
     (changes: Params) => {
       const next = new URLSearchParams(params);
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === null) next.delete(key);
-        else next.set(key, value);
+      for (const [name, value] of Object.entries(changes)) {
+        if (value === null) next.delete(name);
+        else next.set(name, value);
       }
       return next;
     },
@@ -33,24 +50,24 @@ export function useOverlay() {
 
   /** Change what's open without adding a step to go back through */
   const swap = useCallback(
-    (changes: Params) => setParams(change(changes), { replace: true, state: location.state, preventScrollReset: true }),
-    [change, location.state, setParams],
+    (changes: Params) => setParams(change(changes), { replace: true, state, preventScrollReset: true }),
+    [change, state, setParams],
   );
 
   /** Go back one step, as the Back button would */
   const back = useCallback(
     (changes: Params) => {
-      if (depth > 0) navigate(-1);
+      if (depth > 0) goBack(1);
       else setParams(change(changes), { replace: true, preventScrollReset: true });
     },
-    [change, depth, navigate, setParams],
+    [change, depth, goBack, setParams],
   );
 
   /** Close everything that was opened on this page */
   const close = useCallback(() => {
-    if (depth > 0) navigate(-depth);
+    if (depth > 0) goBack(depth);
     else setParams({}, { replace: true, preventScrollReset: true });
-  }, [depth, navigate, setParams]);
+  }, [depth, goBack, setParams]);
 
   return { params, open, swap, back, close, depth };
 }

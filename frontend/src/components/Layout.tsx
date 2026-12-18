@@ -1,5 +1,5 @@
 import { BookOpen, ChartColumn, ChefHat, Salad, Settings as Gear } from 'lucide-react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 
 import { useLoadFoods, useSession } from '../api';
 import { cx } from './ui';
@@ -25,12 +25,12 @@ export function Layout() {
           <span className="text-lg font-black">Nutrition Tracker</span>
           <nav aria-label="Pages" className="-mr-3 flex">
             {PAGES.map(({ to, label }) => (
-              <NavLink
+              <Link
                 key={to} to={to} aria-current={isCurrent(to) ? 'page' : undefined}
                 className={cx('border-b-4 px-3 pt-4 pb-3 font-bold', isCurrent(to) ? 'border-ink' : 'border-transparent hover:border-hairline')}
               >
                 {label}
-              </NavLink>
+              </Link>
             ))}
           </nav>
         </div>
@@ -45,7 +45,7 @@ export function Layout() {
         <ul className="mx-auto flex max-w-lg">
           {PAGES.map(({ to, label, icon: Icon }) => (
             <li key={to} className="flex-1">
-              <NavLink
+              <Link
                 to={to} aria-current={isCurrent(to) ? 'page' : undefined}
                 className={cx(
                   '-mt-px flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-4 pb-1 text-xs',
@@ -53,7 +53,7 @@ export function Layout() {
                 )}
               >
                 <Icon className="size-5" aria-hidden /> {label}
-              </NavLink>
+              </Link>
             </li>
           ))}
         </ul>

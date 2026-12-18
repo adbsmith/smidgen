@@ -129,7 +129,7 @@ function IngredientRow({ row, onChange, onPick, onRemove }: {
             inputMode="decimal" autoComplete="off" value={row.weight} className="w-60"
             onChange={(event) => onChange({ ...row, weight: event.target.value, check: row.check.filter((item) => item !== 'weight') })}
           />
-          {row.check.includes('weight') && row.weight && <Button look="plain" onClick={() => done('weight')}>That’s right</Button>}
+          {row.check.includes('weight') && row.weight && <Button look="plain" className="shrink-0" onClick={() => done('weight')}>That’s right</Button>}
         </div>
       )}
     </li>

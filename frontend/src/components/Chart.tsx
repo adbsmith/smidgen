@@ -86,7 +86,9 @@ export function Chart({ title, points, kind, format, target, children }: {
       )}
       <div
         ref={ref} role="group" aria-label={`${title} chart. Use the left and right arrow keys to read it.`} tabIndex={0}
-        onKeyDown={move} onPointerMove={point} onPointerDown={point} onPointerLeave={() => setActive(null)} onBlur={() => setActive(null)}
+        onKeyDown={move} onPointerMove={point} onPointerDown={point} onBlur={() => setActive(null)}
+        // After a tap, the number stays until the next tap somewhere else
+        onPointerLeave={(event) => { if (event.pointerType === 'mouse') setActive(null); }}
         className="relative mt-1 touch-pan-y"
       >
         <svg width={width} height={HEIGHT} aria-hidden className="block">

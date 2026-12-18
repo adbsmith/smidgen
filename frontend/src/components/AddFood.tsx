@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 
 import { scanBarcode, useAddEntry, useAddQuickEntry, useDeleteEntry, useFood, useRecentFoods } from '../api';
-import { parseAmount, usualServing } from '../lib/format';
+import { count, parseAmount, usualServing } from '../lib/format';
 import { useOverlay } from '../lib/overlay';
 import { MEALS, type BarcodeResult, type Entry, type Food, type Meal, type Nutrients, type RecentFood } from '../types';
 import { AmountForm, type Amount } from './AmountForm';
@@ -21,26 +21,37 @@ import { Button, ErrorNote, IconButton, Loading, TextField } from './ui';
  * &with=scan or &with=calories.
  */
 export function AddFood({ day, meal }: { day: string; meal: Meal }) {
-  const { params, close } = useOverlay();
+  const { params, back, close } = useOverlay();
   const toast = useToast();
   const remove = useDeleteEntry();
+  const [query, setQuery] = useState('');
+  // What was logged without closing this
+  const [added, setAdded] = useState<number[]>([]);
   const foodId = Number(params.get('food')) || null;
 
-  function added(entry: Entry) {
+  function done(entry: Entry) {
     close();
     toast(`Added to ${entry.meal}`, { action: { label: 'Undo', run: () => remove.mutate(entry.id) } });
   }
 
-  if (foodId) return <HowMuch key={foodId} {...{ day, meal, foodId, added }} />;
+  const keepTrack = (entry: Entry) => setAdded((before) => [...before, entry.food_id!]);
+
+  function more(entry: Entry) {
+    keepTrack(entry);
+    setQuery('');
+    // To the search, or to the camera for the next barcode
+    back({ food: null });
+  }
+
+  if (foodId) return <HowMuch key={foodId} {...{ day, meal, foodId, done, more }} />;
   if (params.get('with') === 'scan') return <Scan {...{ day, meal }} />;
-  if (params.get('with') === 'calories') return <JustCalories {...{ day, meal, added }} />;
-  return <FindFood {...{ day, meal, added }} />;
+  if (params.get('with') === 'calories') return <JustCalories {...{ day, meal, done }} />;
+  return <FindFood {...{ day, meal, query, setQuery, added, keepTrack }} />;
 }
 
 interface Step {
   day: string;
   meal: Meal;
-  added: (entry: Entry) => void;
 }
 
 /** Opens the food editor, which comes back to this meal when it's done */
@@ -51,7 +62,12 @@ function useCreateFood(day: string, meal: Meal) {
     navigate(`/foods/new?${new URLSearchParams({ day, meal, barcode })}`, { state: { overlayDepth: depth } });
 }
 
-function FindFood({ day, meal, added }: Step) {
+function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
+  query: string;
+  setQuery: (query: string) => void;
+  added: number[];
+  keepTrack: (entry: Entry) => void;
+}) {
   const { open, swap, close } = useOverlay();
   const createFood = useCreateFood(day, meal);
   const add = useAddEntry();
@@ -60,7 +76,7 @@ function FindFood({ day, meal, added }: Step) {
   const repeat = (food: RecentFood) =>
     add.mutate(
       { day, meal, food_id: food.id, amount: food.last.amount, unit: food.last.unit },
-      { onSuccess: added, onError: showError },
+      { onSuccess: keepTrack, onError: showError },
     );
 
   return (
@@ -77,10 +93,16 @@ function FindFood({ day, meal, added }: Step) {
           </select>
         </label>
       )}
+      footer={added.length > 0 && (
+        <div className="flex items-center justify-between gap-3">
+          <p role="status" className="font-bold">Added {count(added.length, 'food')}</p>
+          <Button onClick={close}>Done</Button>
+        </div>
+      )}
     >
       <FoodSearch
-        onPick={(food) => open({ food: String(food.id) })}
-        idle={<RecentFoods meal={meal} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />}
+        onPick={(food) => open({ food: String(food.id) })} initialQuery={query} onSearch={setQuery}
+        idle={<RecentFoods meal={meal} added={added} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />}
         beside={(
           <IconButton
             icon={ScanBarcode} label="Scan a barcode" onClick={() => open({ with: 'scan' })}
@@ -97,7 +119,11 @@ function FindFood({ day, meal, added }: Step) {
   );
 }
 
-function HowMuch({ day, meal, foodId, added }: Step & { foodId: number }) {
+function HowMuch({ day, meal, foodId, done, more }: Step & {
+  foodId: number;
+  done: (entry: Entry) => void;
+  more: (entry: Entry) => void;
+}) {
   const { back, close } = useOverlay();
   const food = useFood(foodId);
   // If it's been logged before, start from that amount
@@ -105,12 +131,19 @@ function HowMuch({ day, meal, foodId, added }: Step & { foodId: number }) {
   const add = useAddEntry();
   const goBack = () => back({ food: null });
 
-  const submit = (value: Amount) => add.mutate({ day, food_id: foodId, ...value }, { onSuccess: added });
+  const submit = (value: Amount, button?: string) =>
+    add.mutate({ day, food_id: foodId, ...value }, { onSuccess: button === 'more' ? more : done });
 
   return (
     <Dialog
       title={food.data?.name ?? 'Food'} onClose={close} onBack={goBack}
-      footer={<Button type="submit" form="how-much" busy={add.isPending} className="w-full">Add</Button>}
+      footer={(
+        // Add comes first, so that's what the Enter key does
+        <div className="flex flex-row-reverse gap-2">
+          <Button type="submit" form="how-much" busy={add.isPending} className="flex-1">Add</Button>
+          <Button type="submit" form="how-much" name="more" look="plain" disabled={add.isPending}>Add and pick more</Button>
+        </div>
+      )}
     >
       <ErrorNote error={food.error ?? add.error} />
       {(food.isPending || recent.isPending) && !food.error && <Loading />}
@@ -133,7 +166,7 @@ function firstAmount(food: Food, recent: RecentFood | undefined) {
   return { amount, unit: unit.label };
 }
 
-function Scan({ day, meal }: Omit<Step, 'added'>) {
+function Scan({ day, meal }: Step) {
   const { open, back, close } = useOverlay();
   const createFood = useCreateFood(day, meal);
   const [busy, setBusy] = useState(false);
@@ -184,7 +217,7 @@ const QUICK_FIELDS = [
   ['energy', 'Calories', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbohydrate', 'g'], ['fat', 'Fat', 'g'],
 ] as const;
 
-function JustCalories({ day, meal, added }: Step) {
+function JustCalories({ day, meal, done }: Step & { done: (entry: Entry) => void }) {
   const { back, close } = useOverlay();
   const add = useAddQuickEntry();
   const [problem, setProblem] = useState<string | null>(null);
@@ -208,7 +241,7 @@ function JustCalories({ day, meal, added }: Step) {
       return;
     }
     setProblem(null);
-    add.mutate({ day, meal, name: String(form.get('name')).trim() || 'Quick entry', nutrients }, { onSuccess: added });
+    add.mutate({ day, meal, name: String(form.get('name')).trim() || 'Quick entry', nutrients }, { onSuccess: done });
   }
 
   return (

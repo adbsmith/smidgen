@@ -1,4 +1,4 @@
-import { Plus, Search } from 'lucide-react';
+import { Check, Plus, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { useFoodSearch, useRecentFoods } from '../api';
@@ -45,11 +45,13 @@ export function UsualFoodRow({ food, onPick }: { food: FoodSummary; onPick: () =
 }
 
 /** Finds a food by name */
-export function FoodSearch({ onPick, cooking = false, initialQuery = '', beside, idle, children }: {
+export function FoodSearch({ onPick, cooking = false, initialQuery = '', onSearch, beside, idle, children }: {
   onPick: (food: FoodSummary) => void;
   /** For recipes: "rice" means uncooked rice */
   cooking?: boolean;
   initialQuery?: string;
+  /** Told what's being typed, for putting it back later */
+  onSearch?: (text: string) => void;
   /** Shown next to the search box */
   beside?: ReactNode;
   /** Shown until something is typed */
@@ -69,7 +71,7 @@ export function FoodSearch({ onPick, cooking = false, initialQuery = '', beside,
           <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-quiet" aria-hidden />
           <input
             type="search" aria-label="Search foods" placeholder="Search foods" {...focusFirst()} autoComplete="off"
-            enterKeyHint="search" value={text} onChange={(event) => setText(event.target.value)}
+            enterKeyHint="search" value={text} onChange={(event) => { setText(event.target.value); onSearch?.(event.target.value); }}
             onFocus={(event) => event.target.select()} className="field pl-10"
           />
         </div>
@@ -96,8 +98,10 @@ export function FoodSearch({ onPick, cooking = false, initialQuery = '', beside,
 }
 
 /** What was logged lately, with the foods someone has for this meal first */
-export function RecentFoods({ meal, onPick, onRepeat }: {
+export function RecentFoods({ meal, added, onPick, onRepeat }: {
   meal: Meal;
+  /** The foods that were just logged, which get a check mark */
+  added: number[];
   onPick: (food: FoodSummary) => void;
   /** Logs a food again, with the same amount */
   onRepeat: (food: RecentFood) => void;
@@ -116,7 +120,10 @@ export function RecentFoods({ meal, onPick, onRepeat }: {
             key={food.id} food={food} onPick={() => onPick(food)} calories={food.last.calories}
             detail={servingText(food.last.amount, food.last.unit)}
             action={(
-              <IconButton icon={Plus} label={`Add ${food.name} again`} onClick={() => onRepeat(food)} className="text-berry" />
+              <IconButton
+                icon={added.includes(food.id) ? Check : Plus} label={`Add ${food.name} again`} onClick={() => onRepeat(food)}
+                className="text-berry"
+              />
             )}
           />
         ))}

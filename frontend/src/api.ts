@@ -64,12 +64,11 @@ export function makeQueryClient(): QueryClient {
     },
   });
   // Being signed out shows up as a 401 on whatever was asked for next
-  client.getQueryCache().subscribe((event) => {
-    const error = event.query.state.error;
-    if (event.type === 'updated' && error instanceof ApiError && error.status === 401) {
-      void client.invalidateQueries({ queryKey: ['session'] });
-    }
-  });
+  const check = (error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) void client.invalidateQueries({ queryKey: ['session'] });
+  };
+  client.getQueryCache().subscribe((event) => { if (event.type === 'updated') check(event.query.state.error); });
+  client.getMutationCache().subscribe((event) => { if (event.type === 'updated') check(event.mutation.state.error); });
   return client;
 }
 

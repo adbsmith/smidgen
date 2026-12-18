@@ -33,6 +33,8 @@ export function Dialog({ title, heading, onClose, onBack, children, footer }: {
       ref={ref} aria-label={title} tabIndex={-1}
       // Escape, and Back on Android
       onCancel={(event) => { event.preventDefault(); (onBack ?? onClose)(); }}
+      // Browsers close it anyway when Escape is pressed twice
+      onClose={() => { if (!ref.current?.open) onClose(); }}
       onMouseDown={(event) => { if (event.target === ref.current) onClose(); }}
       className="sheet m-0 h-dvh max-h-none w-screen max-w-none bg-paper p-0 sm:m-auto sm:h-auto sm:max-h-[85dvh] sm:w-[34rem] sm:border sm:border-ink"
     >

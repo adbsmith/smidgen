@@ -17,6 +17,7 @@ import gzip
 import io
 import json
 import logging
+import re
 import sys
 import tempfile
 import threading
@@ -103,6 +104,18 @@ def to_nutrients(amounts: dict[str, float]) -> dict[str, float]:
     return clean(result)
 
 
+def _tidy_label(text: str) -> str:
+    """
+    Make a measure read well after an amount.
+
+    "serving 1/2 cup" would turn into "1 serving 1/2 cup", so what it comes to
+    goes in parentheses.
+    """
+    text = re.sub(r"\(\s+|\s+\)", lambda found: found.group().strip(), text)
+    text = re.sub(r"^([A-Za-z]+) 1$", r"\1", text)
+    return re.sub(r"^([A-Za-z]+) (\d[^()]*)$", r"\1 (\2)", text)
+
+
 def _serving(row: dict[str, str], units: dict[str, str]) -> Optional[dict[str, Any]]:
     """One household measure, with the weight of a single one."""
     grams = _number(row.get("gram_weight"))
@@ -115,7 +128,7 @@ def _serving(row: dict[str, str], units: dict[str, str]) -> Optional[dict[str, A
     if row.get("measure_unit_id") == UNDETERMINED_UNIT or unit == "undetermined":
         unit = ""
     parts = [UNIT_NAMES.get(part.strip().lower(), part.strip()) for part in [unit, *details] if part.strip()]
-    label = ", ".join(dict.fromkeys(parts))
+    label = _tidy_label(", ".join(dict.fromkeys(parts)))
     if label.lower() == "oz" and amount != 1:
         # "3 oz" is how the USDA gives a serving of meat, so keep it as one
         return {"label": f"{amount:g} oz", "grams": round(grams, 3)}

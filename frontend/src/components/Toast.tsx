@@ -50,13 +50,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext value={show}>
       {children}
       {/* Always there, so screen readers notice when it changes */}
+      <p role="status" className="sr-only">{message?.text}</p>
       <div
-        ref={ref} popover="manual" role={message?.problem ? 'alert' : 'status'}
+        ref={ref} popover="manual"
         className="fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] bottom-auto mx-auto w-fit max-w-[calc(100vw-1rem)] bg-transparent p-0 lg:top-auto lg:bottom-6"
       >
         {message && (
           <div className="flex min-h-12 max-w-md items-center gap-3 bg-ink py-1 pr-1 pl-4 text-paper">
-            <span className="py-2 font-bold">{message.text}</span>
+            <span aria-hidden className="py-2 font-bold">{message.text}</span>
             {message.action && (
               <button
                 type="button" onClick={() => { message.action!.run(); setMessage(null); }}

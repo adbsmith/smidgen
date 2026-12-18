@@ -23,7 +23,8 @@ export function AmountForm({ formId, units, nutrients, start, onSubmit, children
   /** Per 100 of the base unit, or null for an entry that only knows its own total */
   nutrients: Nutrients;
   start: Amount;
-  onSubmit: (value: Amount) => void;
+  /** The second argument is the name of the button that was pressed */
+  onSubmit: (value: Amount, button?: string) => void;
   children?: ReactNode;
 }) {
   const [text, setText] = useState(amountText(start.amount));
@@ -36,9 +37,10 @@ export function AmountForm({ formId, units, nutrients, start, onSubmit, children
   const valid = amount !== null && amount > 0;
   const amounts = valid && unit.grams ? scale(nutrients, amount * unit.grams) : {};
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (valid) onSubmit({ amount, unit: unit.label, meal });
+    const { submitter } = event.nativeEvent as SubmitEvent;
+    if (valid) onSubmit({ amount, unit: unit.label, meal }, (submitter as HTMLButtonElement | null)?.name);
     else setTried(true);
   }
 
