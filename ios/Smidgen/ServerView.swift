@@ -9,11 +9,13 @@ struct ServerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                // As wide as the label, whatever the size of the phone
                 Text("Smidgen")
                     .font(.system(size: 200, weight: .black))
+                    .tracking(-4)
                     .minimumScaleFactor(0.1)
                     .lineLimit(1)
-                    .frame(height: 84)
+                    .frame(maxWidth: .infinity, maxHeight: 104)
                     .accessibilityAddTraits(.isHeader)
                 Rule(height: 1)
                 Text("This app shows your own Smidgen server.")
