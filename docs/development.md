@@ -114,8 +114,14 @@ This writes `app/data/usda_foods.json.gz`, which the app prefers over a
 download. Commit it to ship it with the app.
 
 When a new release of Foundation Foods comes out, change its name in
-`DOWNLOADS`. Foods keep their IDs from one release to the next, so diaries and
+`DOWNLOADS`. Servers that downloaded the old one get the new one the next time
+they start. Foods keep their IDs from one release to the next, so diaries and
 recipes stay linked.
+
+Some of the USDA's servers have been seen to send an incomplete file, so the app
+checks each download and asks again. If Foundation Foods still doesn't come, the
+app goes on with SR Legacy, which has about 95% of the foods, and asks for the
+rest at the next start.
 
 ### Search
 

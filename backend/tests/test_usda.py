@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.models import Food
 from app.sources import usda
 
-from .conftest import SR_FOODS, make_usda_zip
+from .conftest import FOUNDATION_FOODS, SR_FOODS, make_usda_zip
 
 
 @pytest.fixture
@@ -140,23 +140,84 @@ def test_failed_download_is_reported_and_can_be_retried(client, session, tmp_pat
     assert client.get("/api/session").json()["foods"]["status"] == "ready"
 
 
-def test_download_goes_on_without_a_release_that_was_taken_down(tmp_path, monkeypatch):
-    content = make_usda_zip(tmp_path / "sr.zip", SR_FOODS, "sr_legacy_food").read_bytes()
-    there = {usda.DOWNLOADS[0]}
+@pytest.fixture
+def usda_site(tmp_path, monkeypatch):
+    """A stand-in for the USDA's website. Give it {file name: [one answer per request]}; the last one repeats."""
+    answers = {}
 
     def answer(request):
-        found = request.url.path.rsplit("/", 1)[-1] in there
-        return httpx2.Response(200, content=content) if found else httpx2.Response(404)
+        waiting = answers[request.url.path.rsplit("/", 1)[-1]]
+        status, content = waiting.pop(0) if len(waiting) > 1 else waiting[0]
+        return httpx2.Response(status, content=content)
 
     real_client = httpx2.Client
     monkeypatch.setattr(httpx2, "Client", lambda **options: real_client(transport=httpx2.MockTransport(answer), **options))
-    paths = usda.download(tmp_path)
-    assert [path.name for path in paths] == [usda.DOWNLOADS[0]]
-    assert usda.read_zip(paths[0])
+    monkeypatch.setattr(usda.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(usda, "BUNDLE", tmp_path / "missing")
+    return answers
 
-    there.clear()
-    with pytest.raises(httpx2.HTTPStatusError):
-        usda.download(tmp_path)
+
+@pytest.fixture
+def files(tmp_path):
+    """Both files as the USDA sends them, and the second one without its largest part."""
+    sr = make_usda_zip(tmp_path / "sr.zip", SR_FOODS, "sr_legacy_food").read_bytes()
+    foundation = make_usda_zip(tmp_path / "foundation.zip", FOUNDATION_FOODS, "foundation_food", first_id=320000)
+    with zipfile.ZipFile(foundation) as archive, zipfile.ZipFile(tmp_path / "partial.zip", "w") as partial:
+        for name in archive.namelist():
+            if not name.endswith("/food.csv"):
+                partial.writestr(name, archive.read(name))
+    return sr, foundation.read_bytes(), (tmp_path / "partial.zip").read_bytes()
+
+
+def count_foods(session, dataset):
+    return len(session.scalars(select(Food).where(Food.source_ref.startswith(f"{dataset}:"), Food.hidden.is_(False))).all())
+
+
+def test_incomplete_downloads_are_asked_for_again(session, usda_site, files):
+    sr, foundation, partial = files
+    usda_site |= {
+        usda.DOWNLOADS[0]: [(503, b""), (200, sr)],
+        usda.DOWNLOADS[1]: [(200, partial), (200, b"<html>"), (200, foundation)],
+    }
+    usda.ensure_loaded()
+    assert usda.foods_state(session)["version"] == usda.version_of(usda.DOWNLOADS)
+    assert count_foods(session, "foundation") == len(FOUNDATION_FOODS)
+
+
+def test_next_start_asks_for_what_did_not_come(session, usda_site, files):
+    sr, foundation, partial = files
+    usda_site |= {usda.DOWNLOADS[0]: [(200, sr)], usda.DOWNLOADS[1]: [(200, partial)]}
+    usda.ensure_loaded()
+    assert usda.foods_state(session)["status"] == "ready", "most foods are better than none"
+    assert count_foods(session, "sr") and not count_foods(session, "foundation")
+
+    usda_site[usda.DOWNLOADS[1]] = [(200, foundation)]
+    usda.ensure_loaded()
+    session.expire_all()
+    assert count_foods(session, "foundation") == len(FOUNDATION_FOODS)
+
+    # Now that everything's there, it doesn't ask anymore
+    usda_site.clear()
+    usda.ensure_loaded()
+
+
+def test_a_release_that_was_taken_down_does_not_take_foods_away(session, usda_site, files, monkeypatch):
+    sr, foundation, _ = files
+    usda_site |= {usda.DOWNLOADS[0]: [(200, sr)], usda.DOWNLOADS[1]: [(200, foundation)]}
+    usda.ensure_loaded()
+
+    monkeypatch.setattr(usda, "DOWNLOADS", (usda.DOWNLOADS[0], "newer.zip"))
+    usda_site["newer.zip"] = [(404, b"")]
+    usda.ensure_loaded()
+    session.expire_all()
+    assert count_foods(session, "foundation") == len(FOUNDATION_FOODS)
+
+
+def test_foods_loaded_by_hand_are_left_alone(session, tmp_path, usda_site):
+    path = make_usda_zip(tmp_path / "my own.zip", SR_FOODS, "sr_legacy_food")
+    assert usda.main(["load", str(path)]) == 0
+    usda.ensure_loaded()  # There's no answer for a download
+    assert usda.foods_state(session)["version"] == "my own"
 
 
 def test_a_file_without_foods_is_reported(tmp_path, caplog):

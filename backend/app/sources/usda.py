@@ -21,6 +21,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 from collections import Counter
 from collections.abc import Iterable, Iterator
@@ -232,7 +233,7 @@ def read_zip(path: Path) -> list[dict[str, Any]]:
 def build_bundle(zips: list[Path], out: Optional[Path] = None) -> int:
     """Make the file that ships with the app. Returns how many foods are in it."""
     foods = sorted((food for path in zips for food in read_zip(path)), key=lambda food: food["ref"])
-    contents = {"version": "+".join(path.stem for path in zips), "foods": foods}
+    contents = {"version": version_of(zips), "foods": foods}
     out = out or BUNDLE
     out.parent.mkdir(parents=True, exist_ok=True)
     data = json.dumps(contents, ensure_ascii=False, separators=(",", ":")).encode()
@@ -245,23 +246,65 @@ def read_bundle(path: Optional[Path] = None) -> dict[str, Any]:
     return json.loads(gzip.decompress((path or BUNDLE).read_bytes()))
 
 
-def download(folder: Path) -> list[Path]:
-    """Fetch USDA's files. They're about 11 MB together."""
-    paths = []
+class Incomplete(Exception):
+    """USDA sent something other than the whole file."""
+
+
+def check_complete(path: Path) -> None:
+    """
+    Make sure a download has everything the app reads.
+
+    In December 2026, some of USDA's servers had a copy of Foundation Foods
+    without its largest files, food.csv among them.
+    """
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = {re.split(r"[/\\]", member)[-1].lower() for member in archive.namelist()}
+    except zipfile.BadZipFile as error:
+        raise Incomplete(f"{path.name} isn't a zip file") from error
+    missing = {"food.csv", "food_nutrient.csv", "food_portion.csv", "nutrient.csv"} - names
+    if missing or not names & set(NDB_FILES):
+        raise Incomplete(f"{path.name} has no {min(missing, default='list of NDB numbers')}")
+
+
+def _fetch(name: str, path: Path) -> None:
+    """Download one file, asking again a few times if something goes wrong on the way."""
     headers = {"User-Agent": f"nutrition-tracker/{__version__}"}
-    with httpx2.Client(timeout=60, follow_redirects=True, headers=headers) as client:
-        for name in DOWNLOADS:
-            path = folder / name
-            with client.stream("GET", BASE_URL + name) as response, path.open("wb") as file:
-                if response.status_code == 404 and paths:
-                    # A release of Foundation Foods may be taken down one day.
-                    # SR Legacy, which comes first, is final and has nearly everything.
-                    logger.warning("USDA doesn't have %s anymore, so those foods are left out", name)
-                    continue
+    for wait in (1, 2, 4, 8, None):
+        try:
+            # A new connection each time, which may lead to another of their servers
+            with (
+                httpx2.Client(timeout=60, follow_redirects=True, headers=headers) as client,
+                client.stream("GET", BASE_URL + name) as response,
+                path.open("wb") as file,
+            ):
                 response.raise_for_status()
                 for chunk in response.iter_bytes():
                     file.write(chunk)
-            paths.append(path)
+            return check_complete(path)
+        except (Incomplete, httpx2.HTTPError) as problem:
+            refused = isinstance(problem, httpx2.HTTPStatusError) and problem.response.status_code < 500
+            if wait is None or refused:
+                raise
+            logger.info("Asking the USDA again: %s", problem)
+            time.sleep(wait)
+
+
+def download(folder: Path) -> list[Path]:
+    """Fetch USDA's files. They're about 11 MB together."""
+    paths = []
+    for name in DOWNLOADS:
+        path = folder / name
+        try:
+            _fetch(name, path)
+        except (Incomplete, httpx2.HTTPError) as problem:
+            # SR Legacy, which comes first, has nearly everything. Without the
+            # other one, the app works, and asks for it again at the next start.
+            if not paths:
+                raise
+            logger.warning("Going on without %s: %s", name, problem)
+            continue
+        paths.append(path)
     return paths
 
 
@@ -329,6 +372,10 @@ def load_foods(session: Session, foods: list[dict[str, Any]], version: str) -> i
     return len(foods)
 
 
+def version_of(files: Iterable[str | Path]) -> str:
+    return "+".join(Path(file).stem for file in files)
+
+
 def set_state(session: Session, key: str, value: Any) -> None:
     session.merge(AppState(key=key, value=value))
 
@@ -340,7 +387,7 @@ def foods_state(session: Session) -> dict[str, Any]:
 
 
 def ensure_loaded() -> None:
-    """Load the foods if this database doesn't have them, or has older ones than the app ships with."""
+    """Load the foods if this database doesn't have them, or has others than this version of the app uses."""
     with db.SessionLocal() as session:
         state = foods_state(session)
         try:
@@ -350,20 +397,24 @@ def ensure_loaded() -> None:
                     return
                 foods, version = bundle["foods"], bundle["version"]
             else:
-                if state.get("status") == "ready":
+                if state.get("status") != "ready":
+                    set_state(session, "usda_foods", {"status": "loading"})
+                    session.commit()
+                elif state.get("by_hand") or state["version"] == version_of(DOWNLOADS):
                     return
-                set_state(session, "usda_foods", {"status": "loading"})
-                session.commit()
                 logger.info("Downloading the USDA food data")
                 with tempfile.TemporaryDirectory() as folder:
                     paths = download(Path(folder))
                     foods = [food for path in paths for food in read_zip(path)]
-                version = "+".join(Path(name).stem for name in DOWNLOADS)
+                    version = version_of(paths)
+                if state.get("status") == "ready" and version != version_of(DOWNLOADS):
+                    # Only part of it came, so what's there is at least as good
+                    return
             count = load_foods(session, foods, version)
             logger.info("Loaded %s USDA foods", count)
         except Exception as error:
             session.rollback()
-            if isinstance(error, httpx2.HTTPError):
+            if isinstance(error, (httpx2.HTTPError, Incomplete)):
                 logger.error("Couldn't download the USDA foods (%s). Press Try again in the app, or restart it.", error)
             else:
                 logger.exception("Couldn't load the USDA foods")
@@ -412,7 +463,10 @@ def main(arguments: list[str]) -> int:
         with db.SessionLocal() as session:
             if paths:
                 foods = [food for path in paths for food in read_zip(path)]
-                count = load_foods(session, foods, "+".join(path.stem for path in paths))
+                count = load_foods(session, foods, version_of(paths))
+                # So the next start doesn't replace them with a download
+                set_state(session, "usda_foods", {**foods_state(session), "by_hand": True})
+                session.commit()
                 print(f"Loaded {count} foods")
             else:
                 session.execute(delete(AppState).where(AppState.key == "usda_foods"))

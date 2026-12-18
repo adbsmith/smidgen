@@ -29,7 +29,11 @@ docker compose logs --tail 30 nutrition-tracker
 The app downloads the USDA foods the first time it starts, and shows a note
 until they're ready. If that fails, an admin sees **Try again** in the note.
 
-Check that the server can reach the USDA:
+If a few hundred foods are missing, the log says `Going on without
+FoodData_Central_foundation_food…`: the USDA sent an incomplete file. The app
+asks for it again every time it starts, so run `docker compose restart` later.
+
+If nothing came at all, check that the server can reach the USDA:
 
 ```bash
 docker compose exec nutrition-tracker python -c "import httpx2; print(httpx2.head('https://fdc.nal.usda.gov').status_code)"

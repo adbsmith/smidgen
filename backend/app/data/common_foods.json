@@ -236,7 +236,7 @@
   {"names": ["whole wheat bread", "wheat bread"], "ref": "sr:18075"},
   {"names": ["sourdough", "sourdough bread", "french bread", "baguette", "ciabatta", "italian bread"], "ref": "sr:18029"},
   {"names": ["rye bread"], "ref": "sr:18060"},
-  {"names": ["multi-grain bread", "multigrain bread"], "ref": "sr:18035"},
+  {"names": ["multi-grain bread", "multigrain bread"], "ref": "sr:28397"},
   {"names": ["pita", "pita bread"], "ref": "sr:18041"},
   {"names": ["naan", "naan bread"], "ref": "sr:28307"},
   {"names": ["tortilla", "flour tortilla"], "ref": "sr:18364"},
