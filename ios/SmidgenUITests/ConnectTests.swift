@@ -17,7 +17,7 @@ final class ConnectTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if testRun?.hasSucceeded == false { picture("failed") }
+        if let testRun, testRun.failureCount > 0 { picture("failed \(name)") }
         app.terminate()
     }
 

@@ -74,15 +74,15 @@ struct RootView: View {
     @State private var page: PageController?
 
     var body: some View {
-        Group {
+        ZStack {
+            // Something has to be there from the start, or onChange never runs and no page is made
+            Color.paper.ignoresSafeArea()
             if let page {
                 ServerPage(page: page).id(ObjectIdentifier(page))
             } else if settings.server == nil {
                 ServerView()
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.paper)
         .tint(.berry)
         .onChange(of: settings.server, initial: true) {
             page = settings.server.map(PageController.init)
