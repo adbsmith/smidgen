@@ -22,6 +22,9 @@
   --reached: #1b7a43;
   --over: #c22f1b;
   --over-wash: #fbebe8;
+
+  /* The arrow in a drop-down */
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1.5 5 5 5-5' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
 }
 
 @media (prefers-color-scheme: dark) {
@@ -38,6 +41,8 @@
     --reached: #5fcb8c;
     --over: #ff8f7a;
     --over-wash: #47241e;
+
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1.5 5 5 5-5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E");
   }
 }
 
@@ -159,6 +164,13 @@
 
   &[aria-invalid='true'] {
     border-color: var(--over);
+  }
+
+  /* Safari's own drop-downs ignore the height above, which leaves them hard to hit */
+  &:is(select) {
+    appearance: none;
+    padding-right: 2.25rem;
+    background: var(--paper) var(--arrow) no-repeat right 0.75rem center / 0.75rem;
   }
 }
 
