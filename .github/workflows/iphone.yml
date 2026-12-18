@@ -24,10 +24,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Uses the app in the simulator the way someone would, with a real server
+  # Uses the app in the simulator the way someone would, with a real server.
+  # On this year's iOS and last year's, each with the Xcode that came with it.
   test:
-    runs-on: xcode-27
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [xcode-27, macos-26]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -43,7 +48,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: iphone-tests
+          name: ${{ matrix.machine }}
           path: |
             ios/build/*.log
             ios/build/pictures

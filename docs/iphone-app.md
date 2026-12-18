@@ -1,0 +1,151 @@
+# iPhone app
+
+Smidgen has an app for the iPhone. It shows your own server, like the website
+does, and adds what a website can't do:
+
+- **Barcodes:** it scans with the iPhone's own camera, which also works when
+  your server doesn't use HTTPS.
+- **From Apple Health to your diary:** steps, active calories, weight, and
+  workouts.
+- **From your diary to Apple Health:** the food you log, with its calories,
+  vitamins, and minerals.
+
+It isn't in the App Store. You install it from a Mac with Xcode, which is free.
+
+> [!NOTE]
+> The app is a prototype. It's tested in the iPhone simulator with a real
+> server, but the simulator has no camera and gets no updates in the background.
+> Check those first on your own iPhone.
+
+## Before you begin
+
+You need:
+
+- A Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) 26 or later.
+- An iPhone with iOS 17 or later, and its cable.
+- An Apple Account. A free one is enough, with [some limits](#with-a-free-apple-account).
+- A Smidgen server that's up to date, and that the iPhone can reach. To use it
+  away from home, you need [HTTPS](deployment.md#use-https) or a VPN such as
+  Tailscale or WireGuard.
+
+## Install the app
+
+1. On the Mac, get the code and open the project:
+
+    ```bash
+    git clone https://github.com/adbsmith/smidgen.git
+    open smidgen/ios/Smidgen.xcodeproj
+    ```
+
+1. In Xcode, open **Xcode > Settings > Accounts**, and add your Apple Account.
+
+1. In the list on the left, select **Smidgen** at the top. Under **Targets**,
+   select **Smidgen**, then **Signing & Capabilities**. For **Team**, choose
+   your name.
+
+1. Connect the iPhone, and choose it at the top of the window, where it says
+   which device to run on.
+
+1. Press **Run** (the triangle). The first time, the iPhone wants two things:
+
+    - **Developer Mode:** turn it on in **Settings > Privacy & Security >
+      Developer Mode**. The iPhone restarts.
+    - **Your trust:** in **Settings > General > VPN & Device Management**,
+      select your Apple Account, and press **Trust**.
+
+1. Open Smidgen on the iPhone, and type in your server's address, such as
+   `192.168.1.20:8082`. Allow it to find devices on your local network: that's
+   how it reaches a server at home.
+
+1. Sign in.
+
+### With a free Apple Account
+
+Apple puts a limit on apps that are installed with a free account: they stop
+opening after 7 days. To go on, connect the iPhone to the Mac and press **Run**
+again. Your settings stay, and whatever Apple Health collected in between is
+sent then. You can have up to three apps installed like this.
+
+With a membership in the
+[Apple Developer Program](https://developer.apple.com/programs/), which costs
+$99 a year, an app works for a year.
+
+## Connect Apple Health
+
+1. In the app, open **Settings > Phone health data**, and press **Connect Apple
+   Health**.
+1. The iPhone asks what Smidgen may read and write. Press **Turn On All**, or
+   pick what you want, then **Allow**.
+
+The first sync sends a year of steps, active calories, weights, and workouts,
+and adds the food of the last 30 days to Apple Health. After that, the app syncs
+when you open it and when you log something. In between, iOS wakes it up when
+Apple Health has something new, about once an hour at most.
+
+On the same page, you can let your weight and active calories
+[set your targets](phone-health.md).
+
+If you sent data from this iPhone in another way before, such as with Health
+Auto Export, turn that off.
+
+## What goes where
+
+| To your server | |
+|---|---|
+| Steps and active calories | A total for each day. Apple Health counts steps once, even if the iPhone and a watch both took them. |
+| Weight | Each one you record |
+| Workouts | Name, time, active calories, and distance |
+
+| To Apple Health | |
+|---|---|
+| Each food you log | Name, time, and 37 nutrients: calories, carbohydrate, fiber, sugars, protein, cholesterol, caffeine, total fat and three kinds of fat, 13 vitamins, and 13 minerals |
+
+Apple Health has no place for the other nutrients, such as omega-3, added
+sugars, trans fat, choline, and amino acids. Water isn't sent, because
+Smidgen's number includes the water inside foods.
+
+The diary knows the day and the meal, but Apple Health wants a time. If you log
+a meal around when people usually eat it, it gets the time you logged it.
+Otherwise breakfast is at 8:00, lunch at 12:30, snacks at 15:30, and dinner at
+18:30. Food you plan ahead is added once that time has come.
+
+If you change or delete something in the diary, the app does the same in Apple
+Health. This goes back 30 days; older days stay as they are.
+
+## Privacy
+
+Your data goes from the iPhone to your server and back, and nowhere else. The
+app connects to your server with a key that can do two things: send health data,
+and read what you've logged. To cut it off, for example if you lose the iPhone,
+delete the key on the website under **Settings > Phone health data**.
+
+Plain HTTP only works with addresses on your own network, such as `192.168.1.20`
+or `nas.local`. iOS doesn't let the app use it for anything else.
+
+To remove the food from Apple Health, open the Health app, press your picture,
+then **Apps > Smidgen > Delete All Data from "Smidgen"**.
+
+## If something doesn't work
+
+**Xcode says "Personal development teams do not support the HealthKit
+capability."** Apple lists HealthKit as available for free accounts, but people
+do run into this. Quit Xcode, open it again, and choose the team once more. If
+it stays, delete **HealthKit** under **Signing & Capabilities**: the app then
+works without Apple Health.
+
+**The server can't be reached.** Open the same address in Safari on the iPhone.
+If it works there, check that **Settings > Apps > Smidgen > Local Network** is
+on.
+
+**Steps or weights are missing.** Apple doesn't tell apps what they aren't
+allowed to read, so Smidgen can't tell you. In the Health app, press your
+picture, then **Apps > Smidgen**, and turn everything on. For weights and
+workouts from before that, disconnect Apple Health in Smidgen and connect it
+again.
+
+**It only syncs when I open it.** iOS decides when an app may run in the
+background. It does so less for apps you don't open often, in Low Power Mode,
+and not at all after you swipe the app away in the app switcher.
+
+**The app doesn't open anymore.** The 7 days are over. See
+[With a free Apple Account](#with-a-free-apple-account).

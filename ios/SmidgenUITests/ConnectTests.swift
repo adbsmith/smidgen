@@ -37,8 +37,7 @@ final class ConnectTests: XCTestCase {
     private func fillAppleHealth() {
         app.launchArguments = ["--testing"]
         app.launch()
-        app.buttons["Fill Apple Health"].tap()
-        allowEverything()
+        allowAppleHealth(by: app.buttons["Fill Apple Health"])
         waitFor(app.staticTexts["Filled"])
         app.terminate()
     }
@@ -75,8 +74,7 @@ final class ConnectTests: XCTestCase {
         let connect = page.buttons["Connect Apple Health"]
         waitFor(connect)
         picture("4 connect")
-        connect.tap()
-        allowEverything(picture: "5 permission")
+        allowAppleHealth(by: connect, picture: "5 permission")
         waitFor(page.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Last synced'")).firstMatch, timeout: 60)
         picture("6 connected")
     }
@@ -141,11 +139,17 @@ final class ConnectTests: XCTestCase {
         XCTAssert(element.waitForExistence(timeout: timeout), "\(element) didn’t show up", line: line)
     }
 
-    /// Turns on everything in the sheet where iOS asks what an app may do with Apple Health
-    private func allowEverything(picture name: String? = nil) {
+    /// Presses a button that asks for Apple Health, and turns on everything in the sheet iOS shows then.
+    ///
+    /// On a simulator that has just started, iOS can give up before its sheet is there. Pressing again helps.
+    private func allowAppleHealth(by button: XCUIElement, picture name: String? = nil) {
         let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Turn On All'")).firstMatch
-        // The first time after the simulator starts, this takes a while to appear
-        waitFor(all, timeout: 180)
+        for attempt in 1...5 {
+            print("Asking for Apple Health, try \(attempt)")
+            button.tap()
+            if all.waitForExistence(timeout: 75) { break }
+        }
+        XCTAssert(all.exists, "iOS never asked about Apple Health")
         all.tap()
         if let name { picture(name) }
         app.buttons["Allow"].firstMatch.tap()
