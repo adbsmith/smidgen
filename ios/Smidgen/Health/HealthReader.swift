@@ -55,7 +55,7 @@ struct HealthReader {
         delivery.workouts = workouts.addedSamples.map(Self.describe)
         delivery.deleted = (weights.deletedObjects + workouts.deletedObjects).map(\.uuid.uuidString)
 
-        let received = try await server.send(delivery)
+        let received = delivery.isEmpty ? "nothing" : try await server.send(delivery)
         // Only now, so anything that didn't arrive is sent again
         connection.weightsRead = try Self.data(weights.newAnchor)
         connection.workoutsRead = try Self.data(workouts.newAnchor)

@@ -83,6 +83,7 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paper)
+        .tint(.berry)
         .onChange(of: settings.server, initial: true) {
             page = settings.server.map(PageController.init)
         }

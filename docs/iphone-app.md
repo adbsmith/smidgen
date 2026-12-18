@@ -128,11 +128,12 @@ then **Apps > Smidgen > Delete All Data from "Smidgen"**.
 
 ## If something doesn't work
 
-**Xcode says "Personal development teams do not support the HealthKit
-capability."** Apple lists HealthKit as available for free accounts, but people
-do run into this. Quit Xcode, open it again, and choose the team once more. If
-it stays, delete **HealthKit** under **Signing & Capabilities**: the app then
-works without Apple Health.
+**Xcode refuses HealthKit.** Apple lists it as available for free accounts, but
+some people still get an error about it, or about its entitlements. Under
+**Signing & Capabilities > HealthKit**, turn **Background Delivery** off and on
+again. If that doesn't help, leave it off: the app then syncs when you open it,
+and now and then in between. If Xcode still refuses, delete **HealthKit** there.
+Everything but Apple Health works without it.
 
 **The server can't be reached.** Open the same address in Safari on the iPhone.
 If it works there, check that **Settings > Apps > Smidgen > Local Network** is

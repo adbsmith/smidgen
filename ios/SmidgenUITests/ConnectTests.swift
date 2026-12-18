@@ -56,12 +56,12 @@ final class ConnectTests: XCTestCase {
 
         page.links["Diary"].tap()
         scanAndLog()
-        checkAppleHealthHas(["\(bar) (Northfield): 412 kcal, 4.2 mg iron, 1.5 µg vitamin D, 9 nutrients"])
+        checkTheBarInAppleHealth([" (Northfield): 412 kcal, 4.2 mg iron, 1.5 µg vitamin D, 9 nutrients"])
 
         app.launchArguments = []
         app.launch()
         delete()
-        checkAppleHealthHas([])
+        checkTheBarInAppleHealth([])
     }
 
     // MARK: - Steps
@@ -147,7 +147,7 @@ final class ConnectTests: XCTestCase {
     }
 
     /// Looks into Apple Health itself, after giving the app a moment to sync
-    private func checkAppleHealthHas(_ expected: [String]) {
+    private func checkTheBarInAppleHealth(_ expected: [String]) {
         Thread.sleep(forTimeInterval: 10)
         app.terminate()
         app.launchArguments = ["--testing"]
@@ -155,7 +155,8 @@ final class ConnectTests: XCTestCase {
         app.buttons["List food"].tap()
         waitFor(app.staticTexts["Listed"])
         let foods = app.staticTexts.matching(identifier: "food").allElementsBoundByIndex.map(\.label)
-        XCTAssertEqual(foods, expected)
+        print("In Apple Health: \(foods)")
+        XCTAssertEqual(foods.filter { $0.hasPrefix(bar) }, expected.map { bar + $0 })
         app.terminate()
     }
 
@@ -191,6 +192,8 @@ final class ConnectTests: XCTestCase {
     }
 
     private func picture(_ name: String) {
+        // After whatever is still moving
+        Thread.sleep(forTimeInterval: 0.7)
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name
         picture.lifetime = .keepAlways

@@ -59,7 +59,7 @@ struct ServerView: View {
             .frame(maxWidth: .infinity)
 
             Link("No server yet? Here’s how to set one up.", destination: URL(string: "https://github.com/adbsmith/smidgen")!)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.berry)
                 .font(.footnote)
                 .padding()
         }
@@ -107,7 +107,7 @@ struct BerryButtonStyle: ButtonStyle {
         configuration.label
             .padding(.horizontal, 16)
             .foregroundStyle(Color.onBerry)
-            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 3))
+            .background(Color.berry, in: RoundedRectangle(cornerRadius: 3))
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
     }
 }

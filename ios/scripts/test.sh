@@ -25,7 +25,7 @@ say "Testing on $name, $(xcodebuild -version | tr '\n' ' ')"
 xcrun simctl bootstatus "$simulator" -b > "$build/simulator.log" 2>&1 &
 booting=$!
 
-# --- A server with one person and one product ---
+# --- A server ---
 (cd ../frontend && npm ci --no-fund --no-audit && npm run build) > "$build/website.log" 2>&1 || { cat "$build/website.log"; exit 1; }
 python3 -m venv "$build/venv"
 "$build/venv/bin/pip" install --quiet --disable-pip-version-check --requirement ../backend/requirements.txt
@@ -38,16 +38,7 @@ server=$!
 trap 'kill $server' EXIT
 ../scripts/wait-for.sh "the server" 60 curl --silent --fail --output /dev/null http://127.0.0.1:8082/health
 
-export BASE_URL=http://127.0.0.1:8082 TMPDIR=$build
-ask() { ../scripts/try-api.sh "$@" > /dev/null; }
-ask setup --json '{"username": "sam", "password": "only-for-this-test"}'
-ask profile --request PUT --json '{"sex": "female", "birth_date": "1990-05-04", "height_cm": 170, "weight_kg": 68}'
-ask foods --json '{
-  "name": "Oat and almond bar", "brand": "Northfield", "barcode": "0012345678905", "base_unit": "g",
-  "nutrients": {"energy": 412, "protein": 11, "carbs": 52, "fat": 18, "fiber": 7, "sugars": 14, "iron": 4.2,
-                "vitamin_d": 1.5, "sodium": 210, "cholesterol": 0, "added_sugars": 9},
-  "servings": [{"label": "bar", "grams": 100}]
-}'
+(cd ../backend && DATA_DIR=$build/data PYTHONPATH=. "$build/venv/bin/python" ../ios/scripts/made-up-data.py http://127.0.0.1:8082)
 say "the server is up"
 
 # --- The app ---
@@ -69,6 +60,6 @@ if [ $status = 0 ]; then
   xcrun xcresulttool export attachments --path "$build/Tests.xcresult" --output-path "$build/pictures" > /dev/null 2>&1 || true
 fi
 
-grep -E "error:|warning: |✔|✘|Test Case|Asking for|TEST (FAILED|EXECUTE)|BUILD FAILED" "$log" | grep -v "Metadata extraction" || true
+grep -E "error:|warning: |✔|✘|Test Case|Asking for|In Apple Health|TEST (FAILED|EXECUTE)|BUILD FAILED" "$log" | grep -v "Metadata extraction" || true
 if [ $status != 0 ]; then sed -n '/WHAT WAS ON SCREEN/,/END OF SCREEN/p' "$log" | cut -c1-200 | head -300; fi
 exit $status

@@ -13,6 +13,8 @@ struct HealthDelivery: Encodable {
     var workouts: [Workout] = []
     /// IDs of weights and workouts that aren't in Apple Health anymore
     var deleted: [String] = []
+
+    var isEmpty: Bool { days.isEmpty && weights.isEmpty && workouts.isEmpty && deleted.isEmpty }
 }
 
 /// Which diary entries are in Apple Health. The server answers with what to do about it.
