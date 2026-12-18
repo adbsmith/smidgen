@@ -1,6 +1,10 @@
 # Dependabot opens pull requests to keep what the app is built on up to date.
 # Minor and patch updates come together; each new major version comes on its
 # own, because it's more likely to need changes.
+#
+# Python and Node.js themselves aren't here. The Dockerfile follows the patch
+# releases of one version, and moving to another is a choice to make: change it
+# there and in .github/workflows/tests.yml.
 version: 2
 updates:
   - package-ecosystem: pip
@@ -22,11 +26,13 @@ updates:
       npm-packages:
         patterns: ["*"]
         update-types: [minor, patch]
-
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: monthly
+    ignore:
+      # typescript-eslint only works with the versions it knows
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Goes with the version of Node.js
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

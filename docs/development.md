@@ -53,7 +53,8 @@ real barcode, so a change on their side shows up there.
 
 Dependabot opens pull requests with updates each week. Minor and patch updates
 come together, and can be merged once the checks pass. A new major version comes
-on its own: read its release notes first.
+on its own: read its release notes first. Python, Node.js, and TypeScript stay at
+the version they are; `.github/dependabot.yml` says why.
 
 ## Project layout
 

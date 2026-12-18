@@ -71,5 +71,5 @@ jobs:
           scripts/try-api.sh barcode/3017620422003 | jq --exit-status '.food | {name, brand, calories}' ||
             echo "::warning title=Barcodes::Couldn't look up a well-known product in Open Food Facts"
       - name: Show what the app logged
-        if: failure()
+        if: always()
         run: docker logs nutrition-tracker
