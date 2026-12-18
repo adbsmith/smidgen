@@ -8,6 +8,7 @@ import { useToast } from '../../components/Toast';
 import { Button, ErrorNote, PageHeader, TextField } from '../../components/ui';
 import { momentText } from '../../lib/dates';
 import { count, round } from '../../lib/format';
+import { iphoneApp } from '../../lib/iphone';
 import { useOverlay } from '../../lib/overlay';
 
 export function Settings() {
@@ -45,6 +46,19 @@ export function Settings() {
         ) : (
           <Line name="Mealie">
             Not connected. Set MEALIE_URL and MEALIE_API_TOKEN on the server to bring your recipes over.
+          </Line>
+        )}
+        {iphoneApp() && (
+          <Line name="Server">
+            <span className="flex flex-wrap items-center justify-between gap-x-5">
+              <span className="min-w-0 break-words">{window.location.origin}</span>
+              <button
+                type="button" onClick={() => iphoneApp()!.changeServer()}
+                className="min-h-10 text-base font-bold text-berry"
+              >
+                Use another server
+              </button>
+            </span>
           </Line>
         )}
       </Section>

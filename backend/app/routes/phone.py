@@ -5,12 +5,13 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from .. import apple_health
 from ..db import get_db, utcnow
 from ..models import ApiToken, HealthSample, User, Workout
 from ..profiles import get_profile
-from ..schemas import NewToken
+from ..schemas import FoodQuestion, NewToken
 from ..security import api_token, current_user, hash_token, new_api_token
-from ..sources.phone_health import Delivery, UnknownFormat, read
+from ..sources.phone_health import Delivery, UnknownFormat, read, zone
 
 router = APIRouter(prefix="/api/health", tags=["phone"])
 
@@ -81,10 +82,28 @@ def receive(
     return {"received": token.last_summary}
 
 
+@router.post("/food")
+def food_for_apple_health(
+    body: FoodQuestion, token: ApiToken = Depends(api_token), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """What the iPhone app has to take out of Apple Health and add to it, so that it matches the diary."""
+    if not token.reads_diary:
+        raise HTTPException(403, "This key can only send data. It can't read the diary.")
+    diary = apple_health.diary_id(db, token.user_id)
+    # What it knows about another diary says nothing about this one
+    known = body.known if body.diary == diary else {}
+    result = {
+        "diary": diary, "units": apple_health.UNITS,
+        **apple_health.changes(db, token.user_id, known, body.since, zone(body.timezone)),
+    }
+    db.commit()
+    return result
+
+
 def describe_token(token: ApiToken) -> dict[str, Any]:
     return {
         "id": token.id, "name": token.name, "created_at": token.created_at,
-        "last_used_at": token.last_used_at, "last_summary": token.last_summary,
+        "last_used_at": token.last_used_at, "last_summary": token.last_summary, "reads_diary": token.reads_diary,
     }
 
 
@@ -100,7 +119,9 @@ def add_token(
 ) -> dict[str, Any]:
     """Make a token. This is the only time it's shown, because only a hash of it is kept."""
     secret = new_api_token()
-    token = ApiToken(user_id=user.id, name=body.name, token_hash=hash_token(secret))
+    token = ApiToken(
+        user_id=user.id, name=body.name, token_hash=hash_token(secret), reads_diary=body.reads_diary,
+    )
     db.add(token)
     db.commit()
     return {**describe_token(token), "token": secret}

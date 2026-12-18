@@ -1,7 +1,7 @@
 import { BookOpen, ChartColumn, ChefHat, Salad, Settings as Gear } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router';
 
-import { useLoadFoods, useSession } from '../api';
+import { useAppleHealthNews, useLoadFoods, useSession } from '../api';
 import { cx } from './ui';
 
 const PAGES = [
@@ -14,6 +14,7 @@ const PAGES = [
 
 export function Layout() {
   const { pathname } = useLocation();
+  useAppleHealthNews();
   // A day's page is part of the diary, though its address doesn't start the same way
   const isCurrent = (to: string) => (to === '/' ? pathname === '/' || pathname.startsWith('/day/') : pathname.startsWith(to));
 

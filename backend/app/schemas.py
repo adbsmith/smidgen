@@ -191,6 +191,19 @@ class CopyMeals(Body):
 
 class NewToken(Body):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    reads_diary: bool = False
+
+
+class FoodQuestion(Body):
+    """What the iPhone app has put into Apple Health so far."""
+    # The diary it came from, as the last answer called it
+    diary: Optional[str] = None
+    # The ID of each entry, with the version that's in there
+    known: dict[int, int] = {}
+    # Entries before this day are left as they are
+    since: date
+    # Where the phone is now
+    timezone: str
 
 
 # --- Mealie ---

@@ -1,5 +1,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
+import { HEALTH_NEWS, iphoneApp } from './lib/iphone';
 import type {
   BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, Meal, MealieDraft, MealiePage, NutrientList, Nutrients,
   PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput, RecipeSummary, Session,
@@ -190,10 +192,13 @@ function useChange<Input, Result = void>(send: (input: Input) => Promise<Result>
   const mutation = useMutation({
     mutationFn: send,
     // Done once the new answers are in, so nothing shows the old ones in between
-    onSuccess: () => Promise.all(outdated.map((key) => {
-      if (LISTS.includes(key)) client.removeQueries({ queryKey: [key], type: 'inactive' });
-      return client.invalidateQueries({ queryKey: [key] });
-    })),
+    onSuccess: () => {
+      if (outdated.includes('day')) iphoneApp()?.foodChanged();
+      return Promise.all(outdated.map((key) => {
+        if (LISTS.includes(key)) client.removeQueries({ queryKey: [key], type: 'inactive' });
+        return client.invalidateQueries({ queryKey: [key] });
+      }));
+    },
   });
   const { mutateAsync } = mutation;
   return {
@@ -305,7 +310,9 @@ export const useResetTarget = () =>
 export const useAddToken = () =>
   useChange((name: string) => api<PhoneToken>('/health/tokens', 'POST', { name }), 'tokens');
 
-export const useDeleteToken = () => useChange((id: number) => api(`/health/tokens/${id}`, 'DELETE'), 'tokens');
+const deleteToken = (id: number) => api(`/health/tokens/${id}`, 'DELETE');
+
+export const useDeleteToken = () => useChange(deleteToken, 'tokens');
 
 export const useAddUser = () =>
   useChange((body: { username: string; password: string; is_admin: boolean }) => api<User>('/users', 'POST', body), 'users');
@@ -323,6 +330,50 @@ export const useChangePassword = () =>
 
 export const useLoadFoods = () => useChange<void, unknown>(() => api('/load-foods', 'POST'), 'session');
 
+// --- In the iPhone app ---
+
+export const useAppleHealth = () =>
+  useQuery({ queryKey: ['apple-health'], queryFn: () => iphoneApp()!.health(), enabled: iphoneApp() !== null, staleTime: 0 });
+
+/** Connects Apple Health on this iPhone to the diary of whoever is signed in */
+export const useConnectAppleHealth = () =>
+  useChange(async (person: string) => {
+    const made = await api<PhoneToken>('/health/tokens', 'POST', { name: 'iPhone app', reads_diary: true });
+    try {
+      return await iphoneApp()!.connect(made.token!, made.id, person);
+    } catch (problem) {
+      // Don't leave a key behind that nothing uses
+      await deleteToken(made.id).catch(() => {});
+      throw problem;
+    }
+  }, 'apple-health', 'tokens');
+
+async function disconnectAppleHealth() {
+  const app = iphoneApp();
+  const connected = (await app?.health())?.connected;
+  if (!app || !connected) return;
+  // The key may be gone already, or belong to someone else
+  await deleteToken(connected.token_id).catch(() => {});
+  await app.disconnect();
+}
+
+export const useDisconnectAppleHealth = () => useChange(disconnectAppleHealth, 'apple-health', 'tokens');
+
+export const useSyncAppleHealth = () => useChange(() => iphoneApp()!.sync(), 'apple-health');
+
+/** Shows what came in from Apple Health as soon as it has */
+export function useAppleHealthNews() {
+  const client = useQueryClient();
+  useEffect(() => {
+    const refresh = () => ['apple-health', 'tokens', 'day', 'trends', 'profile', 'targets']
+      .forEach((key) => void client.invalidateQueries({ queryKey: [key] }));
+    window.addEventListener(HEALTH_NEWS, refresh);
+    return () => window.removeEventListener(HEALTH_NEWS, refresh);
+  }, [client]);
+}
+
+// --- Signing in and out ---
+
 /** Signing in, setting up, and signing out all start over with nothing remembered. */
 export function useSignIn(path: '/sign-in' | '/setup') {
   const client = useQueryClient();
@@ -335,7 +386,11 @@ export function useSignIn(path: '/sign-in' | '/setup') {
 export function useSignOut() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => api('/sign-out', 'POST'),
+    mutationFn: async () => {
+      // Or this phone would go on sending its health data here
+      await disconnectAppleHealth().catch(() => {});
+      return api('/sign-out', 'POST');
+    },
     onSuccess: () => client.resetQueries(),
   });
 }

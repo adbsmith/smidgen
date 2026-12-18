@@ -1,11 +1,13 @@
 """The server around the API: pages, headers, errors, and migrations."""
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
 
 from app import db
 from app.config import settings
-from app.models import Food
+from app.models import ApiToken, Food
 from app.nutrients import BY_KEY, GROUPS, NUTRIENTS
 
 
@@ -103,3 +105,21 @@ def test_search_index_follows_the_foods_table(session):
     session.delete(food)
     session.flush()
     assert found("membrillo") == 0
+
+
+def test_keys_made_before_the_iphone_app_still_only_send(tmp_path):
+    db.use_database(tmp_path / "older.db")
+    config = Config()
+    config.set_main_option("script_location", str(db.MIGRATIONS))
+    with db.engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0001")
+        connection.exec_driver_sql(
+            "INSERT INTO users (id, username, password_hash, is_admin, created_at) VALUES (1, 'sam', '', 1, '2026-12-01')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO api_tokens (id, user_id, name, token_hash, created_at) VALUES (1, 1, 'Phone', 'x', '2026-12-01')"
+        )
+    db.migrate()
+    with db.SessionLocal() as session:
+        assert session.get(ApiToken, 1).reads_diary is False

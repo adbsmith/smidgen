@@ -7,6 +7,7 @@ app there has to send it on. These formats are understood:
 - Health Connect Webhook (Android): docs/webhook.md in
   https://github.com/mcnaveen/health-connect-webhook
 - Health Auto Export (iPhone): its JSON format
+- Smidgen's own iPhone app, in ios/
 - A short one for an Apple Shortcut or a script, with a day's totals:
   {"date": "2026-12-18", "steps": 8234, "active_calories": 410, "weight": 181.2, "weight_unit": "lb"}
 """
@@ -251,6 +252,12 @@ def read_auto_export(data: dict[str, Any], home: ZoneInfo) -> Delivery:
 
 # --- A day's totals ---
 
+def whole_day(metric: str, day: date, value: float, home: ZoneInfo, source: str) -> Sample:
+    """A day's total. A full 24 hours marks it as one. There's one for each day, so sending it again replaces it."""
+    start = datetime.combine(day, time(), home).astimezone(timezone.utc).replace(tzinfo=None)
+    return Sample(metric, f"day:{day.isoformat()}", day, start, start + timedelta(hours=24), value, source)
+
+
 def read_day_totals(data: dict[str, Any], home: ZoneInfo, now: datetime) -> Delivery:
     """The short format. Sending the same day again replaces what was there."""
     text = data.get("date")
@@ -262,33 +269,78 @@ def read_day_totals(data: dict[str, Any], home: ZoneInfo, now: datetime) -> Deli
         day = date.fromisoformat(text.strip()) if re.fullmatch(r"\s*\d{4}-\d\d-\d\d\s*", text) else at.local.date()
     else:
         day = now.astimezone(home).date()
-    start = datetime.combine(day, time(), home).astimezone(timezone.utc).replace(tzinfo=None)
 
     delivery = Delivery()
     for key, metric in (("steps", "steps"), ("active_calories", "active_energy"), ("weight", "weight")):
         value = number(data.get(key))
         if value is None:
             continue
+        if metric == "weight" and not value:
+            continue
+        sample = whole_day(metric, day, value, home, "Shortcut")
         if metric == "weight":
-            if not value:
-                continue
-            value = to_kg(value, data.get("weight_unit"))
-        # A full 24 hours marks it as a whole day's total
-        end = start if metric == "weight" else start + timedelta(hours=24)
-        delivery.samples.append(Sample(metric, f"day:{day.isoformat()}", day, start, end, value, "Shortcut"))
+            sample.value, sample.end_at = to_kg(value, data.get("weight_unit")), sample.start_at
+        delivery.samples.append(sample)
     return delivery
+
+
+# --- Smidgen's iPhone app ---
+
+def read_iphone_app(data: dict[str, Any], home: ZoneInfo) -> Delivery:
+    """
+    Totals for days, which Apple Health has already added up without counting
+    the same steps twice, and each weight and workout with the ID it has there:
+
+    {"days": [{"date": "2026-12-18", "steps": 8234, "active_calories": 410}],
+     "weights": [{"id": "5F…", "time": "2026-12-18T07:12:00-05:00", "kg": 82.2}],
+     "workouts": [{"id": "A1…", "name": "Running", "start": "…", "end": "…", "active_calories": 320, "meters": 5012}],
+     "deleted": ["0C…"]}
+    """
+    delivery = Delivery()
+    for item in _records(data, "days"):
+        try:
+            day = date.fromisoformat(str(item.get("date")))
+        except ValueError:
+            continue
+        for key, metric in (("steps", "steps"), ("active_calories", "active_energy")):
+            value = number(item.get(key))
+            if value is not None:
+                delivery.samples.append(whole_day(metric, day, value, home, "Apple Health"))
+    for item in _records(data, "weights"):
+        at, value = parse_time(item.get("time"), home), number(item.get("kg"))
+        if at and value and item.get("id"):
+            delivery.samples.append(Sample(
+                "weight", str(item["id"]), at.local.date(), at.utc, at.utc, value, "Apple Health",
+            ))
+    for item in _records(data, "workouts"):
+        start, end = parse_time(item.get("start"), home), parse_time(item.get("end"), home)
+        if start and end and item.get("id"):
+            delivery.workouts.append(WorkoutRecord(
+                str(item["id"]), start.local.date(), str(item.get("name") or "Workout")[:200], start.utc, end.utc,
+                number(item.get("active_calories")), number(item.get("meters")), "Apple Health",
+            ))
+    if isinstance(data.get("deleted"), list):
+        delivery.deleted = [str(external_id) for external_id in data["deleted"]]
+    return delivery
+
+
+def zone(name: str) -> ZoneInfo:
+    """A time zone by its name, or UTC if there's no such time zone."""
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError):
+        return ZoneInfo("UTC")
 
 
 def read(data: Any, timezone_name: str, now: Optional[datetime] = None) -> Delivery:
     """Read a message in any of the formats above."""
-    try:
-        home = ZoneInfo(timezone_name)
-    except (KeyError, ValueError, OSError):
-        home = ZoneInfo("UTC")
+    home = zone(timezone_name)
     if not isinstance(data, dict):
         raise UnknownFormat("Send a JSON object.")
     if isinstance(data.get("data"), dict):
         return read_auto_export(data["data"], home)
+    if isinstance(data.get("days"), list):
+        return read_iphone_app(data, home)
     if any(key in data and not isinstance(data[key], list) for key in ("steps", "active_calories", "weight")):
         return read_day_totals(data, home, now or datetime.now(timezone.utc))
     if "app_version" in data or any(isinstance(data.get(key), list) for key in (

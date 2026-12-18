@@ -264,6 +264,8 @@ export interface PhoneToken {
   created_at: string;
   last_used_at: string | null;
   last_summary: string | null;
+  /** Whether it also gets to see what was eaten, for Apple Health */
+  reads_diary: boolean;
   /** Only there right after it's made */
   token?: string;
 }

@@ -1,15 +1,17 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import { useAddToken, useDeleteToken, usePhoneTokens, useProfile, useSaveProfile } from '../../api';
+import { useAddToken, useAppleHealth, useDeleteToken, usePhoneTokens, useProfile, useSaveProfile } from '../../api';
 import { CopyField } from '../../components/CopyField';
 import { QrCode } from '../../components/QrCode';
 import { useShowError, useToast } from '../../components/Toast';
 import { Button, Checkbox, Choices, ErrorNote, IconButton, Loading } from '../../components/ui';
 import { momentText } from '../../lib/dates';
 import { bodyWeightText } from '../../lib/format';
+import { iphoneApp } from '../../lib/iphone';
 import { connectLink, isOnlyThisComputer } from '../../lib/phone';
-import type { Profile, ProfileInput } from '../../types';
+import type { PhoneToken, Profile, ProfileInput } from '../../types';
+import { AppleHealth } from './AppleHealth';
 import { SubPage } from './SubPage';
 
 type Kind = 'android' | 'iphone';
@@ -17,6 +19,8 @@ type Kind = 'android' | 'iphone';
 export function Phone() {
   const { data: tokens, error } = usePhoneTokens();
   const { data: profile } = useProfile();
+  const thisPhone = useAppleHealth().data?.connected?.token_id;
+  const others = tokens?.filter((token) => token.id !== thisPhone) ?? [];
 
   return (
     <SubPage title="Phone health data">
@@ -27,9 +31,10 @@ export function Phone() {
         </p>
         <ErrorNote error={error} />
         {!tokens && !error && <Loading />}
-        {tokens && tokens.length > 0 && <Connected />}
+        {iphoneApp() && <section><Heading>Apple Health on this iPhone</Heading><AppleHealth /></section>}
+        {others.length > 0 && <Connected tokens={others} />}
         {tokens && profile && tokens.length > 0 && <Uses profile={profile} />}
-        {tokens && <Connect first={tokens.length === 0} />}
+        {tokens && <Connect first={tokens.length === 0 && !iphoneApp()} />}
       </div>
     </SubPage>
   );
@@ -38,8 +43,7 @@ export function Phone() {
 const Heading = ({ children }: { children: ReactNode }) => <h2 className="rule-medium mb-2 pt-2 text-xl">{children}</h2>;
 
 /** The phones that have been set up, with when they last sent something */
-function Connected() {
-  const { data: tokens } = usePhoneTokens();
+function Connected({ tokens }: { tokens: PhoneToken[] }) {
   const remove = useDeleteToken();
   const toast = useToast();
   const showError = useShowError();
@@ -47,7 +51,7 @@ function Connected() {
     <section>
       <Heading>Connected</Heading>
       <ul>
-        {tokens?.map((token) => (
+        {tokens.map((token) => (
           <li key={token.id} className="flex items-center justify-between gap-3 border-b border-hairline py-2">
             <p>
               <b className="block">{token.name}</b>
@@ -117,11 +121,24 @@ function Connect({ first }: { first: boolean }) {
       )}
       {!token && (
         <>
-          <p className="mb-4 max-w-prose">
-            {kind === 'android'
-              ? 'On Android, the free app Health Connect Webhook sends what’s in Health Connect. It’s set up with one link.'
-              : 'On an iPhone, the app Health Auto Export sends what’s in Apple Health. Sending by itself needs its Premium version. A shortcut in Apple’s own Shortcuts app works too.'}
-          </p>
+          {kind === 'android' ? (
+            <p className="mb-4 max-w-prose">
+              On Android, the free app Health Connect Webhook sends what’s in Health Connect. It’s set up with one link.
+            </p>
+          ) : (
+            <div className="mb-4 max-w-prose space-y-3">
+              {!iphoneApp() && (
+                <p>
+                  Smidgen has an <External href={IPHONE_GUIDE}>iPhone app</External> that does this for free, and adds
+                  your food to Apple Health too. Installing it takes a Mac.
+                </p>
+              )}
+              <p>
+                The app Health Auto Export sends what’s in Apple Health. Sending by itself needs its Premium version. A
+                shortcut in Apple’s own Shortcuts app works too.
+              </p>
+            </div>
+          )}
           <Button onClick={start} busy={add.isPending}>Set up {kind === 'android' ? 'an Android phone' : 'an iPhone'}</Button>
         </>
       )}
@@ -129,6 +146,8 @@ function Connect({ first }: { first: boolean }) {
     </section>
   );
 }
+
+const IPHONE_GUIDE = 'https://github.com/adbsmith/smidgen/blob/main/docs/iphone-app.md';
 
 const address = () => `${window.location.origin}/api/health/import`;
 

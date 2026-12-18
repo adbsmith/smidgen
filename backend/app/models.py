@@ -42,6 +42,8 @@ class ApiToken(Base):
     last_used_at: Mapped[Optional[datetime]]
     # What the last delivery held, such as "3 step counts, 1 weight"
     last_summary: Mapped[Optional[str]]
+    # The iPhone app's key also gets to see what was eaten, to add it to Apple Health
+    reads_diary: Mapped[bool] = mapped_column(default=False)
 
 
 class UserProfile(Base):

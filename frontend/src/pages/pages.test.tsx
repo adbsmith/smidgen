@@ -3,14 +3,15 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeQueryClient } from '../api';
 import { routes } from '../App';
 import { ToastProvider } from '../components/Toast';
 import { today } from '../lib/dates';
 import { food, nutrientList } from '../test-data';
-import type { Day, Entry, MealieDraft, Session } from '../types';
+import type { AppleHealth } from '../lib/iphone';
+import type { Day, Entry, MealieDraft, Profile, Session } from '../types';
 
 type Answer = unknown | ((body: never) => unknown);
 
@@ -218,4 +219,108 @@ it('shows a problem the server found, next to the form', async () => {
   await user.type(screen.getByLabelText('Password'), 'wrong');
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('No answer for POST /sign-in');
+});
+
+describe('in the iPhone app', () => {
+  const profile: Profile = {
+    sex: 'male', birth_date: '1988-05-04', height_cm: 180, weight_kg: 82, activity: 'light', goal: 'maintain',
+    life_stage: 'none', protein_pct: 20, carbs_pct: 50, fat_pct: 30, units: 'us', timezone: 'America/Detroit',
+    use_phone_activity: false, use_phone_weight: true, phone_weight_kg: null, energy: null,
+  };
+  const health = (changes: Partial<AppleHealth> = {}): AppleHealth =>
+    ({ available: true, connected: null, syncing: false, last: null, problem: null, ...changes });
+  const key = { id: 4, name: 'iPhone app', created_at: '2026-12-18T18:00:00', last_used_at: null, last_summary: null, reads_diary: true };
+
+  let asked: { ask: string }[];
+  let replies: Record<string, unknown>;
+
+  beforeEach(() => {
+    asked = [];
+    replies = { health: health(), 'food-changed': null };
+    vi.stubGlobal('webkit', {
+      messageHandlers: {
+        smidgen: {
+          postMessage: async (question: { ask: string }) => {
+            asked.push(question);
+            const reply = replies[question.ask];
+            if (reply instanceof Error) throw reply;
+            return reply;
+          },
+        },
+      },
+    });
+    Object.assign(answers, { 'GET /profile': profile, 'GET /health/tokens': [] });
+  });
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('scans with the phone’s camera, then asks how much', async () => {
+    const cookies = food({ id: 3, name: 'Oat cookies' });
+    replies.scan = '0012345678905';
+    answers['GET /barcode/0012345678905'] = { barcode: '0012345678905', food: cookies, problem: null };
+    answers['GET /foods/3'] = cookies;
+    answers[`GET /diary/${today()}`] = emptyDay(today());
+    open('/?add=lunch&with=scan');
+    expect(await screen.findByRole('dialog', { name: 'Oat cookies' })).toBeVisible();
+    expect(asked.filter(({ ask }) => ask === 'scan')).toHaveLength(1);
+  });
+
+  it('still takes a typed number when the camera is closed', async () => {
+    replies.scan = null;
+    answers[`GET /diary/${today()}`] = emptyDay(today());
+    open('/?add=lunch&with=scan');
+    expect(await screen.findByRole('button', { name: 'Open the camera' })).toBeEnabled();
+    expect(screen.getByLabelText('Or type the number')).toBeVisible();
+    expect(screen.queryByText(/secure \(https\)/)).toBeNull();
+  });
+
+  it('connects Apple Health with a key that may read the diary', async () => {
+    answers['POST /health/tokens'] = { ...key, token: 'sm_secret' };
+    open('/settings/phone');
+    const button = await screen.findByRole('button', { name: 'Connect Apple Health' });
+    replies.connect = health({ connected: { person: 'alex', token_id: 4 } });
+    replies.health = health({
+      connected: { person: 'alex', token_id: 4 }, last: { at: '2026-12-18T18:10:00Z', sent: '14 step counts', added: 3 },
+    });
+    answers['GET /health/tokens'] = [key];
+    await userEvent.click(button);
+    expect(await screen.findByText('Sent 14 step counts. Added 3 foods to Apple Health.')).toBeVisible();
+    expect(sent).toContainEqual({ request: 'POST /health/tokens', body: { name: 'iPhone app', reads_diary: true } });
+    expect(asked).toContainEqual({ ask: 'connect', token: 'sm_secret', token_id: 4, person: 'alex' });
+    // It's the phone in your hand, so it isn't listed as another one
+    expect(screen.queryByRole('button', { name: 'Disconnect iPhone app' })).toBeNull();
+  });
+
+  it('leaves no key behind when Apple Health says no', async () => {
+    answers['POST /health/tokens'] = { ...key, token: 'sm_secret' };
+    answers['DELETE /health/tokens/4'] = {};
+    replies.connect = new Error('Apple Health couldn’t be opened.');
+    open('/settings/phone');
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect Apple Health' }));
+    expect(await screen.findByText('Apple Health couldn’t be opened.')).toBeVisible();
+    expect(sent.map(({ request }) => request)).toContain('DELETE /health/tokens/4');
+  });
+
+  it('tells the app when the diary changes', async () => {
+    answers[`GET /diary/${today()}`] = { ...emptyDay(today()), meals: { ...emptyDay(today()).meals, lunch: [entry()] } };
+    answers['GET /diary/entries/7/units'] = [{ label: 'cup', grams: 248, default_amount: 1 }];
+    answers['DELETE /diary/entries/7'] = entry();
+    open('/');
+    await userEvent.click(await screen.findByRole('button', { name: /Lentil soup/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(asked).toContainEqual({ ask: 'food-changed' }));
+  });
+
+  it('disconnects Apple Health before signing out', async () => {
+    replies.health = health({ connected: { person: 'alex', token_id: 4 } });
+    replies.disconnect = health();
+    Object.assign(answers, {
+      'GET /targets': [], 'DELETE /health/tokens/4': {}, 'POST /sign-out': {}, [`GET /diary/${today()}`]: emptyDay(today()),
+    });
+    open('/settings');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(sent.at(-1)?.request).toBe('POST /sign-out'));
+    expect(sent.map(({ request }) => request)).toEqual(['DELETE /health/tokens/4', 'POST /sign-out']);
+    expect(asked.at(-1)).toEqual({ ask: 'disconnect' });
+  });
 });

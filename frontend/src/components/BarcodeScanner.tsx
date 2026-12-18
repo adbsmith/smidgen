@@ -1,13 +1,76 @@
 import { Camera } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
+import { iphoneApp } from '../lib/iphone';
 import { Button, ErrorNote, TextField, cx } from './ui';
 
 // Browsers only give out the camera over HTTPS (or on the computer itself)
 const canUseCamera = () => window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
 
+interface ScannerProps {
+  onCode: (code: string) => void;
+  /** Looking up the last one */
+  busy: boolean;
+}
+
 /** Reads a product's barcode with the camera, from a photo, or typed in. */
-export function BarcodeScanner({ onCode, busy }: { onCode: (code: string) => void; busy: boolean }) {
+export function BarcodeScanner(props: ScannerProps) {
+  return (
+    <div className="space-y-5">
+      {iphoneApp() ? <PhoneCamera {...props} /> : <PageCamera {...props} />}
+      <TypedIn {...props} />
+    </div>
+  );
+}
+
+function TypedIn({ onCode, busy }: ScannerProps) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = new FormData(event.currentTarget).get('code');
+    if (typeof code === 'string' && code.trim()) onCode(code.trim());
+  }
+
+  return (
+    <form onSubmit={submit} className="flex items-end gap-2">
+      <TextField label="Or type the number" name="code" inputMode="numeric" autoComplete="off" className="flex-1" />
+      <Button type="submit" look="plain" busy={busy}>Look up</Button>
+    </form>
+  );
+}
+
+/** The iPhone app's camera, which opens over the page. It works without https, too. */
+function PhoneCamera({ onCode, busy }: ScannerProps) {
+  const [problem, setProblem] = useState<unknown>(null);
+
+  const open = useCallback(async () => {
+    setProblem(null);
+    try {
+      const code = await iphoneApp()!.scan();
+      if (code) onCode(code);
+    } catch (error) {
+      setProblem(error);
+    }
+  }, [onCode]);
+
+  // Pressing "Scan a barcode" was asking for the camera, so it opens by itself the first time
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    void open();
+  }, [open]);
+
+  return (
+    <>
+      <ErrorNote error={problem} />
+      <Button icon={Camera} busy={busy} onClick={() => void open()} className="w-full">
+        {busy ? 'Looking it up…' : 'Open the camera'}
+      </Button>
+    </>
+  );
+}
+
+function PageCamera({ onCode, busy }: ScannerProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
 
@@ -27,14 +90,8 @@ export function BarcodeScanner({ onCode, busy }: { onCode: (code: string) => voi
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const code = new FormData(event.currentTarget).get('code');
-    if (typeof code === 'string' && code.trim()) onCode(code.trim());
-  }
-
   return (
-    <div className="space-y-5">
+    <>
       {canUseCamera() ? (
         <LiveCamera onCode={onCode} paused={busy} />
       ) : (
@@ -58,11 +115,7 @@ export function BarcodeScanner({ onCode, busy }: { onCode: (code: string) => voi
           />
         </label>
       </div>
-      <form onSubmit={submit} className="flex items-end gap-2">
-        <TextField label="Or type the number" name="code" inputMode="numeric" autoComplete="off" className="flex-1" />
-        <Button type="submit" look="plain" busy={busy}>Look up</Button>
-      </form>
-    </div>
+    </>
   );
 }
 
