@@ -51,6 +51,8 @@ GitHub Actions runs them for each pull request. It also builds the Docker image,
 checks that the app starts in it, downloads the real USDA foods, and looks up a
 real barcode, so a change on their side shows up there.
 
+The iPhone app has tests of its own, described [below](#the-iphone-app).
+
 Dependabot opens pull requests with updates each week. Minor and patch updates
 come together, and can be merged once the checks pass. A new major version comes
 on its own: read its release notes first. Python, Node.js, and TypeScript stay at
@@ -70,6 +72,7 @@ backend/
     foods.py           creating, describing, and adding up foods and recipes
     search.py          search and its ranking
     manage.py          commands for backups and forgotten passwords
+    apple_health.py    what the iPhone app puts into Apple Health
     routes/            the API, one file per subject
     sources/           USDA, Open Food Facts, Mealie, and phones
     data/              everyday food names
@@ -83,6 +86,12 @@ frontend/
     lib/               calculations without any page, with their tests
     pages/
     styles.css         colors, type, and rules
+ios/
+  Smidgen/             the iPhone app
+    Health/            everything about Apple Health
+  SmidgenTests/        fast tests of single pieces
+  SmidgenUITests/      uses the app in the simulator, with a real server
+  scripts/test.sh      runs both
 ```
 
 ## How the data works
@@ -159,6 +168,40 @@ Add it to `NUTRIENTS` in `nutrients.py`, with its USDA number, and to
 `LABEL_SECTIONS` in `frontend/src/lib/nutrients.ts`, which has the order on the
 label. If there's a recommended amount, add it to `targets.py`. Then load the
 USDA foods again with `python -m app.sources.usda load`.
+
+## The iPhone app
+
+The app shows the website in a web view, so a new feature on the website is in
+the app right away. Only what a website can't do is written in Swift: the
+camera, Apple Health, and the screens for when there's no server.
+
+The website asks the app for something by name, such as `scan` or `connect`, and
+gets an answer. `frontend/src/lib/iphone.ts` has one side of this, and
+`ios/Smidgen/Bridge.swift` the other. Change them together, and remember that
+people update their server more often than the app: the website has to cope with
+an older app.
+
+Syncing works like this:
+
+- **To the server:** `HealthReader.swift` sends totals for the last two weeks,
+  and the weights and workouts that are new since the last time, to
+  `POST /api/health/import`.
+- **To Apple Health:** `FoodWriter.swift` tells `POST /api/health/food` which
+  diary entries are in Apple Health, with a version for each. The server answers
+  with what to remove and what to add. Most of the rules are there, in
+  `apple_health.py`, because the server is easier to update and to test.
+
+To run the tests, you need a Mac with Xcode:
+
+```bash
+ios/scripts/test.sh
+```
+
+This builds the app, starts a server with made-up data, and then uses the app in
+the simulator: it connects, signs in, allows Apple Health, scans, and logs. Then
+it looks at what arrived in the diary and in Apple Health. The simulator has no
+camera, so the test says what the scanner would have read. GitHub Actions runs
+the same script when the app changes, and keeps the pictures it takes.
 
 ## How the pages look
 

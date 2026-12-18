@@ -1,71 +1,118 @@
 import XCTest
 
 /// Uses the app the way someone would, against a real server: see ios/scripts/test.sh.
-///
-/// This is one long test, because each step needs the one before it.
 @MainActor
 final class ConnectTests: XCTestCase {
     private let app = XCUIApplication()
     private var page: XCUIElement { app.webViews.firstMatch }
     private let server = ProcessInfo.processInfo.environment["SMIDGEN_SERVER"] ?? "http://127.0.0.1:8082"
+    private let bar = "Oat and almond bar"
 
     override func setUp() async throws {
         continueAfterFailure = false
+        // The simulator counts as signed out and unconnected for each test
+        app.launchArguments = ["--start-over"]
     }
 
     override func tearDown() async throws {
-        if testRun?.hasSucceeded == false {
-            picture("failed")
-            print("WHAT WAS ON SCREEN\n\(app.debugDescription)\nEND OF SCREEN")
-        }
-    }
-
-    func testEverything() throws {
-        fillAppleHealth()
-        connectToTheServer()
-        signIn()
-        connectAppleHealth()
-        try checkTheDiaryHasTheActivity()
-        logFoodByBarcode()
-        checkAppleHealthHasTheFood(["Oat and almond bar (Northfield): 412 kcal, 4.2 mg iron, 1.5 µg vitamin D, 9 nutrients"])
-        deleteTheFood()
-        checkAppleHealthHasTheFood([])
-    }
-
-    // MARK: - Steps
-
-    private func fillAppleHealth() {
-        app.launchArguments = ["--testing"]
-        app.launch()
-        allowAppleHealth(by: app.buttons["Fill Apple Health"])
-        waitFor(app.staticTexts["Filled"])
+        if testRun?.hasSucceeded == false { picture("failed") }
         app.terminate()
     }
 
-    private func connectToTheServer() {
-        app.launchArguments = ["--start-over"]
+    // MARK: - Tests, in the order of their names
+
+    func test1FindingTheServer() {
         app.launch()
         waitFor(app.staticTexts["Smidgen"])
         picture("1 server")
         let address = app.textFields["Server address"]
         address.tap()
-        address.typeText("10.255.255.1:1\n")
-        XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'can’t be reached'")).firstMatch.waitForExistence(timeout: 70))
+        // Nobody has this one
+        address.typeText("127.0.0.1:9\n")
+        waitFor(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'can’t be reached'")).firstMatch, timeout: 60)
         address.tap()
         address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + server + "\n")
-        waitFor(page.textFields["Username"], timeout: 60)
+        signIn()
+    }
+
+    func test2Scanning() {
+        openDiary()
+        scanAndLog()
+        picture("5 logged")
+        // Stays signed in, and on the same server
+        app.terminate()
         app.launchArguments = []
+        app.launch()
+        delete()
+    }
+
+    func test3AppleHealth() throws {
+        fillAppleHealth()
+        openDiary()
+        connectAppleHealth()
+        try checkTheDiaryHasTheActivity()
+
+        page.links["Diary"].tap()
+        scanAndLog()
+        checkAppleHealthHas(["\(bar) (Northfield): 412 kcal, 4.2 mg iron, 1.5 µg vitamin D, 9 nutrients"])
+
+        app.launchArguments = []
+        app.launch()
+        delete()
+        checkAppleHealthHas([])
+    }
+
+    // MARK: - Steps
+
+    /// From the first screen to the diary, when that isn't what's being tested
+    private func openDiary() {
+        app.launchEnvironment = ["SMIDGEN_BARCODE": "0012345678905"]
+        app.launch()
+        let address = app.textFields["Server address"]
+        waitFor(address)
+        address.tap()
+        address.typeText(server + "\n")
+        signIn()
     }
 
     private func signIn() {
+        waitFor(page.textFields["Username"], timeout: 60)
         picture("2 sign in")
         page.textFields["Username"].tap()
         page.textFields["Username"].typeText("sam")
         page.secureTextFields["Password"].tap()
-        page.secureTextFields["Password"].typeText("only-for-this-test")
-        page.buttons["Sign in"].tap()
+        page.secureTextFields["Password"].typeText("only-for-this-test\n")
         waitFor(page.staticTexts["Breakfast"], timeout: 30)
         picture("3 diary")
+    }
+
+    private func scanAndLog() {
+        page.buttons["Add food"].firstMatch.tap()
+        waitFor(page.buttons["Scan a barcode"])
+        page.buttons["Scan a barcode"].tap()
+        // The app's own camera opens by itself, and closes when it has read something
+        waitFor(page.buttons["Add"], timeout: 30)
+        picture("4 scanned")
+        page.buttons["Add"].tap()
+        waitFor(page.staticTexts[bar])
+    }
+
+    private func delete() {
+        let food = page.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", bar)).firstMatch
+        waitFor(food, timeout: 30)
+        food.tap()
+        waitFor(page.buttons["Delete"])
+        page.buttons["Delete"].tap()
+        waitFor(page.staticTexts["Deleted \(bar)"])
+    }
+
+    private func fillAppleHealth() {
+        app.launchArguments = ["--testing"]
+        app.launch()
+        allowAppleHealth(by: app.buttons["Fill Apple Health"])
+        waitFor(app.staticTexts["Filled"], timeout: 60)
+        app.terminate()
+        app.launchArguments = ["--start-over"]
     }
 
     private func connectAppleHealth() {
@@ -73,10 +120,10 @@ final class ConnectTests: XCTestCase {
         page.links.containing(NSPredicate(format: "label BEGINSWITH 'Phone health data'")).firstMatch.tap()
         let connect = page.buttons["Connect Apple Health"]
         waitFor(connect)
-        picture("4 connect")
-        allowAppleHealth(by: connect, picture: "5 permission")
-        waitFor(page.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Last synced'")).firstMatch, timeout: 60)
-        picture("6 connected")
+        picture("6 connect")
+        allowAppleHealth(by: connect, picture: "7 permission")
+        waitFor(page.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Last synced'")).firstMatch, timeout: 90)
+        picture("8 connected")
     }
 
     private func checkTheDiaryHasTheActivity() throws {
@@ -93,35 +140,9 @@ final class ConnectTests: XCTestCase {
         XCTAssertEqual(workout["minutes"] as? Double, 30)
     }
 
-    private func logFoodByBarcode() {
-        app.terminate()
-        app.launchEnvironment = ["SMIDGEN_BARCODE": "0012345678905"]
-        app.launch()
-        waitFor(page.staticTexts["Breakfast"], timeout: 30)
-        page.buttons["Add food"].firstMatch.tap()
-        waitFor(page.buttons["Scan a barcode"])
-        page.buttons["Scan a barcode"].tap()
-        // The app's own camera opens by itself, and closes when it has read something
-        waitFor(page.buttons["Add"], timeout: 30)
-        picture("7 scanned")
-        page.buttons["Add"].tap()
-        waitFor(page.staticTexts["Oat and almond bar"])
-        picture("8 logged")
-    }
-
-    private func deleteTheFood() {
-        app.launch()
-        let food = page.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Oat and almond bar'")).firstMatch
-        waitFor(food, timeout: 30)
-        food.tap()
-        waitFor(page.buttons["Delete"])
-        page.buttons["Delete"].tap()
-        waitFor(page.staticTexts["Deleted Oat and almond bar"])
-    }
-
     /// Looks into Apple Health itself, after giving the app a moment to sync
-    private func checkAppleHealthHasTheFood(_ expected: [String]) {
-        Thread.sleep(forTimeInterval: 6)
+    private func checkAppleHealthHas(_ expected: [String]) {
+        Thread.sleep(forTimeInterval: 10)
         app.terminate()
         app.launchArguments = ["--testing"]
         app.launch()
@@ -130,26 +151,34 @@ final class ConnectTests: XCTestCase {
         let foods = app.staticTexts.matching(identifier: "food").allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(foods, expected)
         app.terminate()
-        app.launchArguments = []
     }
 
     // MARK: - Helpers
 
-    private func waitFor(_ element: XCUIElement, timeout: TimeInterval = 15, line: UInt = #line) {
-        XCTAssert(element.waitForExistence(timeout: timeout), "\(element) didn’t show up", line: line)
+    private func waitFor(_ element: XCUIElement, timeout: TimeInterval = 20, line: UInt = #line) {
+        guard !element.waitForExistence(timeout: timeout) else { return }
+        print("WHAT WAS ON SCREEN\n\(app.debugDescription)\nEND OF SCREEN")
+        XCTFail("\(element) didn’t show up", line: line)
     }
 
     /// Presses a button that asks for Apple Health, and turns on everything in the sheet iOS shows then.
     ///
-    /// On a simulator that has just started, iOS can give up before its sheet is there. Pressing again helps.
+    /// On a slow machine, iOS can give up before its sheet is there, and reading the sheet can take too long.
+    /// Neither says anything about the app, so this tries again.
     private func allowAppleHealth(by button: XCUIElement, picture name: String? = nil) {
-        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Turn On All'")).firstMatch
-        for attempt in 1...5 {
+        let all = app.staticTexts["Turn On All"].firstMatch
+        continueAfterFailure = true
+        for attempt in 1...6 {
             print("Asking for Apple Health, try \(attempt)")
-            button.tap()
-            if all.waitForExistence(timeout: 75) { break }
+            let isThere = XCTExpectFailure("Slow machine", strict: false) {
+                if button.isHittable { button.tap() }
+                return all.waitForExistence(timeout: 60)
+            }
+            if isThere { break }
+            picture("no sheet \(attempt)")
         }
-        XCTAssert(all.exists, "iOS never asked about Apple Health")
+        continueAfterFailure = false
+        waitFor(all)
         all.tap()
         if let name { picture(name) }
         app.buttons["Allow"].firstMatch.tap()

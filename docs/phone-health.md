@@ -10,9 +10,12 @@ set your targets:
   sitting, and adds what you burn as you move.
 
 Apple Health and Health Connect only share data with apps on the phone, not
-with websites. That's why another app has to send it. Both apps below are made
-by others, so check that you're happy with them; with your own server as the
-address, they send your data there.
+with websites. That's why an app has to send it.
+
+On an iPhone, that can be [Smidgen's own app](iphone-app.md). It sends all of
+this for free, and adds the food you log to Apple Health, but you need a Mac to
+install it. The other apps below are made by others, so check that you're happy
+with them; with your own server as the address, they send your data there.
 
 ## Before you begin
 
@@ -40,6 +43,9 @@ which is free.
    arrived.
 
 ## Connect an iPhone
+
+If you use [Smidgen's own app](iphone-app.md), connect Apple Health there, and
+skip this section and the next.
 
 This uses [Health Auto Export](https://apps.apple.com/app/id1115567069).
 Sending data by itself needs its Premium version. For a free way, see the next
@@ -100,8 +106,9 @@ The key also works as `Authorization: Bearer YOUR_KEY`.
 ## Good to know
 
 - **The key can only send data.** It can't read your diary or change anything
-  else. If you lose a phone, press the trash can next to it under **Settings >
-  Phone health data**. What it sent stays.
+  else. Only the key of Smidgen's iPhone app can also read what you've logged,
+  to add it to Apple Health. If you lose a phone, press the trash can next to it
+  under **Settings > Phone health data**. What it sent stays.
 - **Nothing is counted twice** when a phone sends the same readings again. If
   two apps on the phone count the same steps, though, pick one of them in
   Health Connect or Apple Health.

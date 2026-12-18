@@ -24,15 +24,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Uses the app in the simulator the way someone would, with a real server.
-  # On this year's iOS and last year's, each with the Xcode that came with it.
+  # Uses the app in the simulator the way someone would, with a real server
   test:
     strategy:
       fail-fast: false
       matrix:
-        machine: [xcode-27, macos-26]
+        include:
+          - { ios: 27, machine: xcode-27 }
+          - { ios: 26, machine: macos-26 }
+          - { ios: 18, machine: macos-15 }
+    name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -43,12 +46,20 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: ios/scripts/test.sh
+      - name: See what's on this machine
+        run: |
+          ls -d /Applications/Xcode*.app; xcrun simctl list runtimes; sysctl -n hw.ncpu hw.memsize
+          # Searching the disk isn't needed, and takes a share of a small machine
+          sudo mdutil -a -i off > /dev/null 2>&1 || true
+      - name: Use the newest Xcode 26 on an older machine
+        if: matrix.ios == 18
+        run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - run: ios/scripts/test.sh ${{ matrix.ios }}
       - name: Keep the pictures and logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.machine }}
+          name: iOS ${{ matrix.ios }}
           path: |
             ios/build/*.log
             ios/build/pictures

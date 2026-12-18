@@ -21,6 +21,8 @@ and a Nutrition Facts label fills up toward your own daily targets.
   ingredient matched to a food.
 - **Phone health data:** steps, active calories, weight, and workouts from
   Health Connect or Apple Health.
+- **iPhone app:** the same pages with the iPhone's own barcode scanner, and your
+  food in Apple Health. It's a prototype that you install from a Mac.
 - **Trends:** any nutrient, your weight, and your steps, over a week to a year.
 - **Several people:** everyone has a private diary. Foods and recipes are
   shared, so a product only has to be added once.
@@ -60,6 +62,7 @@ Mealie, use HTTPS, or change other settings, see the
 |---|---|
 | [User guide](docs/user-guide.md) | Targets, logging, barcodes, foods, recipes, Mealie, and trends |
 | [Phone health data](docs/phone-health.md) | Connecting an Android phone or an iPhone, and sending data from a script |
+| [iPhone app](docs/iphone-app.md) | Installing it with Xcode, connecting Apple Health, and what goes where |
 | [Deployment guide](docs/deployment.md) | Installing, every setting, HTTPS, backups, and updates |
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for common problems, including a forgotten password |
 | [Development guide](docs/development.md) | Running the app and its tests, the project layout, and how the data works |
@@ -84,7 +87,8 @@ your doctor or dietitian.
 [SQLAlchemy](https://www.sqlalchemy.org), [React](https://react.dev),
 [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com),
 [ZXing](https://github.com/Sec-ant/zxing-wasm) for barcodes, and the typeface
-[Public Sans](https://public-sans.digital.gov).
+[Public Sans](https://public-sans.digital.gov). The iPhone app is written in
+Swift, with Apple's HealthKit and VisionKit.
 
 ## License
 
