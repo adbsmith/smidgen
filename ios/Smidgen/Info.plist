@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).refresh</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- Plain http works for addresses on a local network, and nowhere else -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Smidgen reads barcodes with the camera. Pictures aren’t kept.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Your steps, active calories, weight, and workouts go to your own server. They show up in your diary and can set your targets.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>The food you log is added to Apple Health, with its vitamins and minerals.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>This is how Smidgen reaches your server at home.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Paper</string>
+	</dict>
+</dict>
+</plist>
