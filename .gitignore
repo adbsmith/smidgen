@@ -13,6 +13,7 @@ venv/
 
 # Front end
 node_modules/
+*.tsbuildinfo
 dist/
 backend/app/static/
 frontend/test-results/
