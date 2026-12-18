@@ -8,7 +8,7 @@ RUN npm run build
 
 # The server, which also hands out those files. The tag isn't pinned to a patch
 # release, so rebuilding with --pull brings in security fixes.
-FROM python:3.13-slim
+FROM python:3.15-slim
 WORKDIR /app
 
 # Runs as an ordinary user. 1000 is the usual ID of the first one on Linux,
