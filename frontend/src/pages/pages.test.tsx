@@ -40,7 +40,7 @@ beforeEach(() => {
     if (method !== 'GET') sent.push({ request, body: data });
     const answer = answers[request] ?? answers[request.split('?')[0]!];
     if (answer === undefined) return Response.json({ detail: `No answer for ${request}` }, { status: 404 });
-    return Response.json(typeof answer === 'function' ? answer(data) : answer);
+    return Response.json(typeof answer === 'function' ? await answer(data) : answer);
   });
 });
 
@@ -200,6 +200,14 @@ it('imports a recipe from Mealie once its weights are known', async () => {
     ingredients: [{ food_id: 21, amount: 1, unit: 'pack', unit_grams: 60, original_text: '1 pack curry paste' }],
     matches: { 'curry paste': 21, salt: 22 },
   });
+});
+
+it('opens a target straight away, even if the list of nutrients comes late', async () => {
+  answers['GET /targets'] = [{ ...target('iron', 8, 45), calculated: { target: 8, limit: 45 } }];
+  answers['GET /nutrients'] = () => new Promise((resolve) => setTimeout(() => resolve(nutrientList), 50));
+  open('/settings/targets?nutrient=iron');
+  const dialog = await screen.findByRole('dialog', { name: 'Iron' });
+  expect(dialog).toHaveTextContent('The recommended amount is at least 8 mg and at most 45 mg.');
 });
 
 it('shows a problem the server found, next to the form', async () => {

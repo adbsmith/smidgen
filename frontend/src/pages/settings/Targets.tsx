@@ -19,6 +19,7 @@ export function Targets() {
   const { params, open, close } = useOverlay();
   const targets = new Map(data?.map((target) => [target.nutrient, target]));
   const editing = targets.get(params.get('nutrient') ?? '');
+  const nutrient = nutrients.get(params.get('nutrient') ?? '');
 
   return (
     <SubPage title="Daily targets">
@@ -68,7 +69,7 @@ export function Targets() {
           </p>
         </div>
       )}
-      {editing && <EditTarget key={editing.nutrient} target={editing} nutrient={nutrients.get(editing.nutrient)!} onClose={close} />}
+      {editing && nutrient && <EditTarget key={nutrient.key} target={editing} nutrient={nutrient} onClose={close} />}
     </SubPage>
   );
 }

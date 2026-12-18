@@ -180,13 +180,20 @@ interface Callbacks<Result> {
   onError?: (error: unknown) => void;
 }
 
+// Lists on pages of their own. They're forgotten when something in them
+// changes, or what was just deleted would show for a moment when the page opens.
+const LISTS = ['library', 'recipes', 'search', 'mealie'];
+
 /** A change to send, and the queries whose answers it makes out of date. */
 function useChange<Input, Result = void>(send: (input: Input) => Promise<Result>, ...outdated: string[]) {
   const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: send,
     // Done once the new answers are in, so nothing shows the old ones in between
-    onSuccess: () => Promise.all(outdated.map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    onSuccess: () => Promise.all(outdated.map((key) => {
+      if (LISTS.includes(key)) client.removeQueries({ queryKey: [key], type: 'inactive' });
+      return client.invalidateQueries({ queryKey: [key] });
+    })),
   });
   const { mutateAsync } = mutation;
   return {

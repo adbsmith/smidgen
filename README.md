@@ -50,8 +50,8 @@ To run Nutrition Tracker with Docker:
 1. Open `http://localhost:8082` and create the first account. That account is
    the administrator; there's no default username or password.
 
-The first start downloads the USDA foods, which takes a minute or two. To
-connect Mealie, use HTTPS, or change other settings, see the
+The first start downloads the USDA foods, which can take a minute. To connect
+Mealie, use HTTPS, or change other settings, see the
 [deployment guide](docs/deployment.md).
 
 ## Documentation

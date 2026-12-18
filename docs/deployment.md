@@ -23,6 +23,12 @@ without.
     cd nutrition-tracker
     ```
 
+    If the repository is private, Git asks you to sign in. GitHub doesn't take
+    your password there. For a server, a
+    [deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
+    is a good way: it can only read this one repository. The address is then
+    `git@github.com:adbsmith/nutrition-tracker.git`.
+
 1. Optional: to change any [settings](#settings), make a `.env` file:
 
     ```bash
@@ -42,8 +48,8 @@ without.
    default username or password. Do this right away: until then, anyone who can
    open the page can create it.
 
-The first start downloads the USDA foods (11 MB), which takes a minute or two.
-The app shows a note until they're ready. You can fill in your profile in the
+The first start downloads the USDA foods (11 MB), which can take a minute. The
+app shows a note until they're ready. You can fill in your profile in the
 meantime.
 
 The database is kept in a Docker volume named `nutrition-data`, so it survives
