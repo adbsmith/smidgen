@@ -193,7 +193,7 @@ final class ConnectTests: XCTestCase {
     private func allowAppleHealth(by button: XCUIElement, picture name: String? = nil) {
         let all = app.staticTexts.matching(NSPredicate(format: "label == 'Turn On All' OR label BEGINSWITH 'Select All'")).firstMatch
         // On a slow machine, iOS can give up before its sheet is there
-        for attempt in 1...8 where !all.exists {
+        for attempt in 1...20 where !all.exists {
             print("Asking for Apple Health, try \(attempt)")
             if button.isHittable { button.tap() }
             for _ in 1...30 where !all.exists { Thread.sleep(forTimeInterval: 1) }
