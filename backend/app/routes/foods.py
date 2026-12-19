@@ -138,11 +138,12 @@ def change_food(
     require_editable(food, user)
     if food.source == "recipe":
         raise HTTPException(422, "Change the recipe instead.")
+    now_a_supplement = body.supplement and not food.supplement
     apply(food, body)
     db.flush()
     update_recipes_using(db, food.id)
     if body.update_diary:
-        update_past_entries(db, food)
+        update_past_entries(db, food, SUPPLEMENTS if now_a_supplement else None)
     db.commit()
     return describe(food, user)
 

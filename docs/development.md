@@ -72,13 +72,15 @@ backend/
     foods.py           creating, describing, and adding up foods and recipes
     search.py          search and its ranking
     matching.py        finding the food that a few words mean
+    shortages.py       what someone is short on, and which foods would help
     meals.py           turning a photo of a meal, or words about one, into foods
     spoken.py          taking a sentence about a meal apart
+    labels/            making sense of the text on a nutrition label
     manage.py          commands for backups and forgotten passwords
     apple_health.py    what the iPhone app puts into Apple Health
     routes/            the API, one file per subject
     sources/           USDA, Open Food Facts, Mealie, and phones
-    data/              everyday food names
+    data/              everyday food names, and foods that are rich in something
   migrations/          changes to the database, run at the start
   tests/
 frontend/
@@ -93,6 +95,7 @@ ios/
   Smidgen/             the iPhone app
     Health/            everything about Apple Health
     Meals/             meals from photos and words, Siri, and the Action button
+    Labels/            photographing a nutrition label, and reading its text
   SmidgenTests/        fast tests of single pieces
   SmidgenUITests/      uses the app in the simulator, with a real server
   scripts/test.sh      runs both
@@ -110,6 +113,9 @@ A few rules hold everywhere:
 - **The diary keeps its own copy.** Each entry holds the nutrients it was logged
   with, so correcting a food doesn't rewrite the past unless someone asks for
   that.
+- **Supplements are a section of the diary,** next to the four meals. What
+  came from them is whatever is logged there, so `supplements` in an answer is
+  always a part of the `totals`, not on top of them.
 - **Deleting a food only hides it,** because diaries and recipes may use it.
 - **Days are plain dates** such as `2026-12-18`, in the person's own time zone.
   Moments are stored in UTC.
@@ -139,6 +145,9 @@ When a new release of one comes out, change its name in `DOWNLOADS`. Servers
 that downloaded the old one get the new one the next time they start. Foods keep
 their IDs from one release to the next, so diaries and recipes stay linked.
 
+When the app should read more from the same files, raise `EDITION`, and every
+server loads them again.
+
 Some of the USDA's servers have been seen to send an incomplete file, so the app
 checks each download and asks again. If Foundation Foods still doesn't come, the
 app goes on with SR Legacy, which has about 95% of the foods, and asks for the
@@ -149,12 +158,39 @@ rest at the next start.
 `app/data/common_foods.json` links everyday names to USDA foods. The first name
 that matches a search comes first in the results. With `cooking`, an entry is
 for recipes, where "rice" means uncooked rice. With `close`, it's something that
-the USDA doesn't have, and the closest food that it does. After changing the
-file, check that every name still leads somewhere:
+the USDA doesn't have, and the closest food that it does.
+
+After changing this file or the one in the next section, check that every food
+in them is still there:
 
 ```bash
 python -m app.sources.usda check
 ```
+
+### What someone is short on
+
+`shortages.py` compares the last two weeks with someone's targets. Because so
+many foods lack data, each nutrient also gets a share of what was eaten that has
+data for it. If that's low, the answer is "can't tell".
+
+Suggestions come from what someone ate before, from recipes, and from
+`app/data/helpful_foods.json`, which has everyday foods with a normal portion.
+Ranked by weight alone, the USDA's best source of iron is dried thyme. A food
+scores by how much of each gap a portion fills, for its calories, and loses out
+if it's high in sodium, saturated fat, or added sugars.
+
+### Nutrition labels
+
+An iPhone reads the letters on a label, and sends each line with its four
+corners to `POST /api/foods/label`. The package `app/labels` turns those back
+into rows, finds each nutrient's amount, and checks it. Most mistakes show,
+because a label says many things twice: saturated fat that's 23% of the Daily
+Value has to be 4.5 g, not 45. What doesn't add up comes back with `sure` set to
+false, and the form asks people to check it.
+
+To improve it, start from a real label that went wrong: add what was read from
+it to `tests/data/labels.json`, with the right amounts, and then make that test
+pass.
 
 ### Change the database
 
@@ -178,8 +214,11 @@ that they work.
 
 Add it to `NUTRIENTS` in `nutrients.py`, with its USDA number, and to
 `LABEL_SECTIONS` in `frontend/src/lib/nutrients.ts`, which has the order on the
-label. If there's a recommended amount, add it to `targets.py`. Then load the
-USDA foods again with `python -m app.sources.usda load`.
+label. If there's a recommended amount, add it to `targets.py`.
+
+Then raise `EDITION` in `sources/usda.py`, so that servers load the USDA foods
+again. To fill it in on days that are already logged, add it to `ADDED_LATER` in
+`foods.py`.
 
 ## The iPhone app
 
@@ -216,6 +255,12 @@ Meals from photos and words go through three places:
 - **On the website:** `CheckMeal.tsx` shows the result to correct, and
   `POST /api/diary/{day}/meal` logs all of it at once.
 
+Labels go the same way. `LabelCamera.swift` takes the photo, because the
+ready-made camera doesn't focus on small print from close up. `LabelReader.swift`
+reads it twice, the second time only the part with text on it. The website's
+food form gets the photo and the text, has the server make sense of the text,
+and shows each number next to its line on the photo.
+
 Siri does the last step without the website. `MealIntents.swift` is what Siri
 sees, and `SpokenMeal.swift` does the work: it asks the same two questions of
 the server, with the website's sign-in.
@@ -229,9 +274,10 @@ ios/scripts/test.sh
 
 This builds the app, starts a server with made-up data, and then uses the app in
 the simulator: it connects, signs in, allows Apple Health, scans, takes a photo
-of a meal, tells Siri about another, and logs. Then it looks at what arrived in
-the diary and in Apple Health. The simulator has no camera and no Apple
-Intelligence, so the test says what they would have seen. It runs Siri's
+of a meal and one of a label, tells Siri about another meal, and logs. Then it
+looks at what arrived in the diary and in Apple Health. The simulator has no
+camera and no Apple Intelligence, so the test says what they would have seen. It
+draws a label, and the app reads that like any other. It runs Siri's
 shortcut from the Shortcuts app, which works from iOS 27 on. Before that, a page
 in `Testing.swift` takes Siri's place. GitHub Actions runs the same script when
 the app changes, and keeps the pictures it takes.

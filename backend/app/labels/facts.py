@@ -9,6 +9,8 @@ from .rows import Row
 from .words import VALUE, names, number, unit, write
 
 KJ_PER_KCAL = 4.184
+# The first of these that's there counts: "2252 kJ / 539 kcal"
+_ENERGY_UNITS = ("kcal", "cal", None, "kj")
 
 # The order on every US label
 _ORDER = (
@@ -289,12 +291,7 @@ def amounts(rows: list[Row], serving: Optional[float]) -> dict[str, Amount]:
     for key, whole in _WHOLES.items():
         if key in result and whole in result and not result[key].has_to_be_below(result[whole].value):
             result[whole].sure = False
-    if energy := _energy(rows):
-        macros = [result.get(key) for key in ("protein", "carbs", "fat")]
-        if all(macros):
-            # It only comes out roughly, because labels round, and fiber has fewer calories than other carbohydrate
-            off = abs(sum(amount.value * each for amount, each in zip(macros, (4, 4, 9), strict=True)) - energy.value)
-            energy.confirmed, energy.sure = off <= max(15, energy.value * 0.1), off <= max(30, energy.value * 0.3)
+    if energy := _energy(rows, result):
         result["energy"] = energy
     return result
 
@@ -327,27 +324,42 @@ def _add_zeros(result: dict[str, Amount], rows: list[Row]) -> None:
                     result[name.key] = Amount(name.key, 0, "0", line.where(name.start, name.end))
 
 
-def _energy(rows: list[Row]) -> Optional[Amount]:
-    """The calories. Their number is in much larger type, so it can be a little higher or lower than the word."""
+def _energy(rows: list[Row], macros: dict[str, Amount]) -> Optional[Amount]:
+    """The calories, checked against what the fat, carbohydrate, and protein come to"""
+    if not (energy := _find_energy(rows)):
+        return None
+    if all(key in macros for key in ("fat", "carbs", "protein")):
+        fat, carbs, protein = (macros[key].value for key in ("fat", "carbs", "protein"))
+        most = 9 * fat + 4 * carbs + 4 * protein
+        # Fiber has fewer calories than other carbohydrate, or none, depending on the kind
+        least = most - 4 * min(macros["fiber"].value if "fiber" in macros else 0, carbs)
+        off = max(least - energy.value, energy.value - most, 0)
+        energy.confirmed, energy.sure = off <= max(10, energy.value * 0.1), off <= max(30, energy.value * 0.3)
+    return energy
+
+
+def _find_energy(rows: list[Row]) -> Optional[Amount]:
     words = []
-    for row in rows:
+    for row, next_row in zip_longest(rows, rows[1:]):
         known = names(row.text)
         for name, after in zip_longest(known, known[1:]):
             if name.key != "energy":
                 continue
             words.append(row.pieces[row.piece_at(name.start)])
-            values = [
-                value for value in VALUE.finditer(row.text, name.end, after.start if after else len(row.text))
-                if value["unit"] in (None, "kcal", "cal", "kj")
-            ]
-            # "2252 kJ / 539 kcal"
-            values.sort(key=lambda value: (value["unit"] == "kj", value["unit"] is None))
+            end = after.start if after else len(row.text)
+            values = [(value, row, name.start) for value in VALUE.finditer(row.text, name.end, end)]
+            if next_row and not after and not names(next_row.text):
+                # The kcal can be under the kJ
+                values += [(v, next_row, v.start()) for v in VALUE.finditer(next_row.text) if v["unit"] == "kcal"]
+            values = [item for item in values if item[0]["unit"] in _ENERGY_UNITS]
             if values:
-                value = number(values[0]["number"])
-                if values[0]["unit"] == "kj":
-                    value = round(value / KJ_PER_KCAL)
-                return Amount("energy", value, write(value), row.where(name.start, values[0].end()))
+                value, its_row, start = min(values, key=lambda item: _ENERGY_UNITS.index(item[0]["unit"]))
+                energy = number(value["number"])
+                if value["unit"] == "kj":
+                    energy = round(energy / KJ_PER_KCAL)
+                return Amount("energy", energy, write(energy), its_row.where(start, value.end()))
 
+    # The number is in much larger type, so it can be a little higher or lower than the word
     near = []
     for row in rows:
         for piece, (start, end) in zip(row.pieces, row.spans, strict=True):

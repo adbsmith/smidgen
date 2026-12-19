@@ -7,6 +7,8 @@ does, and adds what a website can't do:
   the amounts. You check them, and add them to your diary.
 - **Siri:** say what you ate. Siri tells you the calories, and adds it to your
   diary once you agree.
+- **Photos of labels:** it reads the Nutrition Facts of a product that nobody
+  has added to Open Food Facts, or the Supplement Facts of your vitamins.
 - **Barcodes:** it scans with the iPhone's own camera, which also works when
   your server doesn't use HTTPS.
 - **From Apple Health to your diary:** steps, active calories, weight, and
@@ -201,6 +203,33 @@ tell you the calories then. The meal waits on the iPhone, and opens the next
 time the app gets to your server. Until you add or discard it, it's at the top
 of the diary, under **A meal to check**.
 
+## Photograph a label
+
+When a product has no barcode, or Open Food Facts doesn't know it, the iPhone
+can read its label. This works on every iPhone with the app.
+
+1. In the diary, press **+**, and then **Photograph a label**. If there's a
+   barcode, scan it first: if it isn't known, the app offers to photograph the
+   label, and the barcode works from then on.
+1. Fill the picture with the label, and press the button. To use a photo you
+   took earlier, close the camera, and press the button next to **Photograph
+   the label**.
+1. Check each number. Below it is the line of the label that it was read from.
+   What was hard to read is marked.
+1. Type in the name, and press **Add food**. Then say how much you had.
+
+If a scanned product is known, but something that's on every label is missing,
+the app says what, with a button to photograph the label. That only fills in
+what's missing and corrects what's different, so check it before you save.
+
+It's made for labels in the US and Canada, and knows most others in English or
+French. It also reads Supplement Facts, and puts those under
+[Supplements](user-guide.md#log-your-supplements).
+
+For a sharp photo, hold the label flat and still, in good light. Around a can or
+a bottle, turn it so that the amounts are in the middle. If the camera doesn't
+get it sharp, take the photo with the iPhone's Camera app, and choose it here.
+
 ## Connect Apple Health
 
 1. In the app, open **Settings > Phone health data**, and press **Connect Apple
@@ -235,7 +264,7 @@ Auto Export, turn that off.
 
 | To Apple Health | |
 |---|---|
-| Each food you log | Name, time, and 37 nutrients: calories, carbohydrate, fiber, sugars, protein, cholesterol, caffeine, total fat and three kinds of fat, 13 vitamins, and 13 minerals |
+| Each food and supplement you log | Name, time, and 37 nutrients: calories, carbohydrate, fiber, sugars, protein, cholesterol, caffeine, total fat and three kinds of fat, 13 vitamins, and 13 minerals |
 
 Apple Health has no place for the other nutrients, such as omega-3, added
 sugars, trans fat, choline, and amino acids. Water isn't sent, because
@@ -244,7 +273,8 @@ Smidgen's number includes the water inside foods.
 The diary knows the day and the meal, but Apple Health wants a time. If you log
 a meal around when people usually eat it, it gets the time you logged it.
 Otherwise breakfast is at 8:00, lunch at 12:30, snacks at 15:30, and dinner at
-18:30. Food you plan ahead is added once that time has come.
+18:30. Supplements get the time you logged them, or 8:00 on another day. Food
+you plan ahead is added once that time has come.
 
 If you change or delete something in the diary, the app does the same in Apple
 Health. This goes back 30 days; older days stay as they are.
@@ -260,6 +290,9 @@ Photos of meals stay on the iPhone. The app has them looked at by the part of
 Apple Intelligence that runs on the iPhone itself, and only sends your server
 the names and amounts of the foods. It deletes a photo once you've added or
 discarded the meal.
+
+The iPhone also reads labels by itself. It sends your server the text on the
+photo, not the photo.
 
 What you tell Smidgen through Siri goes to your server, with the website's
 sign-in. Siri itself may also send what you say to Apple, like anything else you
@@ -288,6 +321,13 @@ on.
 server, so update the server first: run `git pull`, and then `docker compose up
 -d --build`. If it's still missing, the iPhone can't recognize food. See [what
 it takes](#log-a-meal-from-a-photo).
+
+**There's no "Photograph a label".** Update both the server and the app, as in
+[Update it](#update-it). This one needs a new version of each.
+
+**Numbers on a label are missing or wrong.** Photograph it again from closer
+up, without a reflection or a shadow on it. What the second photo shows replaces
+what you have.
 
 **Siri doesn't know what to do.** Open the app once after you install it, and
 say its name: "Tell Smidgen what I ate".

@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .words import VALUE, read
+from .words import VALUE, names, read
 
 
 @dataclass(eq=False)
@@ -97,6 +97,13 @@ def _without_aside(found: re.Match[str]) -> str:
     return found[0].strip("()") if keep else " "
 
 
+def _goes_on(text: str) -> bool:
+    """Whether a line can be the rest of an aside, such as "beta-carotene) 900 mcg", and not a nutrient of its own"""
+    inside, closed, _ = text.partition(")")
+    starts_with_name = any(name.start == 0 for name in names(inside))
+    return "(" not in inside and not (starts_with_name and (VALUE.search(inside) or not closed))
+
+
 def read_rows(pieces: list[Piece], lean: float = 0) -> list[Row]:
     """The rows of a label, from top to bottom, without what's in parentheses"""
     rows, unclosed = [], []
@@ -104,14 +111,13 @@ def read_rows(pieces: list[Piece], lean: float = 0) -> list[Row]:
         row = Row()
         for piece in joined:
             text = read(piece.text)
-            if any(piece.is_below(other) for other in unclosed) and "(" not in text.partition(")")[0]:
-                # It goes on with what was in parentheses on the line above
+            if any(piece.is_below(other) for other in unclosed) and _goes_on(text):
                 _, closed, after = text.partition(")")
                 if closed or not VALUE.match(text):
                     text = after
                 if not closed:
                     unclosed.append(piece)
-            if text.rfind("(") > text.rfind(")"):
+            if text.rfind("(") > text.rfind(")") and "%" not in text[text.rfind("("):]:
                 unclosed.append(piece)
             row.add(piece, _ASIDE.sub(_without_aside, text))
         rows.append(row)

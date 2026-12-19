@@ -12,7 +12,7 @@ _NAMES = [re.compile(pattern) for pattern in (
     r"\bs\w{2,7}[.,]? ?s[il1]?z\w*|^per (?!serv|cont|\d+ ?serv|100 ?(?:g|ml)\b)", r"^\w{0,6} ?s[il1]?ze\b",
 )]
 # What comes after it
-_END = re.compile(r"amount|servings|calories|daily|per serving|\d ?%")
+_END = re.compile(r"amount|servings|calories|daily|per serving|[\d.]+ ?%")
 _WEIGHT = re.compile(r"(\d[\d.,]*) ?(g|ml|mi|fl\.? ?[o0c]z|[o0c]z)\b\.?")
 _COUNT = re.compile(
     r"(?:about |approx\w*\.? )?(?P<amount>\d+ \d/\d|\d/\d|\d+(?:\.\d+)?|one|two|three|half)(?![\d/]) ?(?P<unit>\D.*)"

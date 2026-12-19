@@ -51,6 +51,32 @@ def test_changing_a_food_leaves_the_past_alone_unless_asked(client, bread):
     assert logged()["nutrients"] == {"energy": 234}
 
 
+def test_a_food_that_turns_out_to_be_a_supplement(client):
+    pill = {
+        "name": "Vitamin C", "base_unit": "serving", "servings": [{"label": "pill", "grams": 1}],
+        "nutrients": {"vitamin_c": 50000},
+    }
+    food = client.post("/api/foods", json=pill).json()
+    client.post("/api/diary/2026-12-18/entries", json={
+        "food_id": food["id"], "amount": 1, "unit": "pill", "meal": "breakfast",
+    })
+
+    def supplements():
+        return client.get("/api/diary/2026-12-18").json()["supplements"]
+
+    client.put(f"/api/foods/{food['id']}", json=pill | {"supplement": True})
+    assert supplements() == {}
+    client.put(f"/api/foods/{food['id']}", json=pill)
+    client.put(f"/api/foods/{food['id']}", json=pill | {"supplement": True, "update_diary": True})
+    assert supplements() == {"vitamin_c": 500}
+
+    # Someone who'd rather have it with a meal can move it back, and it stays there
+    entry = client.get("/api/diary/2026-12-18").json()["meals"]["supplements"][0]
+    client.patch(f"/api/diary/entries/{entry['id']}", json={"meal": "breakfast"})
+    client.put(f"/api/foods/{food['id']}", json=pill | {"supplement": True, "update_diary": True})
+    assert supplements() == {}
+
+
 def test_deleted_foods_stay_in_the_diary(client, bread):
     client.post("/api/diary/2026-12-18/entries", json={
         "food_id": bread["id"], "amount": 1, "unit": "slice", "meal": "lunch",

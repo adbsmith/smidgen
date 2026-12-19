@@ -222,7 +222,8 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
         {food && (
           <Checkbox
             label="Also correct it where it’s already logged" checked={fixDiary} onChange={(event) => setFixDiary(event.target.checked)}
-            hint="For fixing a mistake. If the product itself changed, leave this off."
+            hint={draft.supplement && !start.supplement
+              ? 'It moves to Supplements there, too.' : 'For fixing a mistake. If the product itself changed, leave this off.'}
           />
         )}
         <ErrorNote error={save.error ?? (hasErrors ? 'Something isn’t filled in right. Look for the red text above.' : null)} />

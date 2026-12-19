@@ -91,9 +91,13 @@ off.
 ## A barcode isn't found
 
 - **"This product isn't in the database":** nobody has added it to Open Food
-  Facts yet, or it's there without any nutrition facts. Add it from its label,
-  and it works from then on. With an [FDC_API_KEY](deployment.md#settings), the
-  app also looks in the USDA's branded foods, which has many American products.
+  Facts yet. Add it from its label, and it works from then on. With an
+  [FDC_API_KEY](deployment.md#settings), the app also looks in the USDA's
+  branded foods, which has many American products.
+- **"This product isn't complete":** it's in Open Food Facts, but without its
+  calories or its name. What's there is filled in already, and the rest is on
+  the label. The [iPhone app](iphone-app.md#photograph-a-label) can read that
+  from a photo.
 - **"The food database can't be reached":** Open Food Facts may be down, which
   happens now and then. Try again later, or check that the server has internet
   access.
@@ -141,6 +145,11 @@ one source for steps in Health Connect or Apple Health.
 - **Vitamins are low every day:** products from a barcode often have no vitamin
   data. Press a nutrient with a **+** to see which foods it's missing for. For
   simple foods, log the USDA's version instead.
+  [What you're short on](user-guide.md#what-youre-short-on) leaves out nutrients
+  that it can't tell about.
+- **There's no ALA, or no EPA and DHA:** a food that you added with only its
+  total omega-3 doesn't say which kind that is. Open it, press **Change**, and
+  fill in the kind.
 
 ## Ask for help
 

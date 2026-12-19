@@ -219,14 +219,13 @@ def set_ingredients(db: Session, recipe: Recipe, ingredients: list[dict[str, Any
 
 # --- Diaries ---
 
-def update_past_entries(db: Session, food: Food) -> int:
-    """Give a food's corrected nutrients to everything already logged with it. Returns how many entries changed."""
-    entries = list(db.scalars(select(DiaryEntry).where(DiaryEntry.food_id == food.id)))
-    for entry in entries:
+def update_past_entries(db: Session, food: Food, move_to: Optional[str] = None) -> None:
+    """Give a food's corrected nutrients to everything already logged with it. It can also move to another section."""
+    for entry in db.scalars(select(DiaryEntry).where(DiaryEntry.food_id == food.id)).all():
         entry.name, entry.brand = food.name, food.brand
         entry.nutrients = scale(food.nutrients, entry.grams / 100)
         entry.incomplete = food.incomplete
-    return len(entries)
+        entry.meal = move_to or entry.meal
 
 
 def bring_up_to_date(db: Session) -> None:

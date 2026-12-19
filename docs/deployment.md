@@ -244,9 +244,14 @@ path to the project folder. In a crontab, `%` has to be written as `\%`:
     docker compose up -d
     ```
 
-The app brings the database up to date when it starts. Rebuild now and then
-even when there's no new version: each rebuild picks up security fixes for
-Python and the operating system.
+The app brings the database up to date when it starts. If the new version reads
+more from the USDA's files, it also downloads them again, as on the first start.
+Search works in the meantime. If you loaded those files
+[by hand](troubleshooting.md#search-finds-nothing-or-the-usda-foods-couldnt-be-downloaded),
+the log asks you to do that again.
+
+Rebuild now and then even when there's no new version: each rebuild picks up
+security fixes for Python and the operating system.
 
 ## Run without Docker
 

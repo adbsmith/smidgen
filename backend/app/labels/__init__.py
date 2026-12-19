@@ -21,7 +21,7 @@ from .words import write
 Line = tuple[str, list[float]]
 
 # How much the rows may still lean after straightening them, the likeliest first
-_LEANS = (0, 0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.045, -0.045, 0.06, -0.06)
+_LEANS = sorted((step / 125 for step in range(-16, 17)), key=abs)
 
 
 @dataclass

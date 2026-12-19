@@ -84,12 +84,18 @@ of browsers. A photo works either way.
 
 The first scan of a product looks it up in Open Food Facts, which people like
 you fill in, so check the numbers against the label. After that it's on your
-server. If a product isn't there, you can add it from its label, and its
-barcode works from then on.
+server.
+
+If a product isn't there, or only its name is, you can add it from its label,
+and its barcode works from then on. If it's there but something on every label
+is missing, such as the sodium, Smidgen says so before you log it. Fill it in
+once, and it's there the next time.
 
 ## Add your own foods
 
-Open **Foods > New food** and copy the label:
+Open **Foods > New food** and copy the label. In the [iPhone
+app](iphone-app.md#photograph-a-label), you can photograph the label instead,
+and only check the numbers.
 
 - **Serving size** is what the label says, such as 2 cookies that weigh 30 g.
   Without a weight, you can only log the food by the serving.
@@ -100,6 +106,31 @@ Open **Foods > New food** and copy the label:
 
 USDA foods can't be changed. To correct one, open it, press **Copy**, and
 change the copy.
+
+## Log your supplements
+
+Vitamins, fish oil, and the like have their own section in the diary, below
+**Snacks**.
+
+1. Press **+** next to **Supplements**, and then **Create a supplement**. You
+   only do this once for each one.
+1. Copy its label: the serving, such as 1 softgel or 2 gummies, and how much of
+   each nutrient is in it. Amounts can be typed as `15%` or `2000 IU`, too.
+1. Press **Add supplement**, and say how many you took.
+
+From the next day on, **Add again** under **Supplements** logs the same ones
+with one press.
+
+Supplements count toward your day like food does. When some of a nutrient came
+from them, the line under it has two shades: the darker part is food, and the
+lighter part is supplements. Press the nutrient for the amounts.
+
+For vitamin E, niacin, folate, and magnesium, the upper limit doesn't count
+what's naturally in food. Smidgen compares it with your supplements alone.
+
+To move something that you've added as a food before, open it under **Foods**,
+press **Change**, and check **This is a supplement**. To move it on the days
+where it's already logged, check **Also correct it where it's already logged**.
 
 ## Read the Nutrition Facts
 
@@ -112,10 +143,17 @@ The line under each nutrient fills up as you get closer to your target.
 | A red line and **Over limit** | You're past the upper limit |
 | **% of limit** | There's nothing to reach, only a most to have, as for sodium |
 | **+** after an amount | Some foods have no data for this nutrient, so the real amount is probably higher |
+| **No data** | None of the day's foods have data for it, which isn't the same as none |
+| A line in two shades | The lighter part came from [supplements](#log-your-supplements) |
 
 Press a nutrient to see which foods it came from, and which ones have no data
 for it. Products from a barcode usually only have what's on their label, so a
 day with many of them can look lower in vitamins than it was.
+
+Omega-3 has two lines below its total. The recommended amount is only for
+**ALA**, the kind in plants such as walnuts, flaxseed, and canola oil. **EPA and
+DHA** are in fish. They have no recommended amount, so a fish oil capsule doesn't
+make up for missing ALA here.
 
 ## Make a recipe
 
@@ -159,6 +197,25 @@ Averages only count days with something logged, so a day you forgot doesn't
 pull them down. The label on the same page shows your average day, which says
 more about vitamins than any single day: nobody needs all of them every day.
 
+### What you're short on
+
+**Trends** and today's diary also say what you've had too little of lately.
+Press that for the whole list:
+
+- **What you're short on** compares your average of the last two weeks with your
+  targets. It needs three days with all your meals logged, and leaves out days
+  with less than half of your calories.
+- **What would help** has foods for all of it together, each in a normal
+  portion: what you've eaten before, your recipes, and everyday foods. To log
+  one, press it. For foods with a lot of one nutrient, press that nutrient.
+- **Covered by your supplements** has what you'd be short on without them.
+- **Can't tell** has the nutrients that most of what you ate has no data for. A
+  low number means nothing there.
+
+Having 80% of a target counts as enough, because the recommended amounts are
+more than most people need. And this is only about what's in your diary: whether
+your body is short of something, only a test can tell.
+
 ## Put it on your phone's home screen
 
 - **Android (Chrome):** open the app's address, then pick **Add to Home
@@ -170,8 +227,8 @@ With an `https` address, it then opens like an app of its own. On Android, you
 can also press and hold its icon to add a food or scan a barcode straight away.
 
 If you have a Mac, you can install the [iPhone app](iphone-app.md) instead. Its
-scanner works without `https`, it takes meals from a photo or through Siri, and
-it exchanges data with Apple Health.
+scanner works without `https`, it reads labels from a photo, it takes meals from
+a photo or through Siri, and it exchanges data with Apple Health.
 
 ## Let other people use it
 
@@ -187,4 +244,5 @@ If someone forgets their password, an admin can set a new one on the same page.
 
 Under **Settings > Your data**, you can download everything you've logged as a
 CSV file, for a spreadsheet: one with a row for each food, and one with a row
-for each day. An empty cell means there's no data, not zero.
+for each day, which includes supplements. An empty cell means there's no data,
+not zero.

@@ -10,10 +10,14 @@ and a Nutrition Facts label fills up toward your own daily targets.
 
 - **Food diary:** search about 13,000 foods and restaurant dishes from the USDA,
   type or dictate a whole meal at once, or log again what you had before. Each
-  food has up to 56 nutrients.
+  food has up to 58 nutrients.
 - **Your own targets:** calories from your body, activity, and goal, and the
   recommended amount of each vitamin and mineral for your age and sex. Any of
   them can be changed.
+- **What you're short on:** the nutrients you've had too little of over the last
+  two weeks, and foods that would help.
+- **Supplements:** they're kept apart from your meals, so you can see how much
+  of each nutrient comes from food.
 - **Barcodes:** scan a product with your phone, and its label comes from
   [Open Food Facts](https://world.openfoodfacts.org).
 - **Your own foods and recipes:** type in a label, or add up what goes into a
@@ -22,9 +26,9 @@ and a Nutrition Facts label fills up toward your own daily targets.
   ingredient matched to a food.
 - **Phone health data:** steps, active calories, weight, and workouts from
   Health Connect or Apple Health.
-- **iPhone app:** the same pages with the iPhone's own barcode scanner, meals
-  from a photo or by telling Siri, and your food in Apple Health. It's a
-  prototype that you install from a Mac.
+- **iPhone app:** the same pages with the iPhone's own barcode scanner, labels
+  and meals from a photo, meals by telling Siri, and your food in Apple Health.
+  It's a prototype that you install from a Mac.
 - **Trends:** any nutrient, your weight, and your steps, over a week to a year.
 - **Several people:** everyone has a private diary. Foods and recipes are
   shared, so a product only has to be added once.
@@ -62,9 +66,9 @@ Mealie, use HTTPS, or change other settings, see the
 
 | Guide | What's in it |
 |---|---|
-| [User guide](docs/user-guide.md) | Targets, logging, barcodes, foods, recipes, Mealie, and trends |
+| [User guide](docs/user-guide.md) | Targets, logging, barcodes, foods, supplements, recipes, Mealie, and trends |
 | [Phone health data](docs/phone-health.md) | Connecting an Android phone or an iPhone, and sending data from a script |
-| [iPhone app](docs/iphone-app.md) | Installing it with Xcode, connecting Apple Health, and what goes where |
+| [iPhone app](docs/iphone-app.md) | Installing it with Xcode, photos of meals and labels, Siri, and Apple Health |
 | [Deployment guide](docs/deployment.md) | Installing, every setting, HTTPS, backups, and updates |
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for common problems, including a forgotten password |
 | [Development guide](docs/development.md) | Running the app and its tests, the project layout, and how the data works |
@@ -91,7 +95,7 @@ your doctor or dietitian.
 [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com),
 [ZXing](https://github.com/Sec-ant/zxing-wasm) for barcodes, and the typeface
 [Public Sans](https://public-sans.digital.gov). The iPhone app is written in
-Swift, with Apple's HealthKit and VisionKit.
+Swift, with Apple's HealthKit, Vision, and VisionKit.
 
 ## License
 
