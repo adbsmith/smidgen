@@ -1,0 +1,31 @@
+name: Read real labels (temporary)
+
+on:
+  push:
+    branches: [iphone-app]
+    paths: [.github/workflows/labels.yml, scripts/tmp-labels/**]
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the readers
+        run: |
+          mkdir -p build/a build/b
+          cp scripts/tmp-labels/read.swift build/a/main.swift
+          cp scripts/tmp-labels/documents.swift build/b/main.swift
+          swiftc -O -swift-version 5 build/a/main.swift -o build/read
+          swiftc -O -swift-version 5 -target arm64-apple-macos26.0 build/b/main.swift -o build/documents || echo "NO DOCUMENTS"
+      - run: python3 scripts/tmp-labels/fetch.py photos
+      - run: build/read photos > readings.jsonl
+      - run: build/documents photos > documents.jsonl || true
+      - name: Print it all
+        if: always()
+        run: |
+          wc -l readings.jsonl documents.jsonl; du -sh photos
+          tar -cz readings.jsonl documents.jsonl photos/products.json | base64 | fold -w 4000 | sed 's/^/DATA|/'
