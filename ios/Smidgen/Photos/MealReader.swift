@@ -74,9 +74,7 @@ final class MealReader {
                 Question.text
                 Attachment(photo, orientation: .up)
             }.content
-            return Seen(title: String(plate.title.prefix(80)), foods: plate.foods.filter { !$0.name.isEmpty }.map {
-                .init(name: String($0.name.prefix(100)), amount: $0.amount, unit: $0.unit.rawValue, grams: Double($0.grams))
-            })
+            return Seen(plate)
         }
         #endif
         throw Problem("This iPhone can’t recognize food.")
@@ -126,5 +124,15 @@ struct PlateFood {
 @Generable
 enum PlateUnit: String {
     case cup, tablespoon, teaspoon, slice, piece
+}
+
+@available(iOS 27, *)
+extension MealReader.Seen {
+    init(_ plate: Plate) {
+        title = String(plate.title.prefix(80))
+        foods = plate.foods.filter { !$0.name.isEmpty }.map {
+            .init(name: String($0.name.prefix(100)), amount: $0.amount, unit: $0.unit.rawValue, grams: Double($0.grams))
+        }
+    }
 }
 #endif

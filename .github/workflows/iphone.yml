@@ -85,6 +85,7 @@ jobs:
         run: |
           xcodebuild build -project ios/Smidgen.xcodeproj -scheme Smidgen -configuration Release CODE_SIGNING_ALLOWED=NO \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/release > /tmp/release.log 2>&1 || true
+          grep -E "SEEN|SCHEMA" ios/build/xcodebuild.log | cut -c1-3000 | head -20
           grep -E "error:|warning:|BUILD" /tmp/release.log | sort -u | head -20
           find /tmp/release/Build/Products -path '*.appintents*' | head
           python3 - <<'PY'
