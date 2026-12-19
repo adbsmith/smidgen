@@ -132,6 +132,9 @@ def _describe(label: Label) -> dict[str, Any]:
     if label.fiber_apart and carbs and fiber and fiber.value:
         # The app counts it in
         found["carbs"] = replace(carbs, text=write(carbs.value + fiber.value), why="with_fiber")
+    where = {key: [place.where for place in amount.places] for key, amount in found.items()}
+    _even_out([line for lines in where.values() for line in lines])
+    _even_out(serving.where if serving else [])
     return {
         "supplement": label.supplement,
         "serving": serving and {
@@ -141,11 +144,18 @@ def _describe(label: Label) -> dict[str, Any]:
         "measures": measures,
         # From top to bottom
         "nutrients": [
-            {
-                "key": key, "text": amount.text, "sure": amount.sure, "why": amount.why,
-                "where": [place.where for place in amount.places],
-            } for key, amount in found.items()
+            {"key": key, "text": amount.text, "sure": amount.sure, "why": amount.why, "where": where[key]}
+            for key, amount in found.items()
         ],
         # The same, with what should be on it as well, but wasn't found
         "order": [*fill_in(listed, [key for key in label.usual if key not in zeros]), *zeros] if found else [],
     }
+
+
+def _even_out(lines: list[list[list[float]]]) -> None:
+    """Make letters that are about the same size exactly the same, so that they also are in the app"""
+    parts = [part for line in lines for part in line]
+    usual = sorted(height for *_, height in parts)[len(parts) // 2] if parts else 0
+    for part in parts:
+        if 0.7 * usual < part[-1] < 1.2 * usual:
+            part[-1] = usual

@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
 
 import type { FoodDraft } from '../lib/foodForm';
 import { INDENT } from '../lib/nutrients';
@@ -51,10 +52,16 @@ export function Basics({ draft, set, error, autoFocus, photo }: Part & { autoFoc
 
 export function Serving({ draft, set, error, seen }: Part & { seen: SeenServing }) {
   const typing = seen === undefined;
+  // The name comes after this then, so it's too early to save
+  const onlyCloseKeyboard = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    event.currentTarget.blur();
+  };
   return (
     <div className="rule-thin mt-2 pt-2 pb-3">
-      <div className="flex flex-wrap gap-x-4 gap-y-3">
-        <div className="min-w-40 flex-1">
+      <div className="flex flex-wrap gap-3">
+        <div className="min-w-38 flex-1">
           <p className="mb-1 font-bold">Serving size</p>
           <div className="flex gap-2">
             <Input
@@ -64,6 +71,7 @@ export function Serving({ draft, set, error, seen }: Part & { seen: SeenServing 
             <Input
               aria-label="Serving size, unit" value={draft.servingUnit} autoComplete="off" maxLength={100}
               onChange={(event) => set({ servingUnit: event.target.value })} className="min-w-0 flex-1"
+              {...(!typing && { enterKeyHint: 'done', onKeyDown: onlyCloseKeyboard })}
             />
           </div>
         </div>

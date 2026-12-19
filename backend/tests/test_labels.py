@@ -482,6 +482,18 @@ def test_where_each_amount_is():
     assert found["fat"] == [[(40, 140, 6), (128, 160, 6)]], "with something to spare in the middle of a line"
 
 
+def test_pieces_are_straight_and_the_same_size():
+    # A phone isn't exact about where the corners of something short are
+    lines = photo(FOOD, rotated(0.05))
+    index = next(i for i, (text, _) in enumerate(lines) if text == "Protein 3g")
+    text, (x1, y1, x2, y2, x3, y3, x4, y4) = lines[index]
+    lines[index] = (text, [x1, y1 - 3, x2, y2 + 3, x3, y3 + 5, x4, y4 - 1])
+    protein, fiber = ([n for n in read_label([lines])["nutrients"] if n["key"] == key][0] for key in ("protein", "fiber"))
+    for x1, y1, x2, y2, height in (*protein["where"][0], *fiber["where"][0]):
+        assert math.atan2(y2 - y1, x2 - x1) == pytest.approx(0.05, abs=0.012)
+        assert height == 20
+
+
 def test_what_is_on_more_than_one_line():
     found = places("""
 Supplement Facts

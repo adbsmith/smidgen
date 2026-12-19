@@ -36,7 +36,18 @@ class Piece:
         (x1, y1), (x2, y2), (x3, y3), (x4, y4) = zip(corners[::2], corners[1::2], strict=True)
         start, end = ((x1 + x4) / 2, (y1 + y4) / 2), ((x2 + x3) / 2, (y2 + y3) / 2)
         height = (math.dist((x1, y1), (x4, y4)) + math.dist((x2, y2), (x3, y3))) / 2
-        return cls(text, start, end, height) if text.strip() and height and start != end else None
+        return cls(text, start, end, height) if text.strip() and height >= 1 and start != end else None
+
+    def turn_to(self, angle: float) -> None:
+        """Turn it to an angle, as far as it doesn't know better itself"""
+        length, (x1, y1), (x2, y2) = math.dist(self.start, self.end), self.start, self.end
+        off = math.remainder(math.atan2(y2 - y1, x2 - x1) - angle, math.tau)
+        # A phone isn't that good at it. Corners are a little off, which matters less the longer a piece is.
+        angle += off / (1 + (20 * self.height / length) ** 2)
+        middle, half = ((x1 + x2) / 2, (y1 + y2) / 2), (length / 2 * math.cos(angle), length / 2 * math.sin(angle))
+        self.start, self.end = (
+            (middle[0] + side * half[0], middle[1] + side * half[1]) for side in (-1, 1)
+        )
 
     def is_below(self, other: "Piece", lines: int = 1) -> bool:
         """Whether this is in the same column as another piece, and no more than some lines further down"""
@@ -260,8 +271,11 @@ def straighten(pieces: list[Piece]) -> None:
     a, b, c = _solve(sums)
 
     for piece, both in zip(pieces, ends, strict=True):
-        flat = [y - x * (a + b * x / 2 + c * y) for x, y in map(place, both)]
+        places = [place(point) for point in both]
+        flat = [y - x * (a + b * x / 2 + c * y) for x, y in places]
         piece.left, piece.right, piece.level = both[0][0], both[1][0], sum(flat) / 2 * size
+        x, y = (sum(values) / 2 for values in zip(*places, strict=True))
+        piece.turn_to(turn + math.atan(a + b * x + c * y))
 
 
 def _middle(weighted: Iterable[tuple[float, float]]) -> float:

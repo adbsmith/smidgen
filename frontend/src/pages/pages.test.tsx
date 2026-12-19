@@ -561,6 +561,8 @@ describe('in the iPhone app', () => {
       expect(sodium).not.toHaveAccessibleDescription();
 
       const name = screen.getByRole('textbox', { name: 'Name' });
+      await user.type(screen.getByRole('textbox', { name: 'Serving size, unit' }), '{Enter}');
+      expect(name).not.toHaveAccessibleDescription();
       await user.click(screen.getByRole('button', { name: 'Add food' }));
       expect(name).toHaveFocus();
       expect(name).toHaveAccessibleDescription('Enter a name.');
