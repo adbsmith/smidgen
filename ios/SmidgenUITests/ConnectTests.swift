@@ -96,7 +96,7 @@ final class ConnectTests: XCTestCase {
         picture("13 away")
         // And back home, where it opens by itself
         app.terminate()
-        app.launchArguments = []
+        app.launchArguments = ["-server", server]
         app.launch()
         waitFor(heading, timeout: 90)
         let discard = page.buttons["Discard this photo"]

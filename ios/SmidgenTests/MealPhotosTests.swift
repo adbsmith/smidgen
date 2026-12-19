@@ -34,6 +34,18 @@ struct MealPhotosTests {
         #expect(MealPhotos(folder: folder).waiting.isEmpty)
     }
 
+    @Test func goesOnWithAPhotoThatTheAppWasClosedOn() {
+        MealPhotos(folder: folder).look(at: Shot(photo(40, 30)))
+        let photos = MealPhotos(folder: folder)
+        photos.resume()
+        #expect(photos.isOpen)
+        photos.finish()
+        // Nothing is left to go on with
+        let later = MealPhotos(folder: folder)
+        later.resume()
+        #expect(!later.isOpen)
+    }
+
     @Test func theWebsiteGetsTheNamesItKnows() throws {
         let photos = MealPhotos(folder: folder)
         photos.add(lunch, from: Shot(photo(40, 30), at: try time("2026-12-18T17:00:00Z")))
