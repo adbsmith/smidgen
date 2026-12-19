@@ -17,13 +17,17 @@ func recognize(_ image: CGImage, _ way: CGImagePropertyOrientation = .up, smalle
     request.recognitionLanguages = ["en-US"]
     if let smallest { request.minimumTextHeight = smallest }
     try VNImageRequestHandler(cgImage: image, orientation: way).perform([request])
-    let lines = (request.results ?? []).map { found -> Line in
+    func round(_ value: Double) -> Double { (value * 10).rounded() / 10 }
+    var lines: [Line] = []
+    for found in request.results ?? [] {
         let best = found.topCandidates(3)
-        let corners = [found.topLeft, found.topRight, found.bottomRight, found.bottomLeft]
-        return Line(
-            t: best.map(\.string),
-            q: corners.flatMap { [Double($0.x) * scale.0, (1 - Double($0.y)) * scale.1] }.map { ($0 * 10).rounded() / 10 },
-            c: Double(best.first?.confidence ?? 0))
+        var q: [Double] = []
+        let corners: [CGPoint] = [found.topLeft, found.topRight, found.bottomRight, found.bottomLeft]
+        for corner in corners {
+            q.append(round(Double(corner.x) * scale.0))
+            q.append(round((1 - Double(corner.y)) * scale.1))
+        }
+        lines.append(Line(t: best.map(\.string), q: q, c: Double(best.first?.confidence ?? 0)))
     }
     return (lines, Date().timeIntervalSince(start))
 }
@@ -61,8 +65,11 @@ for file in files {
                     reading.tries.append(Try(share: share, way: way, lines: lines, seconds: seconds))
                     // Again, on only the part that has text
                     if way == "usual", share < 0.9, !lines.isEmpty {
-                        let xs = lines.flatMap { [$0.q[0], $0.q[2], $0.q[4], $0.q[6]] }, ys = lines.flatMap { [$0.q[1], $0.q[3], $0.q[5], $0.q[7]] }
-                        let part = CGRect(x: xs.min()! - 40, y: ys.min()! - 40, width: xs.max()! - xs.min()! + 80, height: ys.max()! - ys.min()! + 80).integral
+                        var part = CGRect.null
+                        for line in lines {
+                            for n in 0..<4 { part = part.union(CGRect(x: line.q[2 * n], y: line.q[2 * n + 1], width: 1, height: 1)) }
+                        }
+                        part = part.insetBy(dx: -40, dy: -40).integral
                         if let cut = picture.cropping(to: part), let (lines, seconds) = try? recognize(cut, scale: (Double(cut.width), Double(cut.height))) {
                             reading.tries.append(Try(share: share, way: "cut", lines: lines, seconds: seconds))
                         }
