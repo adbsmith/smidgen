@@ -27,16 +27,46 @@ You need:
 - An iPhone with iOS 17 or later, and its cable.
 - An Apple Account. A free one is enough, with
   [a limit](#with-a-free-apple-account).
-- A Smidgen server that's up to date, and that the iPhone can reach. To use it
-  away from home, you need [HTTPS](deployment.md#use-https) or a VPN such as
-  Tailscale or WireGuard.
+- A Smidgen server that the iPhone can reach. To use it away from home, you need
+  [HTTPS](deployment.md#use-https) or a VPN such as Tailscale or WireGuard.
+
+## Switch your server to the app's branch
+
+For now, the app and the server's part of it aren't in the main version, but on
+a branch called `iphone-app`.
+
+1. In the server's folder, make a [backup](deployment.md#back-up-your-data). The
+   branch changes the database, and the main version can't open it after that.
+
+    ```bash
+    docker compose exec -T smidgen python -m app.manage backup > smidgen-before.db
+    ```
+
+1. Switch to the branch, and restart:
+
+    ```bash
+    git fetch
+    git switch iphone-app
+    docker compose up -d --build
+    ```
+
+To go back to the main version, put the backup back. What you logged after it is
+gone then.
+
+```bash
+docker compose down
+git switch main
+docker compose build
+docker compose run --rm -T smidgen python -m app.manage restore < smidgen-before.db
+docker compose up -d
+```
 
 ## Install the app
 
 1. On the Mac, get the code and open the project:
 
     ```bash
-    git clone https://github.com/adbsmith/smidgen.git
+    git clone --branch iphone-app https://github.com/adbsmith/smidgen.git
     open smidgen/ios/Smidgen.xcodeproj
     ```
 
