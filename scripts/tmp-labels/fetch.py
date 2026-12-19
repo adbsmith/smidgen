@@ -33,12 +33,13 @@ def photo_of(product):
 
 found, shown = {}, False
 for wanted, query in [
-    (80, {"countries_tags_en": "united-states", "states_tags_en": "nutrition-photo-selected"}),
-    (45, {"countries_tags_en": "united-states", "categories_tags_en": "dietary-supplements"}),
-    (12, {"countries_tags_en": "canada", "states_tags_en": "nutrition-photo-selected"}),
+    (110, {"countries_tags_en": "united-states", "states_tags_en": "nutrition-photo-selected"}),
+    (70, {"countries_tags_en": "united-states", "categories_tags_en": "dietary-supplements"}),
+    (40, {"countries_tags_en": "canada", "states_tags_en": "nutrition-photo-selected"}),
+    (25, {"countries_tags_en": "united-kingdom", "states_tags_en": "nutrition-photo-selected"}),
 ]:
     count = 0
-    for page in (1, 2, 3):
+    for page in (1, 2, 3, 4, 5):
         if count >= wanted:
             break
         url = "https://world.openfoodfacts.org/api/v2/search?" + urllib.parse.urlencode(
