@@ -172,6 +172,15 @@
     padding-right: 2.25rem;
     background: var(--paper) var(--arrow) no-repeat right 0.75rem center / 0.75rem;
   }
+
+  /* On an iPhone, Safari's own date boxes ignore the width as well, and run off the screen */
+  &:is([type='date']) {
+    appearance: none;
+  }
+
+  &::-webkit-date-and-time-value {
+    text-align: left;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -88,9 +88,9 @@ final class ConnectTests: XCTestCase {
         waitFor(loggedBar)
         delete()
 
-        // What Siri and the Action button do, away from home. Nobody has the second address.
+        // What Siri and the Action button do, away from home. Nothing answers at the second address.
         app.terminate()
-        app.launchArguments = ["--log-meal", "-server", "http://127.0.0.1:9"]
+        app.launchArguments = ["--log-meal", "-server", "http://127.0.0.1:8099"]
         app.launch()
         waitFor(text(startingWith: "Your meal is saved on this iPhone"), timeout: 90)
         picture("13 away")

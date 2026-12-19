@@ -200,8 +200,8 @@ extension PageController: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
         let error = error as NSError
-        // Neither is a problem: another page took over, or this one turned out to be a download
-        if error.code == NSURLErrorCancelled || error.domain == "WebKitErrorDomain" { return }
+        // Neither is a problem: another page took over, or this one turned out to be a download (102)
+        if error.code == NSURLErrorCancelled || (error.domain == "WebKitErrorDomain" && error.code == 102) { return }
         isLoading = false
         problem = Problem.explain(error)
     }
