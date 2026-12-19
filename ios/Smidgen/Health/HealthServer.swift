@@ -66,13 +66,12 @@ struct HealthServer {
 extension Server {
     /// The server doesn't take the key or the sign-in that came along
     struct Refused: Error {}
+    private struct Explanation: Decodable { let detail: String }
 
     /// Sends something to the server's API. The website has everything that's here as well: see frontend/src/api.ts.
     func post<Answer: Decodable>(
         _ path: String, _ body: Data, headers: [String: String], timeout: TimeInterval
     ) async throws -> Answer {
-        struct Explanation: Decodable { let detail: String }
-
         var request = URLRequest(url: url.appending(path: path), timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.httpBody = body

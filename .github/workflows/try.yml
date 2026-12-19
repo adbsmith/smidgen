@@ -27,3 +27,4 @@ jobs:
             -derivedDataPath build/derived > build.log 2>&1 || status=$?
           grep -E "error:|warning: |BUILD|TEST BUILD" build.log | grep -v "Metadata extraction" | sort -u | cut -c1-400
           exit ${status:-0}
+# 2
