@@ -272,7 +272,7 @@ You need Python 3.13 and Node.js 22 or later.
     python3.13 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt
-    STATIC_DIR=../frontend/dist uvicorn app.main:app --host 0.0.0.0 --port 8082
+    STATIC_DIR=../frontend/dist uvicorn app.main:app --host 0.0.0.0 --port 8082 --timeout-keep-alive 75
     ```
 
 The database is `backend/data/nutrition.db`. Run a single process: the limit on

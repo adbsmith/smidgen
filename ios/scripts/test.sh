@@ -29,7 +29,7 @@ python3 -m venv "$build/venv"
 (
   cd ../backend
   export DATA_DIR=$build/data STATIC_DIR=$PWD/../frontend/dist LOAD_FOODS=false OPEN_FOOD_FACTS=false
-  exec "$build/venv/bin/uvicorn" app.main:app --host 0.0.0.0 --port 8082
+  exec "$build/venv/bin/uvicorn" app.main:app --host 0.0.0.0 --port 8082 --timeout-keep-alive 75
 ) > "$build/server.log" 2>&1 &
 server=$!
 trap 'kill $server' EXIT
