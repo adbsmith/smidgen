@@ -1,0 +1,103 @@
+"""Foods that an iPhone saw on a photo of a meal."""
+import pytest
+
+from app.models import Food
+
+
+def match(client, *seen):
+    """Asks about (name, amount, unit, grams), and gives (food, amount, unit, what to check)"""
+    body = {"foods": [dict(zip(("name", "amount", "unit", "grams"), item, strict=True)) for item in seen]}
+    response = client.post("/api/foods/match", json=body)
+    assert response.status_code == 200, response.text
+    return [(found["food"] and found["food"]["name"], found["amount"], found["unit"], found["check"])
+            for found in response.json()]
+
+
+def test_words_about_how_it_was_served_do_not_matter(client, foods):
+    assert match(
+        client, ("sliced banana", 1, "piece", 110), ("cooked white rice", 1, "cup", 170), ("large boiled eggs", 2, "piece", 100),
+    ) == [
+        ("Bananas, raw", 1, 'medium (7" to 7-7/8" long)', []),
+        ("Rice, white, long-grain, regular, cooked, enriched", 1, "cup", []),
+        ("Egg, whole, cooked, hard-boiled", 2, "large", []),
+    ]
+
+
+def test_grams_are_used_if_no_unit_fits(client, foods):
+    assert match(
+        client,
+        # Nowhere near the 118 g of a medium banana
+        ("banana", 1, "piece", 43), ("salmon", 1, "piece", 152), ("cheddar cheese", 1, "slice", 21),
+        # Small amounts aren't rounded to 5
+        ("olive oil", 1, "piece", 7.2),
+    ) == [
+        ("Bananas, raw", 45, "g", []), ("Fish, salmon, Atlantic, farmed, raw", 150, "g", []),
+        ("Cheese, cheddar", 20, "g", []), ("Oil, olive, salad or cooking", 7, "g", []),
+    ]
+
+
+def test_asks_if_part_of_it_was_left_out(client, foods):
+    assert match(client, ("rice with butter and herbs", 1, "cup", 160), ("cheese omelet salad with egg", 1, "cup", 80)) == [
+        ("Rice, white, long-grain, regular, cooked, enriched", 1, "cup", ["food"]), (None, 80, "g", ["food"]),
+    ]
+
+
+def test_does_not_make_something_up(client, foods):
+    assert match(client, ("samosa", 1, "piece", 81.4), ("banana bread pudding surprise", 1, "cup", 200)) == [
+        (None, 81, "g", ["food"]), (None, 200, "g", ["food"]),
+    ]
+
+
+def test_your_own_recipe_comes_first(client, foods, session):
+    session.add(Food(
+        source="recipe", name="White rice", base_unit="serving", nutrients={"energy": 25000}, incomplete=[],
+    ))
+    session.commit()
+    assert match(client, ("steamed white rice", 1.5, "cup", 240), ("white rice", 2, "piece", 240)) == [
+        ("White rice", 1, "serving", []), ("White rice", 2, "serving", []),
+    ]
+
+
+def test_says_what_was_on_the_photo(client, foods):
+    body = {"foods": [{"name": "boiled eggs", "amount": 2, "unit": "piece", "grams": 100},
+                      {"name": "banana", "amount": 0.5, "unit": "cup", "grams": 75}]}
+    assert [found["text"] for found in client.post("/api/foods/match", json=body).json()] == [
+        "Boiled eggs, 2 pieces", "Banana, 0.5 cup",
+    ]
+
+
+@pytest.mark.parametrize("foods", [
+    [], [{"name": "", "amount": 1, "unit": "cup", "grams": 1}], [{"name": "egg", "amount": 0, "unit": "piece", "grams": 50}],
+    [{"name": "egg", "amount": 1, "unit": "piece", "grams": 0}], [{"name": "egg"}],
+])
+def test_needs_names_and_amounts(client, foods):
+    assert client.post("/api/foods/match", json={"foods": foods}).status_code == 422
+
+
+def test_only_for_people_who_are_signed_in(anonymous):
+    assert anonymous.post("/api/foods/match", json={"foods": []}).status_code == 401
+    assert anonymous.post("/api/diary/2026-12-18/meal", json={}).status_code == 401
+
+
+# --- Logging it ---
+
+def test_logs_the_whole_meal_at_once(client, foods, log):
+    log("Egg, whole, raw", 1, "large")
+    response = client.post("/api/diary/2026-12-18/meal", json={"meal": "lunch", "foods": [
+        {"food_id": foods("Bananas"), "amount": 2, "unit": "cup, mashed"},
+        {"food_id": foods("Rice, white, long-grain, regular, cooked"), "amount": 100, "unit": "g"},
+    ]})
+    assert response.status_code == 201
+    lunch = client.get("/api/diary/2026-12-18").json()["meals"]["lunch"]
+    assert lunch[1:] == response.json()
+    assert [(entry["name"][:4], entry["position"], round(entry["nutrients"]["energy"])) for entry in lunch] == [
+        ("Egg,", 0, 72), ("Bana", 1, 400), ("Rice", 2, 130),
+    ]
+
+
+def test_logs_nothing_if_one_food_is_wrong(client, foods):
+    response = client.post("/api/diary/2026-12-18/meal", json={"meal": "lunch", "foods": [
+        {"food_id": foods("Bananas"), "amount": 1, "unit": "g"}, {"food_id": foods("Bananas"), "amount": 1, "unit": "slice"},
+    ]})
+    assert response.status_code == 422
+    assert client.get("/api/diary/2026-12-18").json()["meals"]["lunch"] == []

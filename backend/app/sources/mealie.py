@@ -7,7 +7,6 @@ result before it's saved, because "1 pack" can't be turned into grams without
 asking.
 """
 import re
-from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Optional
 
@@ -17,9 +16,10 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..foods import describe, recipe_unit, unit_options
+from ..matching import DESCRIPTIONS, Ingredient, find_food, suggest_weight
 from ..models import Food, MealieMatch, Recipe
-from ..search import normalize, rank_foods, singular, words
-from ..units import GRAMS, MILLILITERS, canonical
+from ..search import singular, words
+from ..units import canonical
 
 
 class MealieError(Exception):
@@ -106,16 +106,6 @@ def label_nutrients(recipe: dict[str, Any]) -> dict[str, float]:
 
 # --- Matching ingredients ---
 
-@dataclass
-class Ingredient:
-    """An ingredient line from Mealie."""
-    text: str
-    name: str
-    quantity: float
-    unit: Optional[str]
-    note: str
-
-
 _FRACTIONS = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875}
 _QUANTITY = re.compile(rf"^\s*(\d+(?:\.\d+)?)?\s*(?:(\d+)\s*/\s*(\d+)|([{''.join(_FRACTIONS)}]))?\s*")
 
@@ -178,15 +168,6 @@ def read_ingredient(item: dict[str, Any]) -> Optional[Ingredient]:
     return Ingredient(note or text, name, quantity, unit_name, "") if name else None
 
 
-# Words that say how an ingredient is prepared or sold, not what it is
-_DESCRIPTIONS = {
-    "fresh", "freshly", "large", "small", "medium", "extra", "ripe", "organic", "chopped", "diced", "minced", "sliced",
-    "grated", "shredded", "peeled", "cooked", "raw", "frozen", "dried", "dry", "boneless", "skinless", "lean", "plain",
-    "pure", "good", "quality", "whole", "halved", "packed", "melted", "softened", "optional", "divided", "thinly",
-    "finely", "roughly", "skinny", "thin", "thick", "cut", "style",
-}
-
-
 def suggest_food(db: Session, name: str) -> tuple[Optional[Food], bool]:
     """The likeliest food for an ingredient, and whether the match is a confident one."""
     remembered = db.get(MealieMatch, name.lower())
@@ -194,96 +175,10 @@ def suggest_food(db: Session, name: str) -> tuple[Optional[Food], bool]:
         food = db.get(Food, remembered.food_id)
         if food and not food.hidden:
             return food, True
-
-    attempts = [name]
-    core = " ".join(word for word in words(name) if word not in _DESCRIPTIONS)
-    if core and core != name.lower():
-        attempts.append(core)
-    for attempt in attempts:
-        ranked = rank_foods(db, attempt, cooking=True)
-        if ranked:
-            food_id, points = ranked[0]
-            food = db.get(Food, food_id)
-            # An everyday name, or the food's own name is what was asked for
-            sure = points >= 30 or (points >= 14 and normalize(attempt) in normalize(food.name))
-            if sure or points >= WORTH_SUGGESTING:
-                return food, sure
-    return None, False
-
-
-# A match that scores lower than this has little to do with the ingredient
-WORTH_SUGGESTING = 7
-
-# A can that doesn't say how big it is: most are 15 oz. Someone's asked to check it.
-LIKELY_CAN_GRAMS = 425
-
-# Ways of preparing a food that change how much fits in a cup. A measure with
-# one of these is only right if the recipe says so.
-_STATES = {"whipped", "melted", "mashed", "pureed", "ground", "condensed", "crumb", "unpacked", "dehydrated", "heaping"}
-
-
-def _labels(food: Food) -> list[tuple[str, set[str], float]]:
-    return [(o["label"], {singular(w) for w in words(o["label"])}, o["grams"]) for o in unit_options(food)]
-
-
-def suggest_weight(food: Food, ingredient: Ingredient) -> tuple[str, Optional[float], bool]:
-    """
-    The unit to measure an ingredient in, the weight of one, and whether that's reliable.
-
-    The weight is None when there's no telling, as with "1 pack".
-    """
-    labels = _labels(food)
-    unit = ingredient.unit
-    described = {singular(w) for w in words(f"{ingredient.name} {ingredient.note}")}
-
-    if unit in GRAMS:
-        options = {label: grams for label, _, grams in labels}
-        return (unit, options[unit], True) if unit in options else (unit, GRAMS[unit], True)
-
-    if unit in MILLILITERS:
-        # The food's own measure in this unit. Where there are several, such as
-        # "cup, shredded" and "cup, diced", the one the recipe describes.
-        def fit(tokens: set[str]) -> tuple[int, bool, int, int]:
-            return len(tokens & described), "fluid" in tokens, -len((tokens & _STATES) - described), -len(tokens)
-
-        same = [(fit(tokens), label, grams) for label, tokens, grams in labels if measure_in(label) == unit]
-        if same:
-            _, label, grams = max(same)
-            return label, grams, True
-        # Another measure of volume, converted: 16 tablespoons are a cup
-        volumes = [(fit(tokens), grams / MILLILITERS[measure])
-                   for label, tokens, grams in labels if (measure := measure_in(label))]
-        if volumes:
-            return unit, max(volumes)[1] * MILLILITERS[unit], True
-        # Near enough for anything watery
-        return unit, MILLILITERS[unit], False
-
-    if unit:
-        wanted = {singular(w) for w in words(unit)}
-        for label, tokens, grams in labels:
-            if wanted <= tokens:
-                return label, grams, True
-        return unit, LIKELY_CAN_GRAMS if wanted == {"can"} else None, False
-
-    # A plain count, such as "2 onions". The likeliest size is listed first.
-    counted = [(label, tokens, grams) for label, tokens, grams in labels
-               if not measure_in(label) and not tokens & {"serving", "oz", "lb", "package", "can", "container", "g"}]
-    for size in {"small", "medium", "large"} & described:
-        for label, tokens, grams in counted:
-            if size in tokens:
-                return label, grams, True
-    if counted:
-        label, _, grams = counted[0]
-        return label, grams, True
-    return "whole", None, False
-
-
-def measure_in(label: str) -> Optional[str]:
-    """The unit of volume a household measure starts with: "cup" for "cup, chopped" or "cup packed"."""
-    if label.lower().startswith("fl oz"):
-        return "fl oz"
-    unit = canonical(re.split(r"[\s,(]", label)[0])
-    return unit if unit in MILLILITERS else None
+    food, sure = find_food(db, name, cooking=True)
+    if food is None:
+        food, sure = find_food(db, " ".join(word for word in words(name) if word not in DESCRIPTIONS), cooking=True)
+    return food, sure
 
 
 def match_ingredient(db: Session, item: dict[str, Any]) -> Optional[dict[str, Any]]:

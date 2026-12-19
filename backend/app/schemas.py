@@ -112,6 +112,20 @@ class FoodChange(FoodIn):
     update_diary: bool = False
 
 
+class SeenFood(Body):
+    """One food on a photo of a meal, as an iPhone describes it"""
+    name: Name
+    amount: Amount
+    # Such as "cup", "slice", or "piece"
+    unit: ShortText
+    # What all of it weighs together
+    grams: Grams
+
+
+class SeenFoods(Body):
+    foods: list[SeenFood] = Field(min_length=1, max_length=50)
+
+
 class IngredientIn(Body):
     food_id: int
     amount: Amount
@@ -140,6 +154,18 @@ class EntryIn(Body):
     food_id: int
     amount: Amount
     unit: ShortText
+
+
+class FoodAmount(Body):
+    food_id: int
+    amount: Amount
+    unit: ShortText
+
+
+class MealIn(Body):
+    """Several foods to log at once"""
+    meal: Meal
+    foods: list[FoodAmount] = Field(min_length=1, max_length=50)
 
 
 class QuickEntryIn(Body):

@@ -13,7 +13,7 @@ from ..foods import get_food, grams_in, unit_options
 from ..models import MEALS, DiaryEntry, Food, User, Workout
 from ..nutrients import clean, scale
 from ..profiles import daily_totals, phone_weight, targets_for
-from ..schemas import CopyMeals, DeletedEntry, EntryChange, EntryIn, QuickEntryIn
+from ..schemas import CopyMeals, DeletedEntry, EntryChange, EntryIn, FoodAmount, MealIn, QuickEntryIn
 from ..security import current_user
 
 router = APIRouter(prefix="/api/diary", tags=["diary"])
@@ -117,21 +117,38 @@ def read_day(day: date, user: User = Depends(current_user), db: Session = Depend
     return result
 
 
+def new_entry(db: Session, user: User, day: date, meal: str, item: EntryIn | FoodAmount) -> DiaryEntry:
+    """Adds a food to the end of a meal"""
+    food = get_food(db, item.food_id)
+    unit_grams = grams_in(food, item.unit)
+    entry = DiaryEntry(
+        user_id=user.id, day=day, meal=meal, position=next_position(db, user, day, meal),
+        food_id=food.id, name=food.name, brand=food.brand,
+        amount=item.amount, unit=item.unit, unit_grams=unit_grams, base_unit=food.base_unit,
+        nutrients=clean(scale(food.nutrients, item.amount * unit_grams / 100)), incomplete=food.incomplete,
+    )
+    db.add(entry)
+    db.flush()
+    return entry
+
+
 @router.post("/{day}/entries", status_code=201)
 def add_entry(
     day: date, body: EntryIn, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
-    food = get_food(db, body.food_id)
-    unit_grams = grams_in(food, body.unit)
-    entry = DiaryEntry(
-        user_id=user.id, day=day, meal=body.meal, position=next_position(db, user, day, body.meal),
-        food_id=food.id, name=food.name, brand=food.brand,
-        amount=body.amount, unit=body.unit, unit_grams=unit_grams, base_unit=food.base_unit,
-        nutrients=clean(scale(food.nutrients, body.amount * unit_grams / 100)), incomplete=food.incomplete,
-    )
-    db.add(entry)
+    entry = new_entry(db, user, day, body.meal, body)
     db.commit()
     return describe_entry(entry)
+
+
+@router.post("/{day}/meal", status_code=201)
+def add_meal(
+    day: date, body: MealIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> list[dict[str, Any]]:
+    """Log several foods at once: all of them, or none if there's something wrong with one."""
+    entries = [new_entry(db, user, day, body.meal, item) for item in body.foods]
+    db.commit()
+    return [describe_entry(entry) for entry in entries]
 
 
 @router.post("/{day}/quick-entries", status_code=201)

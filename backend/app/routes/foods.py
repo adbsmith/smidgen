@@ -10,7 +10,8 @@ from ..db import get_db
 from ..foods import describe, get_food, require_editable, set_servings, update_past_entries, update_recipes_using
 from ..models import DiaryEntry, Food, User
 from ..nutrients import clean
-from ..schemas import FoodChange, FoodIn
+from ..photos import match
+from ..schemas import FoodChange, FoodIn, SeenFoods
 from ..search import search_foods
 from ..security import current_user
 from ..sources.barcode_lookup import look_up
@@ -28,6 +29,14 @@ def search(
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
     return [describe(food, user, detail=False) for food in search_foods(db, q, user.id, limit, cooking=cooking)]
+
+
+@router.post("/foods/match")
+def match_photo(
+    body: SeenFoods, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> list[dict[str, Any]]:
+    """A food and an amount for each thing an iPhone saw on a photo of a meal, for someone to check."""
+    return [match(db, user, seen) for seen in body.foods]
 
 
 @router.get("/foods/recent")
