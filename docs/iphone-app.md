@@ -218,6 +218,8 @@ can read its label. This works on every iPhone with the app.
    What was hard to read is marked.
 1. Type in the name, and press **Add food**. Then say how much you had.
 
+![The app offering to photograph the label of an unknown product, reading the label, and each number with its line on the photo](images/iphone-label.png)
+
 If a scanned product is known, but something that's on every label is missing,
 the app says what, with a button to photograph the label. That only fills in
 what's missing and corrects what's different, so check it before you save.
