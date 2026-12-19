@@ -285,7 +285,8 @@ def _amount(found: Found, old: bool, supplement: bool) -> Optional[Amount]:
 
     fitting = [item for item in readings if check and fits(*item)]
     reading, value = (fitting or readings)[0]
-    if nutrient.unit == "g" and value > 1000:
+    if value * GRAMS_PER_UNIT[nutrient.unit] > 1000:
+        # A batch number, or a telephone number
         return None
     text = write(reading.value) + " IU" if reading.unit == "iu" and found.key != "vitamin_e" else None
     # Where a vitamin or mineral has no percentage, something wasn't read. That's fine, unless it's a lot.

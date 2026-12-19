@@ -294,6 +294,7 @@ def change(*changes):
     ("Calcium 260mg", "Cakium 260rng", "calcium", "260"),
     ("Iron 8mg\t45%", "lron 12.\t6mg\t70%", "iron", "12.6"),
     ("Protein 3g", "Protein less than 1g", "protein", "0.5"),
+    ("Calories\t230", "Crsaries\t230", "energy", "230"),
 ])
 def test_putting_right_what_was_misread(label, misread, key, text):
     result = change((label, misread))
@@ -362,6 +363,7 @@ def test_no_label():
     ("1 ½ cup/1 ½ taza (39g)", ("1 1/2", "cup", 39, "g")),
     ("2 Gummies", ("2", "gummies", None, None)),
     ("1 bar (509)", ("1", "bar", 50, "g")),
+    ("1bar (5Ug)", ("1", "bar", 50, "g")),
     ("one tabiet", ("1", "tablet", None, None)),
     ("1 Gummyfor Children 2 and 3; 2 Gummies for 4+", ("1", "gummy", None, None)),
 ])

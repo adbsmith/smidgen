@@ -88,8 +88,8 @@ def take_apart(text: str) -> Optional[Serving]:
     # The same in another language
     text = re.sub(r"^/[^\d]*|\s*/\s*(?:pour|por|para)\b.*$", "", text)
     text = re.sub(r"\b(?:[li][bo]?sp|tosp)\b", "tbsp", text)
-    # The last letter of "(50g)"
-    text = re.sub(r"(?<=\(\d\d)9(?=\))", "g", text)
+    # "(50g)", with the g or the 0 misread
+    text = re.sub(r"(?<=\(\d)ug(?=\))", "0g", re.sub(r"(?<=\(\d\d)9(?=\))", "g", text))
 
     serving = Serving("1", "serving")
     weights = {found[2][0]: number(found[1].rstrip(".,")) for found in reversed(list(_WEIGHT.finditer(text)))}

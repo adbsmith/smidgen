@@ -109,7 +109,8 @@ _NAMES: list[tuple[Optional[str], str]] = [
     (None, r"erythritol|xylitol|maltitol|sorbitol|allulose|chloride|boron|nickel|silicon|vanadium|inositol|fish oil"),
     # Less than half of this is choline
     (None, r"choline (?:bi|di)\w+|other (?:carb\w*|omega ?-? ?[369]\S*)"),
-    ("energy", r"calories|energy|energie"),
+    # Its letters are in heavy type, which is often cut off at the left or run together
+    ("energy", r"calories|c\w{0,4}[ao]ries|[al]{0,2}ories|energy|energie"),
     ("saturated_fat", r"(?:of which )?(?:saturated|saturates|sa[tli1]\.? ?fat)(?: ?fat)?|(?:acides gras )?satures"),
     ("trans_fat", r"\+? ?trans(?: ?fat)?"),
     ("polyunsaturated_fat", r"polyunsaturate[ds](?: fat)?"),

@@ -257,9 +257,10 @@ Meals from photos and words go through three places:
 
 Labels go the same way. `LabelCamera.swift` takes the photo, because the
 ready-made camera doesn't focus on small print from close up. `LabelReader.swift`
-reads it twice, the second time only the part with text on it. The website's
-food form gets the photo and the text, has the server make sense of the text,
-and shows each number next to its line on the photo.
+reads all of it, and then again only the part with text, because each look misses
+something else. The website's food form gets the photo and the text, has the
+server make sense of the text, and shows each number next to its line on the
+photo.
 
 Siri does the last step without the website. `MealIntents.swift` is what Siri
 sees, and `SpokenMeal.swift` does the work: it asks the same two questions of
