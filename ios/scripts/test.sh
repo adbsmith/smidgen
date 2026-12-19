@@ -22,8 +22,6 @@ _, version, udid, name = max(found)
 print(udid, name, "with iOS", ".".join(map(str, version)))' "${1:-}")"
 say "Testing on $name, $(xcodebuild -version | tr '\n' ' ')"
 
-( while sleep 40; do echo "$(date +%T) $(sysctl -n vm.loadavg) $(memory_pressure -Q | tail -1)"; done ) > "$build/busy.log" 2>&1 &
-
 # --- A server ---
 (cd ../frontend && npm ci --no-fund --no-audit --fetch-retries 5 && npm run build) > "$build/website.log" 2>&1 || { cat "$build/website.log"; exit 1; }
 python3 -m venv "$build/venv"
@@ -34,7 +32,7 @@ python3 -m venv "$build/venv"
   exec "$build/venv/bin/uvicorn" app.main:app --host 0.0.0.0 --port 8082
 ) > "$build/server.log" 2>&1 &
 server=$!
-trap 'kill $server $(jobs -p)' EXIT
+trap 'kill $server' EXIT
 ../scripts/wait-for.sh "the server" 60 curl --silent --fail --output /dev/null http://127.0.0.1:8082/health
 
 (cd ../backend && DATA_DIR=$build/data PYTHONPATH=. "$build/venv/bin/python" ../ios/scripts/made-up-data.py http://127.0.0.1:8082)
@@ -51,7 +49,8 @@ if [ $status = 0 ]; then
   xcrun simctl bootstatus "$simulator" -b > "$build/simulator.log" 2>&1 || cat "$build/simulator.log"
   say "the simulator is up"
   # It's busy with itself for minutes after that, and a small machine gets nothing else done meanwhile
-  for _ in $(seq 60); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 8 ] && break; sleep 15; done
+  calm=$((4 * $(sysctl -n hw.ncpu)))
+  for _ in $(seq 60); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt $calm ] && break; sleep 15; done
   say "the simulator is ready"
   # The address this Mac has on its network, because that's what a phone would use
   TEST_RUNNER_SMIDGEN_SERVER=http://$(ipconfig getifaddr en0 || echo 127.0.0.1):8082 \
@@ -66,5 +65,4 @@ if [ $status != 0 ]; then
   sed -n '/WHAT WAS ON SCREEN/,/END OF SCREEN/p' "$log" | cut -c1-200 | head -300
   echo "--- The last the server was asked"; tail -50 "$build/server.log"
 fi
-echo "--- busy"; cat "$build/busy.log"
 exit $status
