@@ -50,3 +50,4 @@ jobs:
             sips --resampleWidth 500 --setProperty format jpeg --setProperty formatOptions 60 "$file" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
           done
+# 3

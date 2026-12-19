@@ -22,7 +22,6 @@ struct LogMeal: AppIntent {
 }
 
 /// This one doesn't open the app: Siri asks what someone had, says what that comes to, and asks before adding it.
-@available(iOS 18, *)
 struct TellMeal: AppIntent {
     static let title: LocalizedStringResource = "Say What You Ate"
     static let description = IntentDescription(
@@ -44,12 +43,21 @@ struct TellMeal: AppIntent {
             let card = MealCard(words: words, proposal: proposal)
             do {
                 let question = IntentDialog(full: "\(proposal.longQuestion)", supporting: "\(proposal.question)")
-                try await requestConfirmation(actionName: .add, dialog: question) { card }
+                if #available(iOS 18, *) {
+                    try await requestConfirmation(actionName: .add, dialog: question) { card }
+                } else {
+                    try await askOnIOS17(question, card)
+                }
             } catch {
                 return .result(dialog: "\(meal.decline())", view: MealCard(words: words, proposal: nil))
             }
             return .result(dialog: "\(await meal.add(proposal))", view: card)
         }
+    }
+
+    @available(iOS, introduced: 17, deprecated: 18)
+    private func askOnIOS17(_ question: IntentDialog, _ card: MealCard) async throws {
+        try await requestConfirmation(result: .result(dialog: question, view: card), confirmationActionName: .add)
     }
 }
 
@@ -67,19 +75,17 @@ nonisolated struct SmidgenShortcuts: AppShortcutsProvider {
             shortTitle: "Photograph a Meal",
             systemImageName: "camera"
         )
-        if #available(iOS 18, *) {
-            // Siri has to ask what it was, because a phrase can't have just anything in it
-            AppShortcut(
-                intent: TellMeal(),
-                phrases: [
-                    "Tell \(.applicationName) what I ate",
-                    "Tell \(.applicationName) what I had",
-                    "Tell \(.applicationName) about my meal",
-                    "Describe my meal to \(.applicationName)",
-                ],
-                shortTitle: "Say What You Ate",
-                systemImageName: "text.bubble"
-            )
-        }
+        // Siri has to ask what it was, because a phrase can't have just anything in it
+        AppShortcut(
+            intent: TellMeal(),
+            phrases: [
+                "Tell \(.applicationName) what I ate",
+                "Tell \(.applicationName) what I had",
+                "Tell \(.applicationName) about my meal",
+                "Describe my meal to \(.applicationName)",
+            ],
+            shortTitle: "Say What You Ate",
+            systemImageName: "text.bubble"
+        )
     }
 }
