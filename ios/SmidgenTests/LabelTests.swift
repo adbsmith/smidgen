@@ -32,6 +32,14 @@ struct LabelTests {
         #expect(Set(line.keys) == ["text", "corners"] && (line["corners"] as? [Double])?.count == 8)
     }
 
+    @Test func looksCloserAtOneThatIsFurtherAway() async throws {
+        let label = try #require(try await LabelReader.read(MadeUpLabel.draw("Total Fat 8g\t10%\nSodium 160mg\t7%", margin: 1400)))
+        #expect(label.looks.count == 3)
+        // In the same place each time
+        let lefts = label.looks.compactMap { look in look.first { $0.text == "Sodium 160mg" }?.corners[0] }
+        #expect(lefts.count == 3 && lefts.max()! - lefts.min()! < 20)
+    }
+
     @Test func findsNothingWhereThereIsNothing() async throws {
         let empty = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).jpegData(withCompressionQuality: 0.8) { _ in }
         #expect(try await LabelReader.read(empty) == nil)

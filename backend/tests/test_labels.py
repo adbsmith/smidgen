@@ -237,7 +237,7 @@ Other ingredients: gelatin, glycerin, niacin, iron.
     assert result["supplement"]
     assert texts(result) == {
         "energy": "15", "vitamin_a": "900", "vitamin_d": "50", "vitamin_e": "15", "folate": "680",
-        "vitamin_b12": "1000", "iodine": "150", "magnesium": "100", "epa_dha": "600",
+        "vitamin_b12": "1000", "iodine": "150", "magnesium": "100", "epa_dha": "600", "omega_3": "0.6",
     }
     assert unsure(result) == set()
     assert size(result) == ("2", "softgels", None, None)
@@ -316,6 +316,28 @@ def test_what_can_not_be_told_is_not_sure(label, misread, key, text):
     assert key in unsure(result)
 
 
+@pytest.mark.parametrize("lines, amounts, hard_to_read", [
+    ("Vitamin B -6\t5 mg\t294%\nVitamin Brz (as cyanocobalamin)\t25 mcg\t1.042%", {"vitamin_b6": "5", "vitamin_b12": "25"}, ""),
+    # What's in parentheses doesn't count, unless it's all there is
+    ("Niacin (as niacinamide and\ninositol hexanicotinate)\t20 mg\t125%", {"niacin": "20"}, ""),
+    ("(Vitamin B-2)\t1.7 mg\t131%", {"riboflavin": "1.7"}, ""),
+    ("(as sodium selenate)\t55 mcg\t100%", {}, ""),
+    # Only iron has 18 mg as its Daily Value
+    ("von\t18 mg\t100%", {"iron": "18"}, "iron"),
+    # The percentage is from another row, and no reason to move the point
+    ("Zinc\t11 mg\t12%", {"zinc": "11"}, "zinc"),
+    ("Iron\t22%", {"iron": "22%"}, "iron"),
+    ("Pantothenic Acid\n(as calcium pantothenate) 10 mg\t200%", {"pantothenic_acid": "10"}, ""),
+    ("Sodium\nProprietary blend\t650 mg", {}, ""),
+    ("Omega-3 (as alpha-linolenic acid)\t440 mg", {"omega_3": "0.44", "ala": "0.44"}, ""),
+    ("Omega-3 Fatty Acids (EPA + DHA)\t250 mg", {"epa_dha": "250", "omega_3": "0.25"}, ""),
+])
+def test_lines_of_supplements(lines, amounts, hard_to_read):
+    result = make_out(f"Supplement Facts\nServing Size 1 Tablet\n{lines}\nVitamin C\t90 mg\t100%", column=400)
+    assert texts(result) == {"vitamin_c": "90", **amounts}
+    assert unsure(result) == set(hard_to_read.split())
+
+
 def test_a_second_look_fills_the_gaps():
     first = FOOD.replace("Sodium 160mg", "S0nm 1B0ng").replace("Total Sugars 12g", "Total Sugars 17g")
     second = FOOD.replace("2/3 cup (55g)", "2/3 oup").replace("Potassium 235mg\t6%", "").replace("Iron 8mg", "Iron 3mg")
@@ -340,6 +362,8 @@ def test_no_label():
     ("1 ½ cup/1 ½ taza (39g)", ("1 1/2", "cup", 39, "g")),
     ("2 Gummies", ("2", "gummies", None, None)),
     ("1 bar (509)", ("1", "bar", 50, "g")),
+    ("one tabiet", ("1", "tablet", None, None)),
+    ("1 Gummyfor Children 2 and 3; 2 Gummies for 4+", ("1", "gummy", None, None)),
 ])
 def test_serving_sizes(text, expected):
     assert size(change(("2/3 cup (55g)", text))) == expected

@@ -75,10 +75,11 @@ def _make_out(lines: list[Line]) -> Label:
     rows = _straight_rows([piece for text, corners in lines if (piece := Piece.between(text, corners))])
     text = "\n".join(row.text for row in rows)
     serving, per_100 = find_serving(rows), find_per_100(rows)
+    supplement = bool(re.search(r"supplement\w* fa\w+", text))
     return Label(
-        supplement=bool(re.search(r"supplement\w* fa\w+", text)), serving=serving, per_100=per_100,
+        supplement=supplement, serving=serving, per_100=per_100,
         fiber_apart=bool(per_100 or re.search(r"\d ?kj\b", text) and "%" not in text),
-        amounts=amounts(rows, 100 if per_100 else serving and serving.grams),
+        amounts=amounts(rows, 100 if per_100 else serving and serving.grams, supplement),
     )
 
 

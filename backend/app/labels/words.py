@@ -5,7 +5,7 @@ from functools import lru_cache
 from typing import NamedTuple, Optional
 
 # Letters of other alphabets that look the same, and signs that stand between nutrients
-_LOOKALIKES = str.maketrans("АВЕКМНОРСТХаеорсухіѕıμ×•·∙|", "ABEKMHOPCTXaeopcyxisıµx;;;I")
+_LOOKALIKES = str.maketrans("АВЕКМНОРСТХаеорсухіѕıμ×•·∙|", "ABEKMHOPCTXaeopcyxisiµx;;;I")
 _FRACTIONS = {"½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4", "⅛": "1/8"}
 
 # The last line is French, which is on Canada's labels next to English
@@ -32,13 +32,13 @@ def _changes(word: str, other: str, most: int) -> int:
 
 
 @lru_cache(maxsize=10_000)
-def _fix(word: str) -> str:
-    """The word on labels that this must be, such as calcium for "cakium", or else the same word"""
-    if word in _WORDS:
+def fix(word: str, words: frozenset[str] = _WORDS) -> str:
+    """The word that this must be, such as calcium for "cakium", or else the same word"""
+    if word in words:
         return word
     # More can be wrong in a longer word
     near = []
-    for known in _WORDS:
+    for known in words:
         most = 1 if len(known) < 7 else 2 if len(known) < 12 else 3
         if (changes := _changes(word, known, most)) <= most:
             near.append((changes, known))
@@ -62,7 +62,7 @@ def read(text: str) -> str:
     # "TotalFat", when the space wasn't seen
     text = re.sub(r"(?<=[a-z]{3})(?=[A-Z][a-z]{2})", " ", text.translate(_LOOKALIKES))
     text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).lower()
-    text = re.sub(r"[a-z]{4,}", lambda found: _fix(found[0]), text)
+    text = re.sub(r"[a-z]{4,}", lambda found: fix(found[0]), text)
     for pattern, digit in _DIGITS:
         text = pattern.sub(digit, text)
     return re.sub(r"\s+", " ", text).strip()
@@ -107,7 +107,8 @@ def write(value: float) -> str:
 _NAMES: list[tuple[Optional[str], str]] = [
     (None, r"calories from(?: \w+)? fat|fat calories|calories (?:a|per) day|(?:in)?soluble fib\w+|sugar alcohols?"),
     (None, r"erythritol|xylitol|maltitol|sorbitol|allulose|chloride|boron|nickel|silicon|vanadium|inositol|fish oil"),
-    (None, r"other (?:carb\w*|omega ?-? ?[369]\S*)"),
+    # Less than half of this is choline
+    (None, r"choline (?:bi|di)\w+|other (?:carb\w*|omega ?-? ?[369]\S*)"),
     ("energy", r"calories|energy|energie"),
     ("saturated_fat", r"(?:of which )?(?:saturated|saturates|sa[tli1]\.? ?fat)(?: ?fat)?|(?:acides gras )?satures"),
     ("trans_fat", r"\+? ?trans(?: ?fat)?"),
@@ -130,14 +131,14 @@ _NAMES: list[tuple[Optional[str], str]] = [
     ("added_sugars", r"inc\w{0,6}\W.{0,16}?added \w{4,7}\b|added \w{4,7}\b"),
     ("sugars", r"(?:total |of which )?sugars?|sucres"),
     ("protein", r"proteins?|proteines"),
-    ("thiamin", r"thiamine?|VITb ?1\b"),
-    ("riboflavin", r"riboflavin|VITb ?2\b"),
-    ("niacin", r"niacin(?:amide)?|VITb ?3\b"),
-    ("pantothenic_acid", r"pantothenic acid|pantothenate|VITb ?5\b"),
-    ("vitamin_b12", r"VIT[b8] ?[1il][2z]\b"),
-    ("vitamin_b6", r"VITb ?[6g]\b"),
-    ("biotin", r"biotin|VITb ?7\b"),
-    ("folate", r"folate|folic acid|VITb ?9\b"),
+    ("thiamin", r"thiamine?|VIT_B1\b"),
+    ("riboflavin", r"ribo ?flavin|VIT_B[2z]\b"),
+    ("niacin", r"niacin(?:amide)?|VIT_B3\b"),
+    ("pantothenic_acid", r"pantothenic acid|pantothenate|VIT_B5\b"),
+    ("vitamin_b12", r"VIT_B[1ilr][2z]\b"),
+    ("vitamin_b6", r"VIT_B[6gse]\b"),
+    ("biotin", r"biotin|VIT_B7\b"),
+    ("folate", r"folate|folic acid|VIT_B9\b"),
     ("choline", r"choline"),
     ("vitamin_a", r"VITa\b"),
     ("vitamin_c", r"VITc\b"),
@@ -158,9 +159,11 @@ _NAMES: list[tuple[Optional[str], str]] = [
     ("molybdenum", r"molybdenum"),
     ("caffeine", r"caffeine"),
 ]
-_VITAMIN = r"(?:vitamin ?|[a-z]{0,3}tamin |vit[., ] ?)"
+# "Vitamin" is often misread at the start, where a label goes around a bottle, and the B as an 8
+_VITAMIN = r"(?:vitamin ?|[a-z]{0,4}amin |vit[., ] ?)"
 _ANY_NAME = re.compile("|".join(
-    rf"(?P<n{i}>(?<![a-z])(?:{pattern.replace('VIT', _VITAMIN)}))" for i, (_, pattern) in enumerate(_NAMES)
+    rf"(?P<n{i}>(?<![a-z])(?:{pattern.replace('_B', '[b8] ?-? ?').replace('VIT', _VITAMIN)}))"
+    for i, (_, pattern) in enumerate(_NAMES)
 ))
 
 

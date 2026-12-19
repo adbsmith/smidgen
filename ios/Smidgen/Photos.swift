@@ -62,6 +62,17 @@ extension CGImage {
         guard let source = CGImageSourceCreateWithData(file as CFData, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
+
+    nonisolated func enlarged(by factor: CGFloat) -> CGImage? {
+        let size = CGRect(x: 0, y: 0, width: (CGFloat(width) * factor).rounded(), height: (CGFloat(height) * factor).rounded())
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(self, in: size)
+        return context.makeImage()
+    }
 }
 
 /// A photo with something under it, on black like the camera

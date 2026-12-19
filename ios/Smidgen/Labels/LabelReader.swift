@@ -10,7 +10,7 @@ enum LabelReader {
         /// The part of the photo that has text, as a data: address, to check the amounts against
         let photo: String
         let width: Int, height: Int
-        /// Everything that was read, each time. The second look is closer, and often sees what the first one missed.
+        /// Everything that was read, each time the iPhone looked. Another look often sees what the one before missed.
         let looks: [[Line]]
     }
 
@@ -21,6 +21,10 @@ enum LabelReader {
 
         func moved(_ x: CGFloat, _ y: CGFloat) -> Line {
             Line(text: text, corners: corners.enumerated().map { $0.element + ($0.offset.isMultiple(of: 2) ? x : y) })
+        }
+
+        func scaled(by factor: CGFloat) -> Line {
+            Line(text: text, corners: corners.map { $0 * factor })
         }
     }
 
@@ -45,7 +49,12 @@ enum LabelReader {
         let part = corners.reduce(start) { $0.union($1) }.insetBy(dx: -40, dy: -40).integral
             .intersection(CGRect(x: 0, y: 0, width: photo.width, height: photo.height))
         guard let label = photo.cropping(to: part) else { return nil }
-        return (label, [try lines(on: label), first.map { $0.moved(-part.minX, -part.minY) }])
+        var looks = [try lines(on: label), first.map { $0.moved(-part.minX, -part.minY) }]
+        if label.width * 2 < photo.width, let larger = label.enlarged(by: 1.6) {
+            // Small print on a photo from further away
+            looks.append(try lines(on: larger).map { $0.scaled(by: 1 / 1.6) })
+        }
+        return (label, looks)
     }
 
     private nonisolated static func lines(on photo: CGImage) throws -> [Line] {

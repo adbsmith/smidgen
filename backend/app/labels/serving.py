@@ -5,7 +5,7 @@ from typing import Optional
 
 from ..units import GRAMS, MILLILITERS, canonical
 from .rows import Piece, Row
-from .words import names, number, read
+from .words import fix, names, number, read
 
 # The second is for a label that's cut off at the left
 _NAMES = [re.compile(pattern) for pattern in (
@@ -18,6 +18,14 @@ _COUNT = re.compile(
     r"(?:about |approx\w*\.? )?(?P<amount>\d+ \d/\d|\d/\d|\d+(?:\.\d+)?|one|two|three|half)(?![\d/]) ?(?P<unit>\D.*)"
 )
 _COUNT_WORDS = {"one": "1", "two": "2", "three": "3", "half": "1/2"}
+_HAS_COUNT = re.compile(rf"\d|\b(?:{'|'.join(_COUNT_WORDS)})\b")
+# What's counted most often
+_UNITS = frozenset("""
+    tablet tablets capsule capsules softgel softgels caplet caplets gummy gummies packet packets lozenge lozenges scoop
+    scoops container bottle cookie cookies cracker crackers piece pieces slice slices
+""".split())
+# Some supplements don't name a serving
+_EACH = re.compile(r"\b(?:each|amount per) (tablet|capsule|softgel|caplet|gummy|packet|lozenge|scoop)\b")
 # The columns of a label from outside of North America
 _PER_100 = re.compile(r"(?:per|pour|/) ?100 ?(g|ml)\b|^100 ?(g|ml)$")
 _PER_SERVING = re.compile(r"\b(?:per|pour|par) (?!100)(?!package|container)\w")
@@ -48,6 +56,9 @@ def find_serving(rows: list[Row]) -> Optional[Serving]:
         for piece, text in pieces:
             if (name := pattern.search(text)) and (serving := _read_size(piece, text[name.end():], pieces)):
                 return serving
+    for row in rows:
+        if each := _EACH.search(row.text):
+            return Serving("1", each[1], where=row.where(*each.span()))
     return None
 
 
@@ -64,7 +75,7 @@ def _read_size(name: Piece, text: str, pieces: list[tuple[Piece, str]]) -> Optio
             break
         more = _END.split(more)[0].strip(" :.,")
         # There may be something else in the same row
-        if not names(more) and (not re.search(r"\d", size) or "(" in more and _WEIGHT.search(more)):
+        if not names(more) and (not _HAS_COUNT.search(size) or "(" in more and _WEIGHT.search(more)):
             size = f"{size} {more}".strip()
             end = other if other.left > name.right else end
     if serving := take_apart(size):
@@ -91,7 +102,9 @@ def take_apart(text: str) -> Optional[Serving]:
 
     for part in re.split(r"[()]", _WEIGHT.sub(" ", text)):
         count = _COUNT.match(part.strip(" /,.;:-"))
-        unit = re.sub(r"\s*/\s*\d.*$", "", count["unit"]).strip(" /,.;:-*") if count else ""
+        # "1 gummy for children 2 and 3 years of age; 2 gummies for children 4 and up"
+        unit = re.split(r"\s*/\s*\d|for\b|;", count["unit"])[0].strip(" /,.;:-*") if count else ""
+        unit = re.sub(r"[a-z]{4,}", lambda found: fix(found[0], _UNITS), unit)
         if re.search(r"[a-z]{2}", unit) and canonical(unit) not in GRAMS:
             serving.amount = _COUNT_WORDS.get(count["amount"], count["amount"])
             serving.unit = unit[:60]

@@ -45,6 +45,11 @@ class Piece:
         narrower = min(self.right - self.left, other.right - other.left)
         return 0.2 * line < self.y - other.y < (lines + 0.3) * line and both > 0.3 * narrower
 
+    def is_right_after(self, other: "Piece") -> bool:
+        """Whether this goes on where another piece ends, with no more than a space between them"""
+        height = max(self.height, other.height)
+        return abs(self.y - other.y) < 0.8 * height and abs(self.left - other.right) < height
+
 
 @dataclass
 class Row:
@@ -89,19 +94,29 @@ class Row:
 
 # What a supplement puts in parentheses: which form of a vitamin it has, or the same amount in another unit
 _ASIDE = re.compile(r"\((?:[^()]|\([^()]*\))*(?:\)|$)")
+# But these belong to the label itself: "(17% DV)", "(incl. 2g added sugars, 4% DV)", "omega-3 (EPA + DHA) 250 mg"
+_NOT_ASIDE = re.compile(r"%|added|epa ?(?:\+|&|and|/) ?dha")
 
 
 def _without_aside(found: re.Match[str]) -> str:
-    # "(17% DV)" and "(incl. 2g added sugars, 4% DV)" belong to the label itself
-    keep = ("%" in found[0] or "added" in found[0]) and " as " not in found[0][:12]
-    return found[0].strip("()") if keep else " "
+    return found[0].strip("()") if _NOT_ASIDE.search(found[0]) and " as " not in found[0][:12] else " "
+
+
+def _unwrap(text: str) -> str:
+    """The start of a row, where a name in parentheses is all there is, because the one before it wasn't read"""
+    if text.startswith("(") and (known := names(text)) and known[0].start == 1:
+        # In "(sodium selenate) 55 mcg", it's about the other half
+        if known[0].key not in ("sodium", "potassium"):
+            inside, _, after = text[1:].partition(")")
+            return text[1:] if "(" in inside else f"{inside} {after}"
+    return text
 
 
 def _goes_on(text: str) -> bool:
     """Whether a line can be the rest of an aside, such as "beta-carotene) 900 mcg", and not a nutrient of its own"""
     inside, closed, _ = text.partition(")")
     starts_with_name = any(name.start == 0 for name in names(inside))
-    return "(" not in inside and not (starts_with_name and (VALUE.search(inside) or not closed))
+    return "(" not in inside and not (starts_with_name and (VALUE.search(inside) or not closed and "," not in inside))
 
 
 def read_rows(pieces: list[Piece], lean: float = 0) -> list[Row]:
@@ -110,13 +125,15 @@ def read_rows(pieces: list[Piece], lean: float = 0) -> list[Row]:
     for joined in _join(pieces, lean):
         row = Row()
         for piece in joined:
-            text = read(piece.text)
+            text = read(piece.text) if row.pieces else _unwrap(read(piece.text))
+            inside, closed, after = text.partition(")")
             if any(piece.is_below(other) for other in unclosed) and _goes_on(text):
-                _, closed, after = text.partition(")")
                 if closed or not VALUE.match(text):
                     text = after
                 if not closed:
                     unclosed.append(piece)
+            if closed and "(" not in inside:
+                unclosed = [other for other in unclosed if not (piece.is_below(other) or piece.is_right_after(other))]
             if text.rfind("(") > text.rfind(")") and "%" not in text[text.rfind("("):]:
                 unclosed.append(piece)
             row.add(piece, _ASIDE.sub(_without_aside, text))

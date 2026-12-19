@@ -107,18 +107,18 @@ struct TestingView: View {
 
 /// A label for the simulator, which has no camera. The tests say what's on it, with a tab before what's at the right end.
 enum MadeUpLabel {
-    static var photo: Data? { ProcessInfo.processInfo.environment["SMIDGEN_LABEL"].map(draw) }
+    static var photo: Data? { ProcessInfo.processInfo.environment["SMIDGEN_LABEL"].map { draw($0) } }
 
-    /// A little tilted, like most photos
-    static func draw(_ text: String) -> Data {
+    /// A little tilted, like most photos, and with more around it for one from further away
+    static func draw(_ text: String, margin: CGFloat = 180) -> Data {
         let lines = text.split(separator: "\n")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let size = CGSize(width: 1500, height: 400 + lines.count * 72)
+        let size = CGSize(width: 1140 + 2 * margin, height: CGFloat(400 + lines.count * 72))
         return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { context in
             UIColor.brown.setFill()
             context.fill(CGRect(origin: .zero, size: size))
-            context.cgContext.translateBy(x: 180, y: 130)
+            context.cgContext.translateBy(x: margin, y: 130)
             context.cgContext.rotate(by: 0.025)
             UIColor.white.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 1100, height: lines.count * 72 + 60))
