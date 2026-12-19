@@ -36,7 +36,7 @@ jobs:
               jar.save(ignore_discard=True); return json.loads(answer) if answer else None
           def find(word): return ask("/foods/search?q=" + word.replace(" ", "+"))[0]
           DAYS = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
-          FOODS = ["salmon", "walnuts", "oatmeal", "banana", "burrito", "toast", "coffee", "chicken breast", "white rice", "canola oil", "chia seeds", "soda", "potato chips", "tuna", "eggs"]
+          FOODS = ["salmon", "walnuts", "oatmeal", "banana", "burrito", "toast", "coffee", "chicken breast", "dark chocolate", "ice cream", "white rice", "canola oil", "chia seeds", "soda", "potato chips", "tuna", "eggs"]
           PY
           cat > /tmp/before.py <<'PY'
           import sys; sys.path.insert(0, "/tmp"); from ask import *
@@ -104,4 +104,14 @@ jobs:
           docker run -d --name smidgen -v data:/data -p 8082:8000 smidgen-new > /dev/null; python3 /tmp/after.py
           docker stats --no-stream --format '{{.MemUsage}}' smidgen; docker exec smidgen sh -c 'grep VmHWM /proc/1/status'; docker logs smidgen 2>&1 | grep -v "GET /\|POST /" | tail -20
           echo "--- check"; docker exec smidgen python -m app.sources.usda check && echo "all there"
+          docker exec smidgen python - <<'PY'
+          import sqlite3
+          from collections import Counter
+          from app.shortages import _TREATS
+          foods = sqlite3.connect("/data/nutrition.db").execute("select category, name, source_ref from foods where source = 'usda' and not hidden").fetchall()
+          groups = {}
+          for category, name, ref in foods: groups.setdefault(category if ref.startswith("survey") else "* " + str(category), []).append(bool(_TREATS.search(f"{category} {name}")))
+          print("treats:", "; ".join(f"{g} {sum(v)}/{len(v)}" for g, v in sorted(groups.items()) if sum(v)))
+          print("\nnot treats:", "; ".join(f"{g} {len(v)}" for g, v in sorted(groups.items()) if not sum(v)))
+          PY
           echo "--- the next start"; docker restart smidgen > /dev/null; sleep 6; docker logs --since 10s smidgen 2>&1 | grep -v "GET /\|POST /" | tail
