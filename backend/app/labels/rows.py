@@ -10,7 +10,7 @@ import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from .words import VALUE, names, read
 
@@ -54,16 +54,16 @@ class Piece:
 @dataclass
 class Row:
     """The text of a row, with | where there's a gap"""
+    # How many there are above it
+    number: int = 0
     pieces: list[Piece] = field(default_factory=list)
     text: str = ""
     # Where each piece is in the text
     spans: list[tuple[int, int]] = field(default_factory=list)
-    # The pieces that something was left out of, so it can't be told where the rest is
-    shortened: set[int] = field(default_factory=set)
+    # All that each piece says, with what was left out of the text
+    wholes: list[str] = field(default_factory=list)
 
-    def add(self, piece: Piece, text: str) -> None:
-        if len(text) < 0.8 * len(piece.text):
-            self.shortened.add(len(self.pieces))
+    def add(self, piece: Piece, text: str, whole: str) -> None:
         if re.search(r"\d\.$", self.text) and re.match(r"\.?\d", text):
             # "7." and ".5 mg" are one number, and there's no gap
             text = text.lstrip(".")
@@ -71,25 +71,73 @@ class Row:
             self.text += " | "
         self.pieces.append(piece)
         self.spans.append((len(self.text), len(self.text) + len(text)))
+        self.wholes.append(whole)
         self.text += text
 
     def piece_at(self, position: int) -> int:
         return next((i for i, (_, end) in enumerate(self.spans) if position <= end), len(self.spans) - 1)
 
-    def where(self, start: int, end: int) -> list[float]:
-        """Where a part of the text is on the photo: x and y of both ends, and how high the letters are"""
-        first, last = self.piece_at(start), self.piece_at(end)
+    def share(self, position: int) -> float:
+        """How far along its piece something in the text is, from 0 to 1"""
+        index = self.piece_at(position)
+        (begin, after), whole = self.spans[index], self.wholes[index]
+        before, rest = self.text[begin:position], self.text[max(position, begin):after]
+        # With what was left out, it's after the same words, and before the same word
+        at = 0
+        for word in before.split():
+            at = whole.find(word, at) + len(word)
+            if at < len(word):
+                return len(before) / (after - begin)
+        if rest.strip() and (not before or before[-1] == " "):
+            at = max(whole.find(rest.split()[0], at), at)
+        # Letters aren't equally wide, so this is a little off in the middle of a long line
+        return at / max(len(whole), 1)
 
-        def point(index: int, position: int) -> tuple[float, float]:
-            # Letters aren't equally wide, so this is a little off in the middle of a long line
-            (begin, after), piece = self.spans[index], self.pieces[index]
-            share = min(max((position - begin) / max(after - begin, 1), 0), 1)
-            if index in self.shortened:
-                share = position != start
-            return tuple(a + share * (b - a) for a, b in zip(piece.start, piece.end, strict=True))
 
-        height = max(self.pieces[first].height, self.pieces[last].height)
-        return [round(value, 1) for value in (*point(first, start), *point(last, end), height)]
+Point = tuple[float, float]
+
+
+class Place(NamedTuple):
+    """A part of a row, such as from the name of a nutrient to the end of its amount"""
+    row: Row
+    start: int
+    end: int
+    # Where the amount starts
+    amount: Optional[int] = None
+
+    @property
+    def left(self) -> float:
+        """How far to the right it starts on a straight label"""
+        piece = self.row.pieces[self.row.piece_at(self.start)]
+        return piece.left + self.row.share(self.start) * (piece.right - piece.left)
+
+    @property
+    def where(self) -> list[list[float]]:
+        """Where it is on the photo, for the app"""
+        name = self.row.pieces[self.row.piece_at(self.start)]
+        start, end = self._point(self.start), self._point(self.end)
+        if self.amount is None:
+            return line((start, end, name.height))
+        amount, middle = self.row.pieces[self.row.piece_at(self.amount)], self._point(self.amount)
+        if amount is name:
+            # That's a little off, so begin a little earlier
+            share = min(0.6 * name.height / max(math.dist(start, middle), 1), 1)
+            earlier = tuple(a + share * (b - a) for a, b in zip(middle, start, strict=True))
+            return line((start, middle, name.height), (earlier, end, name.height))
+        return line((start, name.end, name.height), (middle, end, amount.height))
+
+    def _point(self, position: int) -> Point:
+        piece, share = self.row.pieces[self.row.piece_at(position)], self.row.share(position)
+        return tuple(a + share * (b - a) for a, b in zip(piece.start, piece.end, strict=True))
+
+
+def line(*parts: tuple[Point, Point, float]) -> list[list[float]]:
+    """
+    A line of a label for the app: where it starts and ends on the photo, and how high its letters are.
+
+    That's once for the name, and once for the amount if it's known where that is.
+    """
+    return [[round(value, 1) for value in (*start, *end, height)] for start, end, height in parts]
 
 
 # What a supplement puts in parentheses: which form of a vitamin it has, or the same amount in another unit
@@ -123,9 +171,10 @@ def read_rows(pieces: list[Piece], lean: float = 0) -> list[Row]:
     """The rows of a label, from top to bottom, without what's in parentheses"""
     rows, unclosed = [], []
     for joined in _join(pieces, lean):
-        row = Row()
+        row = Row(len(rows))
         for piece in joined:
-            text = read(piece.text) if row.pieces else _unwrap(read(piece.text))
+            whole = read(piece.text)
+            text = whole if row.pieces else _unwrap(whole)
             inside, closed, after = text.partition(")")
             if any(piece.is_below(other) for other in unclosed) and _goes_on(text):
                 if closed or not VALUE.match(text):
@@ -136,7 +185,7 @@ def read_rows(pieces: list[Piece], lean: float = 0) -> list[Row]:
                 unclosed = [other for other in unclosed if not (piece.is_below(other) or piece.is_right_after(other))]
             if text.rfind("(") > text.rfind(")") and "%" not in text[text.rfind("("):]:
                 unclosed.append(piece)
-            row.add(piece, _ASIDE.sub(_without_aside, text))
+            row.add(piece, _ASIDE.sub(_without_aside, text), whole)
         rows.append(row)
     return rows
 

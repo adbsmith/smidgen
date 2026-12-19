@@ -188,6 +188,12 @@ because a label says many things twice: saturated fat that's 23% of the Daily
 Value has to be 4.5 g, not 45. What doesn't add up comes back with `sure` set to
 false, and the form asks people to check it.
 
+Checking goes from top to bottom, so everything comes back in the order of the
+label. `order.py` works that out, one column after the other, and adds what
+should be on a label like this, but wasn't found. Where the number isn't the
+printed one, such as sodium from a label that has salt, `why` says what's behind
+it.
+
 To improve it, start from a real label that went wrong: add what was read from
 it to `tests/data/labels.json`, with the right amounts, and then make that test
 pass.

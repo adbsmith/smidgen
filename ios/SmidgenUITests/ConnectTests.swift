@@ -205,7 +205,7 @@ final class ConnectTests: XCTestCase {
         page.buttons["Photograph the label"].tap()
         waitFor(app.staticTexts["Reading the label…"])
         picture("21 reading")
-        waitFor(text(startingWith: "Check each number below"))
+        waitFor(text(startingWith: "Check each number"))
         picture("22 label")
         let expected = [
             "Barcode": "0036000291452", "Weight of a serving": "55", "Calories": "230", "Total fat": "8", "Saturated fat": "1",
@@ -217,11 +217,9 @@ final class ConnectTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         picture("23 numbers")
 
+        // That's after everything on the label
         let name = page.textFields["Name"]
-        for _ in 1...4 where name.frame.minY < app.frame.height / 6 {
-            page.swipeDown()
-            Thread.sleep(forTimeInterval: 1)
-        }
+        scroll(to: name)
         name.tap()
         name.typeText("Crunchy oats\n")
         // The Enter key adds it, and then it's about how much

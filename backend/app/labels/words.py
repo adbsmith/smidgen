@@ -78,6 +78,12 @@ _UNITS = {"g": "g", "q": "g", "mg": "mg", "mcg": "µg", "µg": "µg", "ug": "µg
 _MISREAD_UNITS = [(re.compile(r"m[cgoe][gqoac]"), "µg"), (re.compile(r"mq|rng|ing|img|mng|ng|rg|mgs"), "mg")]
 
 
+def ends(value: re.Match[str]) -> tuple[int, int]:
+    """Where an amount starts and ends, without the spaces around it"""
+    text = value[0]
+    return value.end() - len(text.lstrip()), value.start() + len(text.rstrip())
+
+
 def number(text: str) -> float:
     """1.5 from "1,5", 1520 from "1,520", and 0.7 from "07", because a point is easy to miss"""
     if re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})+", text):
@@ -143,9 +149,9 @@ _NAMES: list[tuple[Optional[str], str]] = [
     ("choline", r"choline"),
     ("vitamin_a", r"VITa\b"),
     ("vitamin_c", r"VITc\b"),
-    ("vitamin_d", r"VITd(?: ?[23](?![\d.,]| ?(?:m\w?g|iu|%)))?(?![a-z])"),
+    ("vitamin_d", r"VITd(?:[ -]?[23](?![.,]?\d| ?(?:m\w?g|iu|%)))?(?![a-z])"),
     ("vitamin_e", r"VITe\b"),
-    ("vitamin_k", r"VITk(?: ?[12](?![\d.,]| ?(?:m\w?g|iu|%)))?(?![a-z])"),
+    ("vitamin_k", r"VITk(?:[ -]?[12](?![.,]?\d| ?(?:m\w?g|iu|%)))?(?![a-z])"),
     ("calcium", r"calcium"),
     ("iron", r"[il1]{0,2}ron\b"),
     ("potassium", r"potas(?:sium)?\b"),

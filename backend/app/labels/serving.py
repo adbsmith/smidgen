@@ -1,10 +1,10 @@
 """Finds the serving size on a label, and what the amounts are for."""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from ..units import GRAMS, MILLILITERS, canonical
-from .rows import Piece, Row
+from .rows import Piece, Place, Row, line
 from .words import fix, names, number, read
 
 # The second is for a label that's cut off at the left
@@ -38,7 +38,8 @@ class Serving:
     unit: str
     weight: Optional[float] = None
     weight_unit: Optional[str] = None
-    where: Optional[list[float]] = None
+    # Each line of it on the photo
+    where: list[list[list[float]]] = field(default_factory=list)
     sure: bool = True
 
     @property
@@ -58,7 +59,7 @@ def find_serving(rows: list[Row]) -> Optional[Serving]:
                 return serving
     for row in rows:
         if each := _EACH.search(row.text):
-            return Serving("1", each[1], where=row.where(*each.span()))
+            return Serving("1", each[1], where=[Place(row, *each.span()).where])
     return None
 
 
@@ -69,17 +70,21 @@ def _read_size(name: Piece, text: str, pieces: list[tuple[Piece, str]]) -> Optio
         if other.left > name.right and abs(other.y - name.y) < 1.2 * max(other.height, name.height)
     ), key=lambda item: item[0])
     below = [(other.left, other, more) for other, more in pieces if other.is_below(name, 2)]
-    size, end = _END.split(text)[0].strip(" :.,"), name
+    size, same_line, next_lines = _END.split(text)[0].strip(" :.,"), [], []
     for _, other, more in beside[:4] + below:
         if _WEIGHT.search(size):
             break
         more = _END.split(more)[0].strip(" :.,")
         # There may be something else in the same row
-        if not names(more) and (not _HAS_COUNT.search(size) or "(" in more and _WEIGHT.search(more)):
+        if more and not names(more) and (not _HAS_COUNT.search(size) or "(" in more and _WEIGHT.search(more)):
             size = f"{size} {more}".strip()
-            end = other if other.left > name.right else end
+            (same_line if other.left > name.right else next_lines).append(other)
     if serving := take_apart(size):
-        serving.where = [round(value, 1) for value in (*name.start, *end.end, max(name.height, end.height))]
+        beside = [(same_line[0].start, same_line[-1].end, same_line[0].height)] if same_line else []
+        serving.where = [
+            line((name.start, name.end, name.height), *beside),
+            *(line((piece.start, piece.end, piece.height)) for piece in next_lines),
+        ]
     return serving
 
 

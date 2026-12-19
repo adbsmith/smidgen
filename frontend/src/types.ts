@@ -342,8 +342,10 @@ export interface BarcodeResult {
   known: Omit<Food, 'id'> | null;
 }
 
-/** Where a line of text is on a photo: x and y of where it starts and ends, and how high its letters are */
-export type PhotoLine = [number, number, number, number, number];
+/** Where some text is on a photo: x and y of where it starts and ends, and how high its letters are */
+export type PhotoPart = [number, number, number, number, number];
+/** A line of a label: a name, and then its amount, if it's known where that is */
+export type PhotoLine = [PhotoPart, PhotoPart?];
 
 /** What a label says, worked out from the text on a photo of it */
 export interface LabelReading {
@@ -355,7 +357,8 @@ export interface LabelReading {
     weight: number | null;
     weight_unit: 'g' | 'ml' | null;
     sure: boolean;
-    where: PhotoLine | null;
+    /** Each line of it */
+    where: PhotoLine[];
   } | null;
   /** The serving, for a label that has its amounts in 100 g */
   measures: { label: string; weight: number }[];
@@ -366,8 +369,11 @@ export interface LabelReading {
     text: string;
     /** False if it was hard to read, or doesn't go with the rest of the label */
     sure: boolean;
-    /** Carbohydrate from a label that leaves fiber out of it, and the fiber that was added */
-    without_fiber: string | null;
-    where: PhotoLine;
+    /** Why it's not the number on the label, if it isn't */
+    why: 'insignificant' | 'less_than' | 'added_up' | 'salt' | 'with_fiber' | 'kilojoules' | 'iu' | 'old_percentage' | null;
+    /** The line it's on. There can be more, such as for EPA and DHA. */
+    where: PhotoLine[];
   }[];
+  /** The same from top to bottom, with what a label like this has as well, but wasn't found */
+  order: string[];
 }

@@ -5,15 +5,15 @@ from itertools import zip_longest
 from typing import NamedTuple, Optional
 
 from ..nutrients import BY_KEY, GRAMS_PER_UNIT
-from .rows import Row
-from .words import VALUE, names, number, read, unit, write
+from .rows import Place, Row
+from .words import VALUE, ends, names, number, read, unit, write
 
 KJ_PER_KCAL = 4.184
 # The first of these that's there counts: "2252 kJ / 539 kcal"
 _ENERGY_UNITS = ("kcal", "cal", None, "kj")
 
-# The order on every US label
-_ORDER = (
+# What has to be on US labels after the calories, in this order
+IN_THE_US = (
     "fat", "saturated_fat", "trans_fat", "cholesterol", "sodium", "carbs", "fiber", "sugars", "added_sugars", "protein",
     "vitamin_d", "calcium", "iron", "potassium",
 )
@@ -58,16 +58,21 @@ class Found:
     percent: Optional[float] = None
     # Whether the name is clear only from what's around it
     guessed: bool = False
-    # Whether the amount was on the next line
-    below: bool = False
+    # Where the amount starts in the row, or where it is if that's on the next line
+    amount: Optional[int] = None
+    below: Optional[Place] = None
 
     @property
     def is_empty(self) -> bool:
         return self.number is None and self.percent is None
 
-    def take(self, text: str, start: int, end: int, here: bool = True) -> int:
-        """Use the first amount and the first percentage in a part of a text, and return where what's left starts"""
-        rest = start
+    @property
+    def places(self) -> list[Place]:
+        return [Place(self.row, self.start, self.end, self.amount), *([self.below] if self.below else [])]
+
+    def take(self, row: Row, start: int, end: int) -> int:
+        """Use the first amount and the first percentage in a part of a row, and return where what's left starts"""
+        text, rest = row.text, start
         for value in VALUE.finditer(text, start, end):
             before = re.findall(r"[a-z]{3,}", text[start:value.start()])
             # In a sentence, or in the ingredients: "iron, contains 2% or less of"
@@ -78,14 +83,17 @@ class Found:
                 digits = re.sub(r"[.,](?=\d{3}$)", "", value["number"])
                 self.percent = None if value["less"] else number(digits)
                 # If there's an amount, that's what matters, and as far as someone has to look
-                stop = self.end if self.number else value.end()
+                needed = not self.number
             elif value["unit"] != "%" and self.is_empty:
                 self.number, self.unit, self.less = value["number"], unit(value["unit"]), bool(value["less"])
-                stop = value.end()
+                needed = True
             else:
                 break
-            self.end = stop if here else self.end
             rest = value.end()
+            if needed and row is self.row:
+                self.amount, self.end = ends(value)
+            elif needed:
+                self.below = Place(row, *ends(value))
         return rest
 
 
@@ -97,7 +105,7 @@ def find(rows: list[Row]) -> list[Found]:
         value = VALUE.search(row.text, start, end)
         if value and unit(value["unit"]) and re.search(r"[a-z]", row.text[start:value.start()]):
             found = Found(None, row, start, start, guessed=True)
-            found.take(row.text, start, end)
+            found.take(row, start, end)
             result.append(found)
 
     for index, row in enumerate(rows):
@@ -110,10 +118,10 @@ def find(rows: list[Row]) -> list[Found]:
             found = Found(name.key, row, name.start, name.end)
             if name.key == "added_sugars":
                 # "Includes 5g added sugars"
-                found.take(row.text, name.start, name.end)
-                found.end = name.end
+                found.take(row, name.start, name.end)
+                found.amount, found.end = None, name.end
             end = after.start if after else len(row.text)
-            rest = found.take(row.text, name.end, end)
+            rest = found.take(row, name.end, end)
             if found.is_empty and not after:
                 _look_below(found, rows[index + 1:index + 8])
             if name.key and not found.is_empty:
@@ -138,8 +146,7 @@ def _look_below(found: Found, rows: list[Row]) -> None:
         value = VALUE.match(row.text.lstrip(" |"))
         if value and (value["unit"] == "%" or unit(value["unit"])):
             other = names(row.text)
-            found.take(row.text, 0, other[0].start if other else len(row.text), here=False)
-            found.below = True
+            found.take(row, 0, other[0].start if other else len(row.text))
         return
 
 
@@ -148,8 +155,8 @@ def _guess_names(found: list[Found]) -> None:
     taken = {item.key for item in found}
     for before, item, after in zip(found, found[1:], found[2:], strict=False):
         # On a US label, iron is what's between calcium and potassium
-        if item.key is None and before.key in _ORDER and after.key in _ORDER:
-            between = _ORDER[_ORDER.index(before.key) + 1:_ORDER.index(after.key)]
+        if item.key is None and before.key in IN_THE_US and after.key in IN_THE_US:
+            between = IN_THE_US[IN_THE_US.index(before.key) + 1:IN_THE_US.index(after.key)]
             if len(between) == 1 and between[0] not in taken:
                 item.key = between[0]
     for item in found:
@@ -173,11 +180,14 @@ class Amount:
     value: float
     # The way someone would type it from the label, such as "4.5", "15%", or "1000 IU"
     text: str
-    where: list[float]
+    # Where it is on the label. That can be more than one line, such as for EPA and DHA.
+    places: list[Place]
     # Whether it was easy to read, and goes with the rest of the label
     sure: bool = True
     # Whether something else on the label confirms it
     confirmed: bool = False
+    # Why it's not the number on the label, if it isn't. The app says so next to it.
+    why: Optional[str] = None
     # What else it may have been
     others: list[float] = field(default_factory=list)
 
@@ -255,7 +265,6 @@ def agreement(rows: list[Row]) -> tuple[int, int]:
 
 def _amount(found: Found, old: bool, supplement: bool) -> Optional[Amount]:
     nutrient = BY_KEY[found.key]
-    where = found.row.where(found.start, found.end)
     if found.number is None:
         daily_value = _BEFORE_2020.get(found.key) if old else None
         if not (daily_value or nutrient.daily_value):
@@ -264,7 +273,8 @@ def _amount(found: Found, old: bool, supplement: bool) -> Optional[Amount]:
         text = write(value) if daily_value else f"{found.percent:g}%"
         # Labels of foods may leave out the amounts of vitamins and minerals, but not of anything else
         sure = nutrient.group in ("vitamins", "minerals") and not found.guessed and not supplement
-        return Amount(found.key, value, text, where, sure, confirmed=sure)
+        why = "old_percentage" if daily_value else None
+        return Amount(found.key, value, text, found.places, sure, confirmed=sure, why=why)
 
     if nutrient.unit == "g" and found.unit in ("µg", "iu"):
         return None
@@ -289,13 +299,14 @@ def _amount(found: Found, old: bool, supplement: bool) -> Optional[Amount]:
         # A batch number, or a telephone number
         return None
     text = write(reading.value) + " IU" if reading.unit == "iu" and found.key != "vitamin_e" else None
+    why = "iu" if reading.unit == "iu" and not text else None
     # Where a vitamin or mineral has no percentage, something wasn't read. That's fine, unless it's a lot.
     much = not check and nutrient.group in ("vitamins", "minerals") and value > (nutrient.daily_value or value)
     if found.less:
-        value /= 2
+        value, why = value / 2, "less_than"
     sure = bool(fitting) if check else reading.doubt <= 0 and not much
     return Amount(
-        found.key, value, text or write(value), where, sure=sure and not found.guessed, confirmed=bool(fitting),
+        found.key, value, text or write(value), found.places, sure and not found.guessed, bool(fitting), why,
         others=[other for _, other in readings if other != value],
     )
 
@@ -343,7 +354,9 @@ def _add_parts(result: dict[str, Amount], found: list[Found]) -> None:
         if whole in result:
             continue
         seen.add(item.key)
-        total = sums.setdefault(whole, Amount(whole, 0, "", item.row.where(item.start, item.end)))
+        total = sums.setdefault(whole, Amount(whole, 0, "", []))
+        total.why = "salt" if item.key == "salt" else "added_up" if total.places else "less_than" if item.less else None
+        total.places += item.places
         total.value += number(item.number) * GRAMS_PER_UNIT[item.unit] * per_gram / (2 if item.less else 1)
         total.text = write(total.value)
     result.update(sums)
@@ -356,11 +369,11 @@ def _add_omega_3(result: dict[str, Amount], rows: list[Row]) -> None:
         text = " ".join(read(piece.text) for row in rows for piece in row.pieces)
         if re.search(r"alpha-? ?linolenic|\bala\b", text) and not re.search(r"\b(?:epa|dha|fish)\b", text):
             result["ala"] = replace(total, key="ala")
-    elif not total and (first := plants or fish):
+    elif not total and (kinds := [kind for kind in (plants, fish) if kind]):
         value = (plants.value if plants else 0) + (fish.value / 1000 if fish else 0)
-        result["omega_3"] = replace(
-            first, key="omega_3", value=value, text=write(value), sure=all(kind.sure for kind in (plants, fish) if kind)
-        )
+        places = [place for kind in kinds for place in kind.places]
+        sure, why = all(kind.sure for kind in kinds), "added_up" if len(kinds) > 1 else kinds[0].why
+        result["omega_3"] = Amount("omega_3", value, write(value), places, sure, why=why)
 
 
 def _add_zeros(result: dict[str, Amount], rows: list[Row]) -> None:
@@ -372,7 +385,8 @@ def _add_zeros(result: dict[str, Amount], rows: list[Row]) -> None:
                 break
             for name in names(line.text, start.end() if line is row else 0):
                 if name.key in BY_KEY and name.key not in result:
-                    result[name.key] = Amount(name.key, 0, "0", line.where(name.start, name.end))
+                    place = Place(line, name.start, name.end)
+                    result[name.key] = Amount(name.key, 0, "0", [place], why="insignificant")
 
 
 def _energy(rows: list[Row], macros: dict[str, Amount]) -> Optional[Amount]:
@@ -396,19 +410,24 @@ def _find_energy(rows: list[Row]) -> Optional[Amount]:
         for name, after in zip_longest(known, known[1:]):
             if name.key != "energy":
                 continue
-            words.append(row.pieces[row.piece_at(name.start)])
+            word = Place(row, name.start, name.end)
+            words.append(word)
             end = after.start if after else len(row.text)
-            values = [(value, row, name.start) for value in VALUE.finditer(row.text, name.end, end)]
+            values = [(value, row) for value in VALUE.finditer(row.text, name.end, end)]
             if next_row and not after and not names(next_row.text):
                 # The kcal can be under the kJ
-                values += [(v, next_row, v.start()) for v in VALUE.finditer(next_row.text) if v["unit"] == "kcal"]
+                values += [(value, next_row) for value in VALUE.finditer(next_row.text) if value["unit"] == "kcal"]
             values = [item for item in values if item[0]["unit"] in _ENERGY_UNITS]
             if values:
-                value, its_row, start = min(values, key=lambda item: _ENERGY_UNITS.index(item[0]["unit"]))
-                energy = number(value["number"])
+                value, its_row = min(values, key=lambda item: _ENERGY_UNITS.index(item[0]["unit"]))
+                energy, why = number(value["number"]), None
                 if value["unit"] == "kj":
-                    energy = round(energy / KJ_PER_KCAL)
-                return Amount("energy", energy, write(energy), its_row.where(start, value.end()))
+                    energy, why = round(energy / KJ_PER_KCAL), "kilojoules"
+                first, last = ends(value)
+                places = [word, Place(its_row, first, last)]
+                if its_row is row:
+                    places = [Place(row, name.start, last, first)]
+                return Amount("energy", energy, write(energy), places, why=why)
 
     # The number is in much larger type, so it can be a little higher or lower than the word
     near = []
@@ -417,10 +436,13 @@ def _find_energy(rows: list[Row]) -> Optional[Amount]:
             if not re.fullmatch(r"\d{1,4}", row.text[start:end]):
                 continue
             for word in words:
-                down, right = (piece.y - word.y) / word.height, (piece.left - word.right) / word.height
+                its_piece = word.row.pieces[word.row.piece_at(word.start)]
+                height = its_piece.height
+                down, right = (piece.y - its_piece.y) / height, (piece.left - its_piece.right) / height
                 if -2 < down < 3 and -12 < right < 25:
-                    near.append((abs(down) + max(right, 0) / 10, row.text[start:end], row.where(start, end)))
+                    near.append((abs(down) + max(right, 0) / 10, [word, Place(row, start, end)]))
     if not near:
         return None
-    _, digits, where = min(near)
-    return Amount("energy", number(digits), write(number(digits)), where)
+    _, places = min(near, key=lambda item: item[0])
+    calories = number(places[1].row.text[places[1].start:places[1].end])
+    return Amount("energy", calories, write(calories), places)

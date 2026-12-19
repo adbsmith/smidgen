@@ -20,21 +20,37 @@ export const ON_A_SUPPLEMENT = [
   ],
 ] as const;
 
+const [MAIN, ...MORE] = LABEL_SECTIONS.map(({ keys }) => keys) as [string[], ...string[][]];
+const VITAMINS_AND_MINERALS = new Set(MORE.slice(0, 2).flat());
+/** Everything, with the few vitamins and minerals that every US label has before the others */
+const EVERYTHING = [...new Set(['energy', ...MAIN, ...ON_THE_LABEL[1], ...MORE.flat()])];
+
 /**
- * The fields to show right away, above and below the label's thick line. With
- * a photo, whatever else is on it comes along, and a supplement only has
- * what's on it.
+ * What to go through after a photo of a label, in its order. What else is
+ * filled in stays, and so does what was on earlier photos.
  */
-export function fieldsFor(supplement: boolean, onPhoto: Set<string> | null): [readonly string[], readonly string[]] {
-  const [top, bottom] = supplement ? ON_A_SUPPLEMENT : ON_THE_LABEL;
-  if (!onPhoto) return [top, bottom];
-  const [main, vitamins, minerals, ...others] = LABEL_SECTIONS.map(({ keys }) => keys);
-  const pick = (keys: string[], always: readonly string[] = []) => keys.filter((key) => onPhoto.has(key) || always.includes(key));
-  if (supplement) return [pick(['energy', ...main!, ...vitamins!]), pick([...minerals!, ...others.flat()])];
-  return [
-    pick(['energy', ...main!], top),
-    [...bottom, ...pick([...vitamins!, ...minerals!, ...others.flat()]).filter((key) => !bottom.includes(key as never))],
-  ];
+export function toCheck(earlier: readonly string[], { order }: LabelReading, draft: FoodDraft): string[] {
+  const both = order.some((key) => earlier.includes(key)) ? weave(order, earlier) : [...earlier, ...order];
+  return weave(both, EVERYTHING.filter((key) => both.includes(key) || draft.nutrients[key]?.trim()));
+}
+
+/** Puts what's only in a second list into the first one, after what it comes after there */
+function weave(first: readonly string[], second: readonly string[]): string[] {
+  const result = [...first];
+  let at = result.findIndex((key) => second.includes(key));
+  if (at < 0) at = result.length;
+  for (const key of second) {
+    const known = result.indexOf(key);
+    if (known < 0) result.splice(at, 0, key);
+    at = (known < 0 ? at : known) + 1;
+  }
+  return result;
+}
+
+/** What's above and below the thick line on the label of a food, which is where the vitamins and minerals start */
+export function atTheThickLine(keys: readonly string[]): [string[], string[]] {
+  const start = keys.findIndex((key) => VITAMINS_AND_MINERALS.has(key));
+  return start < 0 ? [[...keys], []] : [keys.slice(0, start), keys.slice(start)];
 }
 
 /** What a scanned product has no data for, although its label says it. Once someone has checked that, it's fine. */

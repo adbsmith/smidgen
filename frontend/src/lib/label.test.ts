@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { food, nutrients } from '../test-data';
 import type { LabelReading } from '../types';
 import { draftFrom, emptyFood } from './foodForm';
-import { fieldsFor, fillIn, missingOnline } from './label';
+import { atTheThickLine, fillIn, missingOnline, toCheck } from './label';
 
 const reading = (amounts: Record<string, string>, changes: Partial<LabelReading> = {}): LabelReading => ({
-  supplement: false, serving: null, measures: [],
-  nutrients: Object.entries(amounts).map(([key, text]) => ({ key, text, sure: true, without_fiber: null, where: [0, 0, 9, 0, 2] })),
+  supplement: false, serving: null, measures: [], order: Object.keys(amounts),
+  nutrients: Object.entries(amounts).map(([key, text]) => ({ key, text, sure: true, why: null, where: [[[0, 0, 9, 0, 2]]] })),
   ...changes,
 });
-const bars: LabelReading['serving'] = { amount: '2', unit: 'bars', weight: 42, weight_unit: 'g', sure: true, where: null };
+const bars: LabelReading['serving'] = { amount: '2', unit: 'bars', weight: 42, weight_unit: 'g', sure: true, where: [] };
 
 describe('filling in a label', () => {
   it('starts with nothing', () => {
@@ -36,7 +36,7 @@ describe('filling in a label', () => {
   });
 
   it('keeps the size of a serving when the amounts are for 100 grams', () => {
-    const per100 = { amount: '100', unit: 'g', weight: 100, weight_unit: 'g', sure: true, where: null } as const;
+    const per100: LabelReading['serving'] = { amount: '100', unit: 'g', weight: 100, weight_unit: 'g', sure: true, where: [] };
     const measures = [{ label: 'serving (2 biscuits)', weight: 25 }];
     const label = reading({ energy: '435' }, { serving: per100, measures });
     const draft = fillIn(fillIn(emptyFood(), label, nutrients), label, nutrients);
@@ -44,12 +44,26 @@ describe('filling in a label', () => {
   });
 });
 
-it('shows what else is on a label, and only that for a supplement', () => {
-  const [top, bottom] = fieldsFor(false, new Set(['energy', 'polyunsaturated_fat', 'thiamin', 'iron']));
-  expect(top.slice(0, 6)).toEqual(['energy', 'fat', 'saturated_fat', 'trans_fat', 'polyunsaturated_fat', 'cholesterol']);
-  expect(bottom).toEqual(['vitamin_d', 'calcium', 'iron', 'potassium', 'thiamin']);
-  expect(fieldsFor(true, new Set(['zinc', 'vitamin_c', 'energy']))).toEqual([['energy', 'vitamin_c'], ['zinc']]);
-  expect(fieldsFor(true, null)[0]).toContain('vitamin_k');
+describe('what to check after a photo', () => {
+  const order = ['energy', 'fat', 'carbs', 'sodium', 'iron', 'potassium'];
+  const label = (keys: string[]) => reading({}, { order: keys });
+
+  it('is in the order of the label', () => {
+    expect(toCheck([], label(order), emptyFood())).toEqual(order);
+    expect(atTheThickLine(order)).toEqual([['energy', 'fat', 'carbs', 'sodium'], ['iron', 'potassium']]);
+    expect(atTheThickLine(['energy', 'fat'])).toEqual([['energy', 'fat'], []]);
+  });
+
+  it('includes what was filled in before', () => {
+    const draft = emptyFood({ nutrients: { vitamin_c: '9', saturated_fat: '1', fiber: ' ', iron: '2' } });
+    expect(toCheck([], label(order), draft)).toEqual(['energy', 'fat', 'saturated_fat', 'carbs', 'sodium', 'iron', 'potassium', 'vitamin_c']);
+  });
+
+  it('goes on with another photo of the same label', () => {
+    expect(toCheck(['vitamin_a', 'vitamin_c'], label(['calcium', 'zinc']), emptyFood())).toEqual(['vitamin_a', 'vitamin_c', 'calcium', 'zinc']);
+    expect(toCheck(['vitamin_a', 'iron', 'calcium'], label(['vitamin_a', 'vitamin_c', 'calcium', 'zinc']), emptyFood()))
+      .toEqual(['vitamin_a', 'iron', 'vitamin_c', 'calcium', 'zinc']);
+  });
 });
 
 it('knows what a scanned product should have, but doesn’t', () => {

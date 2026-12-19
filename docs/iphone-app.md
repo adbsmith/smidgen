@@ -214,11 +214,13 @@ can read its label. This works on every iPhone with the app.
 1. Fill the picture with the label, and press the button. To use a photo you
    took earlier, close the camera, and press the button next to **Photograph
    the label**.
-1. Check each number. Below it is the line of the label that it was read from.
-   What was hard to read is marked.
-1. Type in the name, and press **Add food**. Then say how much you had.
+1. Check each number against the photo. They're in the order of the label, and
+   next to each one is the line it was read from. The top says what was hard to
+   read, and what wasn't found.
+1. At the end, type in a name, and press **Add food**. Then say how much you
+   had.
 
-![The app offering to photograph the label of an unknown product, reading the label, and each number with its line on the photo](images/iphone-label.png)
+![The app offering to photograph the label of an unknown product, reading the label, and each number next to its line on the photo](images/iphone-label.png)
 
 If a scanned product is known, but something that's on every label is missing,
 the app says what, with a button to photograph the label. That only fills in
@@ -327,9 +329,10 @@ it takes](#log-a-meal-from-a-photo).
 **There's no "Photograph a label".** Update both the server and the app, as in
 [Update it](#update-it). This one needs a new version of each.
 
-**Numbers on a label are missing or wrong.** Photograph it again from closer
-up, without a reflection or a shadow on it. What the second photo shows replaces
-what you have.
+**Numbers on a label are missing or wrong.** Press the camera at the top to
+photograph it again, from closer up and without a reflection or a shadow on it.
+What the second photo shows replaces what you have, and the rest stays. So if a
+label doesn't fit on one photo, take two.
 
 **Siri doesn't know what to do.** Open the app once after you install it, and
 say its name: "Tell Smidgen what I ate".

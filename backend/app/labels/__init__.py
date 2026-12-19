@@ -14,11 +14,15 @@ from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from .facts import Amount, agreement, amounts
+from .order import CANADIAN_LABEL, OTHER_LABEL, US_LABEL, fill_in, in_order, merge
 from .rows import Piece, Row, read_rows, straighten
 from .serving import Serving, find_per_100, find_serving
 from .words import write
 
 Line = tuple[str, list[float]]
+
+# Canada has it next to English
+_FRENCH = re.compile(r"valeur|nutritive|lipides|glucides|teneur")
 
 # How much the rows may still lean after straightening them, the likeliest first
 _LEANS = sorted((step / 125 for step in range(-16, 17)), key=abs)
@@ -33,6 +37,10 @@ class Label:
     # Whether fiber isn't in the carbohydrate, as everywhere but in North America
     fiber_apart: bool
     amounts: dict[str, Amount]
+    # The nutrients from top to bottom
+    order: list[str]
+    # What a label like this has to have
+    usual: tuple[str, ...]
 
     def add(self, other: "Label") -> None:
         """Fill this in, and correct it, with what was read on a second look"""
@@ -43,7 +51,7 @@ class Label:
             elif abs(mine.value - amount.value) <= 0.03 * mine.value:
                 mine.sure = mine.sure or amount.sure
                 if "%" in mine.text:
-                    mine.text, mine.value = amount.text, amount.value
+                    mine.text, mine.value, mine.why = amount.text, amount.value, amount.why
             elif (amount.confirmed, amount.sure) > (mine.confirmed, mine.sure):
                 self.amounts[key] = amount
             elif not mine.confirmed and amount.sure:
@@ -56,6 +64,9 @@ class Label:
             mine.sure = (mine.amount, mine.unit, mine.weight) == (theirs.amount, theirs.unit, theirs.weight)
         self.supplement = self.supplement or other.supplement
         self.per_100 = self.per_100 or other.per_100
+        self.order = merge(self.order, other.order, self.supplement)
+        # US labels have the most, which is also what it looks like if nothing says where it's from
+        self.usual = min(self.usual, other.usual, key=len)
 
 
 def read_label(looks: list[list[Line]]) -> dict[str, Any]:
@@ -76,11 +87,20 @@ def _make_out(lines: list[Line]) -> Label:
     text = "\n".join(row.text for row in rows)
     serving, per_100 = find_serving(rows), find_per_100(rows)
     supplement = bool(re.search(r"supplement\w* fa\w+", text))
+    american = not per_100 and ("%" in text or not re.search(r"\d ?kj\b", text))
+    found = amounts(rows, 100 if per_100 else serving and serving.grams, supplement)
     return Label(
-        supplement=supplement, serving=serving, per_100=per_100,
-        fiber_apart=bool(per_100 or re.search(r"\d ?kj\b", text) and "%" not in text),
-        amounts=amounts(rows, 100 if per_100 else serving and serving.grams, supplement),
+        supplement=supplement, serving=serving, per_100=per_100, fiber_apart=not american,
+        amounts=found, order=in_order(list(found.values()), supplement),
+        usual=() if supplement else _usual(text, american),
     )
+
+
+def _usual(text: str, american: bool) -> tuple[str, ...]:
+    """What has to be on the label of a food like this"""
+    if not american:
+        return OTHER_LABEL
+    return CANADIAN_LABEL if _FRENCH.search(text) else US_LABEL
 
 
 def _straight_rows(pieces: list[Piece]) -> list[Row]:
@@ -98,17 +118,20 @@ def _straight_rows(pieces: list[Piece]) -> list[Row]:
 
 
 def _describe(label: Label) -> dict[str, Any]:
-    serving, measures, without_fiber = label.serving, [], None
+    serving, measures = label.serving, []
     if unit := label.per_100:
         if serving and serving.weight:
             name = f"{serving.amount} {serving.unit}".removeprefix("1 serving")
             measures = [{"label": f"serving ({name})" if name else "serving", "weight": serving.weight}]
         serving = Serving("100", unit, 100, unit)
-    carbs, fiber = label.amounts.get("carbs"), label.amounts.get("fiber")
+    # "Not a significant source of" is the last thing a label says
+    zeros = [key for key in label.order if label.amounts[key].why == "insignificant"]
+    listed = [key for key in label.order if key not in zeros]
+    found = {key: label.amounts[key] for key in (*listed, *zeros)}
+    carbs, fiber = found.get("carbs"), found.get("fiber")
     if label.fiber_apart and carbs and fiber and fiber.value:
         # The app counts it in
-        without_fiber = carbs.text
-        carbs = replace(carbs, text=write(carbs.value + fiber.value))
+        found["carbs"] = replace(carbs, text=write(carbs.value + fiber.value), why="with_fiber")
     return {
         "supplement": label.supplement,
         "serving": serving and {
@@ -116,10 +139,13 @@ def _describe(label: Label) -> dict[str, Any]:
             "weight_unit": serving.weight_unit, "sure": serving.sure, "where": serving.where,
         },
         "measures": measures,
+        # From top to bottom
         "nutrients": [
             {
-                "key": key, "text": (carbs if key == "carbs" else amount).text, "sure": amount.sure,
-                "without_fiber": without_fiber if key == "carbs" else None, "where": amount.where,
-            } for key, amount in label.amounts.items()
+                "key": key, "text": amount.text, "sure": amount.sure, "why": amount.why,
+                "where": [place.where for place in amount.places],
+            } for key, amount in found.items()
         ],
+        # The same, with what should be on it as well, but wasn't found
+        "order": [*fill_in(listed, [key for key in label.usual if key not in zeros]), *zeros] if found else [],
     }

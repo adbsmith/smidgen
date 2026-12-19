@@ -52,6 +52,12 @@ export function useNutrientIndex(): Map<string, Nutrient & { depth: number }> {
   }, [data]);
 }
 
+/** How far to indent a nutrient in a list, which is once for each one in there that it's part of */
+export function depthIn(list: readonly string[], key: string, nutrients: Map<string, Nutrient>): number {
+  const whole = nutrients.get(key)?.parent;
+  return whole ? Number(list.includes(whole)) + depthIn(list, whole, nutrients) : 0;
+}
+
 export interface Standing {
   /** Share of the target, or of the limit if there's only that. Null if there's neither. */
   percent: number | null;

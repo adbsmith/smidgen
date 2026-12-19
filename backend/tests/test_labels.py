@@ -64,6 +64,11 @@ def texts(result):
     return {item["key"]: item["text"] for item in result["nutrients"]}
 
 
+def reasons(result):
+    """Why some numbers aren't the ones on the label"""
+    return {item["key"]: item["why"] for item in result["nutrients"] if item["why"]}
+
+
 def unsure(result):
     return {item["key"] for item in result["nutrients"] if not item["sure"]}
 
@@ -205,8 +210,7 @@ Salt\t0.82g\t0.10g
         "energy": "435", "fat": "15.5", "saturated_fat": "4.9", "carbs": "69.4", "sugars": "15.9", "fiber": "9.2",
         "protein": "9.6", "sodium": "328",
     }
-    carbs = next(item for item in result["nutrients"] if item["key"] == "carbs")
-    assert carbs["without_fiber"] == "60.2", "only US labels count the fiber in"
+    assert reasons(result) == {"carbs": "with_fiber", "sodium": "salt"}, "only US labels count the fiber in"
     assert size(result) == ("100", "g", 100, "g")
     assert result["measures"] == [{"label": "serving (2 biscuits)", "weight": 25}]
 
@@ -253,8 +257,9 @@ Protein 0g
 Not a significant source of saturated fat, trans fat,
 cholesterol, sodium, added sugars, and vitamin D.
 """)
-    zeros = {key for key, text in texts(result).items() if text == "0"}
-    assert zeros == {"protein", "saturated_fat", "trans_fat", "cholesterol", "sodium", "added_sugars", "vitamin_d"}
+    zeros = [key for key, text in texts(result).items() if text == "0"]
+    assert zeros == ["protein", "saturated_fat", "trans_fat", "cholesterol", "sodium", "added_sugars", "vitamin_d"]
+    assert reasons(result) == dict.fromkeys(zeros[1:], "insignificant")
 
 
 def test_percentages_from_before_2020_were_of_something_else():
@@ -269,6 +274,73 @@ Vitamin A\t10%
 Calcium\t10%
 """)
     assert texts(result) == {"energy": "110", "fat": "1", "sodium": "200", "vitamin_a": "150", "calcium": "100"}
+    assert reasons(result) == dict.fromkeys(("vitamin_a", "calcium"), "old_percentage")
+
+
+# --- The order ---
+
+def test_the_label_decides_the_order():
+    assert list(texts(make_out(FOOD))) == list(AMOUNTS)
+    other = FOOD.replace("Sodium 160mg\t7%\n", "").replace("Iron 8mg", "Sodium 160mg\t7%\nIron 8mg")
+    assert list(texts(make_out(other)))[-4:] == ["calcium", "sodium", "iron", "potassium"]
+
+
+@pytest.mark.parametrize("label, order", [
+    ("""
+Nutrition\tTotal Fat 11g\t14%\tTotal Carb. 22g\t8%
+Facts\tSat. Fat 4g\t20%\tFiber 1g\t4%
+10 servings\tTrans Fat 0g\t\tTotal Sugars 21g
+Calories\tCholest. 5mg\t2%\tIncl. 19g Added Sugars 38%
+200\tSodium 15mg\t1%\tProtein 2g
+per serving\tVit. D 0mcg 0% • Calcium 40mg 4% • Iron 1mg 6%
+""", "energy fat saturated_fat trans_fat cholesterol sodium carbs fiber sugars added_sugars protein vitamin_d calcium iron"),
+    ("""
+Supplement Facts
+Serving Size 1 Tablet
+Amount Per Serving\t% DV\tAmount Per Serving\t% DV
+Vitamin A 900 mcg\t100%\tZinc 11 mg\t100%
+Vitamin C 90 mg\t100%\tCopper 0.9 mg\t100%
+Vitamin E 15 mg\t100%\tManganese 2.3 mg\t100%
+Niacin 16 mg\t100%\tSodium 10 mg\t<1%
+""", "vitamin_a vitamin_c vitamin_e niacin zinc copper manganese sodium"),
+    ("""
+Nutrition Facts
+Calories 110
+Total Fat 1g\t1%
+Protein 3g
+Vitamin D 2mcg 10%\t• Calcium 130mg 10%
+Iron 8mg 45%\t• Potassium 190mg 4%
+Vitamin C 10%\t• Thiamin 20%
+""", "energy fat protein vitamin_d calcium iron potassium vitamin_c thiamin"),
+], ids=["calories next to two columns", "two columns", "next to each other"])
+def test_labels_with_columns(label, order):
+    assert list(texts(make_out(label, column=300))) == order.split()
+
+
+def test_what_is_missing_has_its_place():
+    without = FOOD.replace("Trans Fat 0g\n", "").replace("Iron 8mg\t45%\n", "")
+    result = make_out(without)
+    assert not {"trans_fat", "iron"} & set(texts(result))
+    assert result["order"] == list(AMOUNTS)
+    zeros = make_out(FOOD.replace("Dietary Fiber 4g\t14%\n", "").replace("Vitamin D 2mcg\t10%\n", "") + "Not a significant source of fiber.")
+    assert zeros["order"][10:] == ["vitamin_d", "calcium", "iron", "potassium", "fiber"], "it's still in the usual place"
+
+    canadian = make_out("""
+Nutrition Facts / Valeur nutritive
+Calories 120
+Fat / Lipides 3.5 g\t5 %
+Carbohydrate / Glucides 20 g
+Protein / Protéines 3 g
+Sodium 50 mg\t2 %
+""")
+    assert canadian["order"] == [
+        "energy", "fat", "saturated_fat", "trans_fat", "carbs", "fiber", "sugars", "protein", "cholesterol", "sodium",
+        "potassium", "calcium", "iron",
+    ]
+    british = make_out("Nutrition\tper 100g\nEnergy\t1820kJ\nFat\t15.5g\nCarbohydrate\t60.2g\nProtein\t9.6g")
+    assert british["order"] == ["energy", "fat", "saturated_fat", "carbs", "sugars", "protein", "sodium"]
+    supplement = make_out("Supplement Facts\nServing Size 1 Tablet\nVitamin C 90 mg\t100%\nZinc 11 mg\t100%")
+    assert supplement["order"] == ["vitamin_c", "zinc"], "they can have anything"
 
 
 # --- What goes wrong ---
@@ -319,6 +391,8 @@ def test_what_can_not_be_told_is_not_sure(label, misread, key, text):
 
 @pytest.mark.parametrize("lines, amounts, hard_to_read", [
     ("Vitamin B -6\t5 mg\t294%\nVitamin Brz (as cyanocobalamin)\t25 mcg\t1.042%", {"vitamin_b6": "5", "vitamin_b12": "25"}, ""),
+    ("Vitamin D-3 (as cholecalciferol)\t25 mcg\t125%", {"vitamin_d": "25"}, ""),
+    ("Ingredients: gelatin, vitamin D3, vitamin K2.", {}, ""),
     # What's in parentheses doesn't count, unless it's all there is
     ("Niacin (as niacinamide and\ninositol hexanicotinate)\t20 mg\t125%", {"niacin": "20"}, ""),
     ("(Vitamin B-2)\t1.7 mg\t131%", {"riboflavin": "1.7"}, ""),
@@ -344,12 +418,34 @@ def test_a_second_look_fills_the_gaps():
     second = FOOD.replace("2/3 cup (55g)", "2/3 oup").replace("Potassium 235mg\t6%", "").replace("Iron 8mg", "Iron 3mg")
     result = read_label([photo(first), photo(second)])
     assert texts(result) == {**AMOUNTS, "sugars": "17"}
+    assert list(texts(result)) == list(AMOUNTS), "they're filled where they are on the label"
     assert unsure(result) == {"sugars"}, "the two don't agree, and nothing says which is right"
     assert size(result) == ("2/3", "cup", 55, "g")
 
 
+def test_why_it_is_another_number():
+    result = make_out("""
+Supplement Facts
+Serving Size 2 Softgels
+Amount Per Serving\t% Daily Value
+Energy\t100 kJ
+Cholesterol less than 5 mg\t<2%
+Vitamin D3\t2,000 IU\t250%
+Vitamin E\t30 IU\t90%
+EPA (Eicosapentaenoic Acid)\t360 mg
+DHA (Docosahexaenoic Acid)\t240 mg
+""")
+    amounts = texts(result)
+    assert {key: amounts[key] for key in reasons(result)} == {
+        "energy": "24", "cholesterol": "2.5", "vitamin_e": "13.5", "epa_dha": "600", "omega_3": "0.6",
+    }
+    assert reasons(result) == {
+        "energy": "kilojoules", "cholesterol": "less_than", "vitamin_e": "iu", "epa_dha": "added_up", "omega_3": "added_up",
+    }
+
+
 def test_no_label():
-    nothing = {"supplement": False, "serving": None, "measures": [], "nutrients": []}
+    nothing = {"supplement": False, "serving": None, "measures": [], "nutrients": [], "order": []}
     assert read_label([[]]) == nothing
     assert make_out("INGREDIENTS: WHEAT FLOUR, NIACIN, REDUCED IRON,\nCONTAINS 2% OR LESS OF SALT. BEST BY 12 2026") == nothing
 
@@ -371,11 +467,48 @@ def test_serving_sizes(text, expected):
     assert size(change(("2/3 cup (55g)", text))) == expected
 
 
+def places(label, **layout):
+    """Where things are on the photo: x of both ends, and which row they're in"""
+    def rows(where):
+        return [[(x1, x2, (y - 50) / 32) for x1, y, x2, _, _ in line] for line in where]
+    result = make_out(label, **layout)
+    return {"serving": rows(result["serving"]["where"]), **{n["key"]: rows(n["where"]) for n in result["nutrients"]}}
+
+
 def test_where_each_amount_is():
-    places = {item["key"]: item["where"] for item in make_out(FOOD)["nutrients"]}
-    # From the start of the name to the end of the amount, halfway up the letters
-    assert places["fat"] == [40, 242, 160, 242, 20]
-    assert places["energy"] == [40, 178, 640, 178, 20]
+    assert make_out(FOOD)["nutrients"][0]["where"] == [[[40, 178, 120, 178, 20], [610, 178, 640, 178, 20]]]
+    found = places(FOOD)
+    assert found["serving"] == [[(40, 160, 2), (510, 640, 2)]], "the name, and the amount"
+    assert found["fat"] == [[(40, 140, 6), (128, 160, 6)]], "with something to spare in the middle of a line"
+
+
+def test_what_is_on_more_than_one_line():
+    found = places("""
+Supplement Facts
+Serving size
+2 softgels
+Calories
+15
+EPA (Eicosapentaenoic Acid)\t360 mg
+DHA (Docosahexaenoic Acid)\t240 mg
+Vitamin E (as d-alpha tocopherol)
+15 mg\t100%
+""")
+    assert found["serving"] == [[(40, 160, 1)], [(40, 140, 2)]]
+    assert found["energy"] == [[(40, 120, 3)], [(40, 60, 4)]]
+    assert found["epa_dha"] == [[(40, 310, 5), (580, 640, 5)], [(40, 300, 6), (580, 640, 6)]]
+    assert found["vitamin_e"] == [[(40, 130, 7)], [(40, 90, 8)]]
+
+
+def test_what_was_left_out_of_a_line():
+    found = places("""
+Supplement Facts
+Serving size 1 tablet
+Vitamin C (as ascorbic acid) 90 mg (with rose hips) 100%
+Vitamin D (as cholecalciferol)\t20 mcg (800 IU) 100%
+""")
+    assert found["vitamin_c"] == [[(40, 330, 2), (318, 380, 2)]]
+    assert found["vitamin_d"] == [[(40, 340, 3), (440, 500, 3)]]
 
 
 # --- Real ones ---
@@ -387,6 +520,7 @@ REAL = json.loads((Path(__file__).parent / "data" / "labels.json").read_text())
 def test_real_labels(label):
     result = read_label([[(text, corners) for text, *corners in look] for look in label["looks"]])
     assert texts(result) == label["amounts"]
+    assert list(texts(result)) == list(label["amounts"]), "in the label's order"
     assert unsure(result) == set(label["unsure"])
     assert size(result) == (label["size"] and tuple(label["size"]))
 

@@ -1,21 +1,22 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { readLabel, useCanReadLabels, useDeleteFood, useFood, useSaveFood } from '../api';
 import { Dialog } from '../components/Dialog';
-import { LabelLine, LabelPhoto, PhotographLabel } from '../components/LabelPhoto';
+import { Basics, Measures, NutrientField, Serving, type Seen } from '../components/FoodFields';
+import { LabelPhotos, PhotographAgain, PhotographLabel } from '../components/LabelPhoto';
 import { LeaveDialog } from '../components/LeaveDialog';
 import { useToast } from '../components/Toast';
-import { Button, Checkbox, ErrorNote, IconButton, Input, Loading, PageHeader, TextField, cx } from '../components/ui';
+import { Button, Checkbox, ErrorNote, Loading, PageHeader, cx } from '../components/ui';
 import { today } from '../lib/dates';
 import {
   caloriesDisagree, draftFrom, emptyFood, parseNutrient, readFood, type FoodDraft, type FoodErrors,
 } from '../lib/foodForm';
 import { listText, nutrientInText, round } from '../lib/format';
 import type { LabelPhoto as Photo } from '../lib/iphone';
-import { fieldsFor, fillIn } from '../lib/label';
-import { INDENT, LABEL_SECTIONS, useNutrientIndex } from '../lib/nutrients';
+import { ON_A_SUPPLEMENT, ON_THE_LABEL, atTheThickLine, fillIn, toCheck } from '../lib/label';
+import { LABEL_SECTIONS, depthIn, useNutrientIndex } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
 import { useUnsaved } from '../lib/useUnsaved';
 import { SECTIONS, type BarcodeResult, type Food, type LabelReading, type Meal, type Nutrients } from '../types';
@@ -60,7 +61,17 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   const [params] = useSearchParams();
   const { params: overlay, open, close } = useOverlay();
   const { blocker, letGo } = useUnsaved(draft !== start);
-  const label = useLabel((reading) => setDraft((current) => fillIn(current, reading, nutrients)), params.get('label') === 'photo');
+  // After a photo of the label, the form is for checking it: what's on it comes first, in its order
+  const [listed, setListed] = useState<string[]>([]);
+  const label = useLabel((reading) => {
+    setListed(toCheck(listed, reading, draft));
+    setDraft((current) => fillIn(current, reading, nutrients));
+  }, params.get('label') === 'photo');
+  const checking = label.photos.length > 0;
+
+  // What isn't filled in right can be far from the button that was just pressed
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [errors]);
 
   const set = (changes: Partial<FoodDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const setNutrient = (key: string, text: string) =>
@@ -97,114 +108,72 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   ) as Nutrients;
   const expected = caloriesDisagree(typed);
   const serving = [draft.servingAmount, draft.servingUnit].join(' ').trim() || 'serving';
-  const row = (key: string) => (
+  const row = (key: string, _: number, list: string[]) => (
     <NutrientField
-      key={key} nutrient={nutrients.get(key)!} value={draft.nutrients[key] ?? ''} error={errors.nutrients[key]}
-      seen={label.found.get(key)} onChange={(text) => setNutrient(key, text)}
+      key={key} nutrient={nutrients.get(key)!} depth={depthIn(list, key, nutrients)} value={draft.nutrients[key] ?? ''}
+      error={errors.nutrients[key]} seen={seen(key)} onChange={(text) => setNutrient(key, text)}
     />
   );
-  const [top, bottom] = fieldsFor(draft.supplement, label.photo && new Set(label.found.keys()))
+  // What to show right away, above and below the label's thick line
+  const groups = (checking ? (draft.supplement ? [listed] : atTheThickLine(listed)) : draft.supplement ? ON_A_SUPPLEMENT : ON_THE_LABEL)
     .map((keys) => keys.filter((key) => nutrients.has(key)));
-  const listed = new Set([...top!, ...bottom!]);
+  const shown = new Set(groups.flat());
   const rest = LABEL_SECTIONS.map(({ title, keys }) => ({
     title: title ?? (draft.supplement ? 'Calories, fat, carbohydrate, and protein' : 'More about fat and carbohydrate'),
-    keys: (title === null ? ['energy', ...keys] : keys).filter((key) => !listed.has(key) && nutrients.has(key)),
+    keys: (title === null ? ['energy', ...keys] : keys).filter((key) => !shown.has(key) && nutrients.has(key)),
   })).filter(({ keys }) => keys.length);
+  function seen(key: string): Seen {
+    return checking ? label.found.get(key) ?? (shown.has(key) ? null : undefined) : undefined;
+  }
   const hasErrors = !!(errors.name || errors.serving || errors.measures || Object.keys(errors.nutrients).length);
-  // A supplement only lists what it has
-  const notFound = label.photo && !draft.supplement ? [...listed].filter((key) => !draft.nutrients[key]?.trim()) : [];
 
+  const basics = <Basics draft={draft} set={set} error={errors.name} autoFocus={!food && !checking} photo={checking} />;
   return (
-    <form onSubmit={submit} noValidate className="max-w-xl">
-      <PageHeader title={`${food ? 'Change' : 'New'} ${draft.supplement ? 'supplement' : 'food'}`} />
+    <form ref={form} onSubmit={submit} noValidate className="max-w-xl">
+      <PageHeader title={checking ? 'Check the label' : `${food ? 'Change' : 'New'} ${draft.supplement ? 'supplement' : 'food'}`}>
+        {checking && <PhotographAgain busy={label.busy} onTake={label.take} />}
+      </PageHeader>
+      {checking && start.name && <p className="-mt-2 mb-4 font-bold">{start.name}</p>}
       <div className="space-y-4">
-        {label.canRead && <PhotographLabel again={!!label.photo} busy={label.busy} error={label.error} onTake={label.take} />}
-        {label.photo && (
-          <p role="status" className="bg-wash p-3">
-            Check each number below against its line on the photo.
-            {notFound.length > 0 && (
-              <> Nothing was found for {listText(notFound.map((key) => nutrientInText(nutrients.get(key)!.name)))}, so look for
-                {notFound.length > 1 ? ' those' : ' that'} on the label.</>
-            )}
-          </p>
+        <ErrorNote error={label.error} />
+        {checking ? (
+          <>
+            <LabelPhotos photos={label.photos} />
+            <WhatToCheck keys={[...shown]} found={label.found} usual={label.usual} />
+          </>
+        ) : (
+          <>
+            {label.canRead && <PhotographLabel busy={label.busy} onTake={label.take} />}
+            {basics}
+          </>
         )}
-        {label.photo && <LabelPhoto {...label.photo} />}
-        <TextField label="Name" value={draft.name} error={errors.name} onChange={(event) => set({ name: event.target.value })} autoFocus={!food} maxLength={200} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Brand" value={draft.brand} onChange={(event) => set({ brand: event.target.value })} maxLength={200} />
-          <TextField label="Barcode" value={draft.barcode} onChange={(event) => set({ barcode: event.target.value })} inputMode="numeric" autoComplete="off" maxLength={20} />
-        </div>
-        <Checkbox
-          label="This is a supplement" checked={draft.supplement} onChange={(event) => set({ supplement: event.target.checked })}
-          hint="Vitamins, fish oil, and the like. They get their own section in the diary."
-        />
       </div>
 
-      <div className="mt-8 border border-ink p-3">
+      <div className={cx(checking ? 'my-6' : 'mt-8', 'border border-ink p-3')}>
         <div className="@container">
           <h2 className={cx('leading-none font-black tracking-[-0.02em] whitespace-nowrap', draft.supplement ? 'text-[11.6cqw]' : 'text-[13.9cqw]')}>
             {draft.supplement ? 'Supplement Facts' : 'Nutrition Facts'}
           </h2>
         </div>
-        <div className="rule-thin mt-2 pt-2 pb-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <p className="mb-1 font-bold">Serving size</p>
-              <div className="flex gap-2">
-                <Input
-                  aria-label="Serving size, amount" value={draft.servingAmount} inputMode="decimal" autoComplete="off"
-                  onChange={(event) => set({ servingAmount: event.target.value })} className="w-20"
-                />
-                <Input
-                  aria-label="Serving size, unit" value={draft.servingUnit} autoComplete="off" maxLength={100}
-                  onChange={(event) => set({ servingUnit: event.target.value })} className="min-w-0 flex-1"
-                />
-              </div>
-            </div>
-            {(!draft.supplement || draft.weight) && (
-              <div>
-                <p className="mb-1 font-bold">Weight of that</p>
-                <div className="flex gap-2">
-                  <Input
-                    aria-label="Weight of a serving" value={draft.weight} inputMode="decimal" autoComplete="off"
-                    onChange={(event) => set({ weight: event.target.value })} className="min-w-0 flex-1"
-                  />
-                  <select
-                    aria-label="Weight unit" value={draft.weightUnit} className="field w-20 shrink-0"
-                    onChange={(event) => set({ weightUnit: event.target.value as 'g' | 'ml' })}
-                  >
-                    <option>g</option>
-                    <option>ml</option>
-                  </select>
-                </div>
-              </div>
-            )}
-          </div>
-          {label.serving?.where && <LabelLine where={label.serving.where} />}
-          {label.serving && !label.serving.sure && <p className="text-sm font-bold">{HARD_TO_READ}</p>}
-          {errors.serving && <p role="alert" className="mt-1 text-sm font-bold text-over">{errors.serving}</p>}
-          <p className="mt-1.5 text-sm text-quiet">
-            {draft.supplement
-              ? 'Write it like the label, such as 1 softgel or 2 gummies.'
-              : 'Write it like the label: 2 cookies, 30 g. Without a weight, you can only log it by the serving.'}
-          </p>
-        </div>
+        <Serving draft={draft} set={set} error={errors.serving} seen={checking ? label.serving : undefined} />
         <div className="rule-thick pt-1.5">
-          <p className="text-sm font-extrabold">Amount per {serving}</p>
-          <p className="mb-1 text-sm text-quiet">
-            For vitamins and minerals, you can type the percentage from the label, like 15%
-            {draft.supplement && ', or an amount in IU, like 2000 IU'}. Leave out what the label doesn’t say.
-          </p>
-          <ul>{top!.map(row)}</ul>
-          <ul className="rule-thick">{bottom!.map(row)}</ul>
+          <p className="mb-1 text-sm font-extrabold">Amount per {serving}</p>
+          {!checking && (
+            <p className="mb-1 text-sm text-quiet">
+              For vitamins and minerals, you can type the percentage from the label, like 15%
+              {draft.supplement && ', or an amount in IU, like 2000 IU'}. Leave out what the label doesn’t say.
+            </p>
+          )}
+          {groups.map((keys, index) => keys.length > 0 && <ul key={index} className={cx(index > 0 && 'rule-thick')}>{keys.map(row)}</ul>)}
           {expected !== null && (
             <p role="status" className="my-2 bg-wash p-3 text-sm">
               The protein, carbohydrate, and fat come to about {round(expected)} calories. Check that the numbers are right.
             </p>
           )}
-          <details className="rule-medium" open={Object.keys(errors.nutrients).some((key) => !listed.has(key)) || undefined}>
+          <details className="rule-medium" open={Object.keys(errors.nutrients).some((key) => !shown.has(key)) || undefined}>
             <summary className="py-2 font-extrabold text-berry">
-              {draft.supplement ? 'Calories, amino acids, and others' : 'More vitamins, minerals, and others'}
+              {checking ? 'Something else on the label'
+                : draft.supplement ? 'Calories, amino acids, and others' : 'More vitamins, minerals, and others'}
             </summary>
             {rest.map(({ title, keys }) => (
               <section key={title} className="mb-3">
@@ -216,9 +185,10 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
         </div>
       </div>
 
-      <Measures draft={draft} set={set} error={errors.measures} />
+      {checking && basics}
+      <Measures draft={draft} set={set} error={errors.measures} photo={checking} />
 
-      <div className="rule-medium mt-8 space-y-4 pt-4">
+      <div className={cx('rule-medium space-y-4 pt-4', checking ? 'mt-5' : 'mt-8')}>
         {food && (
           <Checkbox
             label="Also correct it where it’s already logged" checked={fixDiary} onChange={(event) => setFixDiary(event.target.checked)}
@@ -240,15 +210,33 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   );
 }
 
-type Seen = LabelReading['nutrients'][number];
-const HARD_TO_READ = 'This was hard to read, so check it.';
+/** Says what to look at after a photo of a label */
+function WhatToCheck({ keys, found, usual }: {
+  keys: string[];
+  found: Map<string, NonNullable<Seen>>;
+  /** What's on every label like this one */
+  usual: readonly string[];
+}) {
+  const nutrients = useNutrientIndex();
+  const list = (title: string, some: string[]) => some.length > 0 && (
+    <p><b>{title}</b> {listText(some.map((key) => nutrientInText(nutrients.get(key)!.name)))}</p>
+  );
+  return (
+    <div role="status" className="space-y-1 bg-wash p-3">
+      <p>Check each number against the photo.</p>
+      {list('Hard to read:', keys.filter((key) => found.get(key)?.sure === false))}
+      {list('Not found:', keys.filter((key) => !found.has(key) && usual.includes(key)))}
+    </div>
+  );
+}
 
 /** Photographs labels for a form, and remembers what was found where */
 function useLabel(onRead: (reading: LabelReading) => void, openNow: boolean) {
   const canRead = useCanReadLabels();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [last, setLast] = useState<{ photo: Photo; reading: LabelReading } | null>(null);
+  // There can be more than one, for a label that goes around a bottle
+  const [taken, setTaken] = useState<{ photo: Photo; reading: LabelReading }[]>([]);
   const latest = useRef(onRead);
   useEffect(() => {
     latest.current = onRead;
@@ -260,7 +248,7 @@ function useLabel(onRead: (reading: LabelReading) => void, openNow: boolean) {
     try {
       const result = await readLabel(from);
       if (result) {
-        setLast(result);
+        setTaken((before) => [...before, result]);
         latest.current(result.reading);
       }
     } catch (problem) {
@@ -280,76 +268,11 @@ function useLabel(onRead: (reading: LabelReading) => void, openNow: boolean) {
 
   return {
     canRead, busy, error, take,
-    photo: last?.photo ?? null,
-    serving: last?.reading.serving ?? null,
-    found: new Map<string, Seen>(last?.reading.nutrients.map((nutrient) => [nutrient.key, nutrient])),
+    photos: taken.map(({ photo }) => photo),
+    serving: taken.flatMap(({ reading }, photo) => (reading.serving ? [{ ...reading.serving, photo }] : [])).at(-1) ?? null,
+    found: new Map(taken.flatMap(({ reading }, photo) => reading.nutrients.map((nutrient) => [nutrient.key, { ...nutrient, photo }]))),
+    usual: taken.flatMap(({ reading }) => reading.order),
   };
-}
-
-function NutrientField({ nutrient, value, error, seen, onChange }: {
-  nutrient: { key: string; name: string; unit: string; depth: number };
-  value: string;
-  error?: string;
-  /** Where it is on the photo of the label */
-  seen?: Seen;
-  onChange: (text: string) => void;
-}) {
-  const id = `nutrient-${nutrient.key}`;
-  const main = ['energy', 'fat', 'carbs', 'protein'].includes(nutrient.key);
-  // Once someone has changed it, they've checked it
-  const unsure = seen && !seen.sure && value === seen.text;
-  const hint = unsure ? HARD_TO_READ
-    : seen?.without_fiber && value === seen.text ? `The label’s ${seen.without_fiber} g leaves out the fiber, which US labels count.` : null;
-  return (
-    <li className={cx('rule-thin py-1', unsure && 'bg-wash')}>
-      <div className="flex items-center gap-3">
-        <label htmlFor={id} className={cx('flex-1', main && 'font-extrabold', INDENT[nutrient.depth])}>
-          {nutrient.key === 'energy' ? 'Calories' : nutrient.name}
-        </label>
-        <div className="relative w-32">
-          <input
-            id={id} value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" autoComplete="off"
-            aria-invalid={!!error} aria-describedby={cx(hint && `${id}-hint`, error && `${id}-error`) || undefined}
-            className="field min-h-10 pr-12 text-right"
-          />
-          <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-quiet">
-            {/%|iu$/i.test(value.trim()) ? '' : nutrient.unit}
-          </span>
-        </div>
-      </div>
-      {seen && <LabelLine where={seen.where} />}
-      {hint && <p id={`${id}-hint`} className={cx('text-sm', unsure ? 'font-bold' : 'text-quiet')}>{hint}</p>}
-      {error && <p id={`${id}-error`} className="text-right text-sm font-bold text-over">{error}</p>}
-    </li>
-  );
-}
-
-/** Other ways to measure a food, beyond the serving on its label */
-function Measures({ draft, set, error }: { draft: FoodDraft; set: (changes: Partial<FoodDraft>) => void; error?: string }) {
-  const { measures, weightUnit } = draft;
-  const change = (index: number, changes: Partial<FoodDraft['measures'][number]>) =>
-    set({ measures: measures.map((measure, i) => (i === index ? { ...measure, ...changes } : measure)) });
-  if (!draft.weight.trim()) return null;
-  return (
-    <fieldset className="rule-medium mt-8 pt-2">
-      <legend className="sr-only">Other measures</legend>
-      <h2 className="text-xl">Other measures</h2>
-      <p className="mb-3 text-quiet">For logging it another way, such as a slice, a cup, or the whole package.</p>
-      <ul className="space-y-2">
-        {measures.map((measure, index) => (
-          <li key={index} className="flex items-end gap-2">
-            <TextField label="One" aria-label="Measure" value={measure.label} onChange={(event) => change(index, { label: event.target.value })} className="flex-1" maxLength={100} />
-            <TextField label="Weighs" aria-label={`Weight of one ${measure.label}`} unit={weightUnit} value={measure.weight} onChange={(event) => change(index, { weight: event.target.value })} inputMode="decimal" className="w-32" />
-            <IconButton icon={Trash2} label="Remove this measure" onClick={() => set({ measures: measures.filter((_, i) => i !== index) })} />
-          </li>
-        ))}
-      </ul>
-      {error && <p role="alert" className="mt-1 text-sm font-bold text-over">{error}</p>}
-      <Button look="quiet" icon={Plus} className="-ml-4" onClick={() => set({ measures: [...measures, { label: '', weight: '' }] })}>
-        Add a measure
-      </Button>
-    </fieldset>
-  );
 }
 
 function DeleteFood({ food, onClose, onDeleted }: { food: Food; onClose: () => void; onDeleted: () => void }) {

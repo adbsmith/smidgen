@@ -12,8 +12,10 @@ on:
       - backend/app/routes/phone.py
       - backend/app/sources/phone_health.py
       - frontend/src/lib/iphone.ts
+      - frontend/src/components/FoodFields.tsx
       - frontend/src/components/LabelPhoto.tsx
       - frontend/src/pages/CheckMeal.tsx
+      - frontend/src/pages/FoodEditor.tsx
       - .github/workflows/iphone.yml
   pull_request:
     branches: [main]
