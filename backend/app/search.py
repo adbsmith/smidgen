@@ -44,11 +44,13 @@ USUALLY_RAW = ("Fruits", "Vegetables", "Nut and Seed")
 USUALLY_COOKED = ("Beef", "Pork", "Poultry", "Lamb", "Finfish", "Cereal Grains", "Legumes")
 
 _CAPITALS = re.compile(r"\b[A-Z][A-Z'.&]{2,}\b")
+_SURVEY_PARTS = re.compile(r",| (?:with|on|in|from|made) ")
 _WORD = re.compile(r"[^\W_]+(?:'[a-z]+)?", re.UNICODE)
 
 
 def words(text_: str) -> list[str]:
-    return _WORD.findall(text_.lower())
+    # Phones type ’ instead of '
+    return _WORD.findall(text_.lower().replace("’", "'"))
 
 
 @lru_cache(maxsize=20_000)
@@ -57,6 +59,8 @@ def singular(word: str) -> str:
     if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"
     if len(word) > 4 and word.endswith(("oes", "ches", "shes", "sses", "xes")):
+        return word[:-2]
+    if word.endswith("'s"):
         return word[:-2]
     if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
         return word[:-1]
@@ -83,6 +87,13 @@ def common_foods(cooking: bool = False) -> dict[str, str]:
     }
 
 
+@lru_cache(maxsize=1)
+def stand_ins() -> frozenset[str]:
+    """Everyday names for something USDA doesn't have, which lead to the closest thing it does have"""
+    entries = json.loads(COMMON_FOODS.read_text())
+    return frozenset(normalize(name) for entry in entries if entry.get("close") for name in entry["names"])
+
+
 @dataclass
 class Candidate:
     """What the ranking needs to know about a food, so it needn't load all of it."""
@@ -99,7 +110,8 @@ class Candidate:
 
 def _fts_query(query: str, operator: str) -> Optional[str]:
     """A safe full-text query. Every word can be the start of a longer one."""
-    terms = [f'"{word}"*' for word in words(query)]
+    # "General Tso's chicken" is "General Tso chicken" to the USDA
+    terms = [f'"{word.removesuffix("'s")}"*' for word in words(query)]
     return f" {operator} ".join(terms) if terms else None
 
 
@@ -109,7 +121,10 @@ def _matches(term: str, word: str) -> bool:
 
 def score(query_words: list[str], food: Candidate, cooking: bool = False) -> float:
     """How likely a food is to be what someone typed. Higher is better."""
-    parts = [[singular(w) for w in words(part)] for part in food.name.split(",")]
+    in_survey = (food.source_ref or "").startswith("survey:")
+    # The survey has names such as "Egg sandwich on white bread", which isn't what "white bread" means
+    pieces = _SURVEY_PARTS.split(food.name) if in_survey else food.name.split(",")
+    parts = [[singular(w) for w in words(part)] for part in pieces]
     parts = [part for part in parts if part]
     if not parts:
         return 0
@@ -152,6 +167,9 @@ def score(query_words: list[str], food: Candidate, cooking: bool = False) -> flo
         result -= 0.12
         result -= UNLIKELY.get(word, 0)
 
+    if cooking and in_survey:
+        # Dishes don't go into recipes, as a rule
+        result -= 5
     if food.source == "usda":
         # Brand and restaurant names are in capitals
         brand = {singular(word.lower()) for word in _CAPITALS.findall(food.name)}
@@ -197,12 +215,14 @@ _FIND = """
 """
 
 
-def _candidates(db: Session, query: str, sources: Optional[list[str]]) -> list[Candidate]:
-    """Foods with all of the words, or with some of them if there are none."""
+def find_candidates(
+    db: Session, query: str, sources: Optional[list[str]] = None, all_words: bool = False
+) -> list[Candidate]:
+    """Foods with all of the words, or with some of them if there are none and that's fine."""
     statement = text(_FIND.format(sources="AND source IN :sources" if sources else ""))
     if sources:
         statement = statement.bindparams(bindparam("sources", sources, expanding=True))
-    for operator in ("AND", "OR"):
+    for operator in ("AND",) if all_words else ("AND", "OR"):
         rows = db.execute(statement, {"query": _fts_query(query, operator)}).all()
         if rows:
             return [Candidate(*row) for row in rows]
@@ -224,7 +244,7 @@ def rank_foods(
     used = usage(db, user_id) if user_id else {}
     everyday = common_foods(cooking).get(" ".join(query_words))
     ranked = []
-    for food in _candidates(db, query, sources):
+    for food in find_candidates(db, query, sources):
         points = score(query_words, food, cooking)
         good_match = points >= 10
         if everyday and food.source_ref == everyday:

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.models import Food
 from app.sources import usda
 
-from .conftest import FOUNDATION_FOODS, SR_FOODS, make_usda_zip
+from .conftest import FOUNDATION_FOODS, SR_FOODS, make_survey_zip, make_usda_zip
 
 
 @pytest.fixture
@@ -97,6 +97,41 @@ def test_loading_again_keeps_ids_and_hides_what_is_gone(session, foods, tmp_path
     assert usda.foods_state(session)["version"] == "new"
 
 
+# --- The survey, which has dishes ---
+
+@pytest.fixture
+def survey(tmp_path):
+    return {food["name"]: food for food in usda.read_zip(make_survey_zip(tmp_path / "survey.zip"))}
+
+
+def test_dishes_have_plain_names(survey):
+    assert survey["Pad Thai"]["ref"] == "survey:58137210", "instead of NFS, for “not further specified”"
+    assert survey["Pad Thai"]["nutrients"] == {"energy": 154, "protein": 8.13, "fat": 7.5, "carbs": 14.4}
+    assert survey["Burrito"]["aliases"] == "chimichanga", "the others say nothing"
+    assert len(survey) == 13, "nothing for babies, nothing twice, and nothing without calories"
+
+
+@pytest.mark.parametrize("name, servings", [
+    # The weight that people usually have is the same as one of the measures
+    ("Burrito", [("medium", 270, 1), ("small", 160, 1), ("large", 330, 1), ("burrito", 270, 1), ("cup", 175, 1)]),
+    # It's a number of them
+    ("Sushi roll, California", [("piece", 30, 6), ("cup", 150, 1)]),
+    ("Tea, iced, brewed, black, pre-sweetened with sugar", [
+        ("fl oz", 31, 12), ("fl oz (no ice)", 31, 1), ("medium drink", 512, 1),
+    ]),
+    ("Haupia", [("cup", 213, 0.5), ("slice", 23, 1)]),
+    # It's none of them
+    ("Antipasto", [("typical serving", 100, 1), ("cup", 180, 1)]),
+])
+def test_a_usual_amount_comes_first(survey, name, servings):
+    assert [(s["label"], s["grams"], s.get("amount", 1)) for s in survey[name]["servings"]] == servings
+
+
+def test_survey_leaves_out_what_other_files_have(session, dishes):
+    names = session.scalars(select(Food.name).where(Food.source_ref.startswith("survey:"))).all()
+    assert "Pad Thai" in names and "Banana, raw" not in names
+
+
 def test_compact_file_gives_the_same_foods(tmp_path, usda_foods):
     out = tmp_path / "foods.json.gz"
     source = make_usda_zip(tmp_path / "sr.zip", SR_FOODS, "sr_legacy_food")
@@ -159,14 +194,15 @@ def usda_site(tmp_path, monkeypatch):
 
 @pytest.fixture
 def files(tmp_path):
-    """Both files as the USDA sends them, and the second one without its largest part."""
+    """The files as the USDA sends them, and Foundation Foods without its largest part."""
     sr = make_usda_zip(tmp_path / "sr.zip", SR_FOODS, "sr_legacy_food").read_bytes()
     foundation = make_usda_zip(tmp_path / "foundation.zip", FOUNDATION_FOODS, "foundation_food", first_id=320000)
     with zipfile.ZipFile(foundation) as archive, zipfile.ZipFile(tmp_path / "partial.zip", "w") as partial:
         for name in archive.namelist():
             if not name.endswith("/food.csv"):
                 partial.writestr(name, archive.read(name))
-    return sr, foundation.read_bytes(), (tmp_path / "partial.zip").read_bytes()
+    survey = make_survey_zip(tmp_path / "survey.zip")
+    return sr, foundation.read_bytes(), (tmp_path / "partial.zip").read_bytes(), survey.read_bytes()
 
 
 def count_foods(session, dataset):
@@ -174,22 +210,26 @@ def count_foods(session, dataset):
 
 
 def test_incomplete_downloads_are_asked_for_again(session, usda_site, files):
-    sr, foundation, partial = files
+    sr, foundation, partial, survey = files
     usda_site |= {
         usda.DOWNLOADS[0]: [(503, b""), (200, sr)],
         usda.DOWNLOADS[1]: [(200, partial), (200, b"<html>"), (200, foundation)],
+        usda.DOWNLOADS[2]: [(200, survey[:-100]), (200, survey)],
     }
     usda.ensure_loaded()
     assert usda.foods_state(session)["version"] == usda.version_of(usda.DOWNLOADS)
     assert count_foods(session, "foundation") == len(FOUNDATION_FOODS)
+    assert count_foods(session, "survey")
 
 
 def test_next_start_asks_for_what_did_not_come(session, usda_site, files):
-    sr, foundation, partial = files
-    usda_site |= {usda.DOWNLOADS[0]: [(200, sr)], usda.DOWNLOADS[1]: [(200, partial)]}
+    sr, foundation, partial, survey = files
+    usda_site |= {
+        usda.DOWNLOADS[0]: [(200, sr)], usda.DOWNLOADS[1]: [(200, partial)], usda.DOWNLOADS[2]: [(200, survey)],
+    }
     usda.ensure_loaded()
     assert usda.foods_state(session)["status"] == "ready", "most foods are better than none"
-    assert count_foods(session, "sr") and not count_foods(session, "foundation")
+    assert count_foods(session, "sr") and count_foods(session, "survey") and not count_foods(session, "foundation")
 
     usda_site[usda.DOWNLOADS[1]] = [(200, foundation)]
     usda.ensure_loaded()
@@ -201,9 +241,28 @@ def test_next_start_asks_for_what_did_not_come(session, usda_site, files):
     usda.ensure_loaded()
 
 
+def test_an_update_adds_the_foods_that_came_with_it(session, usda_site, files, monkeypatch):
+    sr, foundation, _, survey = files
+    everything = usda.DOWNLOADS
+    usda_site |= {everything[0]: [(200, sr)], everything[1]: [(200, foundation)], everything[2]: [(200, survey)]}
+    # As it was before the app knew about the survey
+    monkeypatch.setattr(usda, "DOWNLOADS", everything[:2])
+    usda.ensure_loaded()
+    banana = session.scalar(select(Food.id).where(Food.source_ref == "sr:9040"))
+    assert not count_foods(session, "survey")
+
+    monkeypatch.setattr(usda, "DOWNLOADS", everything)
+    usda.ensure_loaded()
+    session.expire_all()
+    assert count_foods(session, "survey")
+    assert session.scalar(select(Food.id).where(Food.source_ref == "sr:9040")) == banana
+
+
 def test_a_release_that_was_taken_down_does_not_take_foods_away(session, usda_site, files, monkeypatch):
-    sr, foundation, _ = files
-    usda_site |= {usda.DOWNLOADS[0]: [(200, sr)], usda.DOWNLOADS[1]: [(200, foundation)]}
+    sr, foundation, _, survey = files
+    usda_site |= {
+        usda.DOWNLOADS[0]: [(200, sr)], usda.DOWNLOADS[1]: [(200, foundation)], usda.DOWNLOADS[2]: [(200, survey)],
+    }
     usda.ensure_loaded()
 
     monkeypatch.setattr(usda, "DOWNLOADS", (usda.DOWNLOADS[0], "newer.zip"))
@@ -242,7 +301,7 @@ def test_reads_zips_made_on_windows(tmp_path, usda_foods):
     assert len(usda.read_zip(path)) == sum(food["ref"].startswith("sr:") for food in usda_foods)
 
 
-def test_check_finds_what_is_missing(session, foods, tmp_path, monkeypatch, capsys):
+def test_check_finds_what_is_missing(session, dishes, tmp_path, monkeypatch, capsys):
     names = tmp_path / "names.json"
     names.write_text(json.dumps([
         {"names": ["banana"], "ref": "sr:9040"}, {"names": ["pepper"], "ref": "sr:1", "cooking": "sr:11944"},

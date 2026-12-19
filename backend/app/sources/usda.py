@@ -1,9 +1,10 @@
 """
-Loads USDA FoodData Central's basic foods: SR Legacy and Foundation Foods.
+Loads USDA FoodData Central's basic foods (SR Legacy and Foundation Foods),
+and its survey foods, which have dishes and restaurant food.
 
-USDA publishes both as zipped CSV files, in the public domain. They're turned
-into one compact file that ships with the app (app/data/usda_foods.json.gz),
-so a new installation has its foods straight away. Without that file, the app
+USDA publishes them as zipped files, in the public domain. They're turned into
+one compact file that ships with the app (app/data/usda_foods.json.gz), so a
+new installation has its foods straight away. Without that file, the app
 downloads the originals the first time it starts.
 
     python -m app.sources.usda build FILE.zip [FILE.zip ...]   make the compact file
@@ -36,6 +37,7 @@ from .. import __version__, db
 from ..models import AppState, Food, Serving
 from ..nutrients import NUTRIENTS, OMEGA_3, OMEGA_6, clean
 from ..search import COMMON_FOODS, normalize, rank_foods, words
+from . import survey
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +49,11 @@ BASE_URL = "https://fdc.nal.usda.gov/fdc-datasets/"
 DOWNLOADS = (
     "FoodData_Central_sr_legacy_food_csv_2018-04.zip",
     "FoodData_Central_foundation_food_csv_2026-10-29.zip",
+    # As CSV, this one is 200 MB, with most of FoodData Central's other files in it
+    "FoodData_Central_survey_food_json_2024-10-31.zip",
 )
 
-DATASETS = {"sr_legacy_food": "sr", "foundation_food": "foundation"}
+DATASETS = {"sr_legacy_food": "sr", "foundation_food": "foundation", "survey_fndds_food": "survey"}
 # The files that link each food to its NDB number, which stays the same from
 # one release to the next. FoodData Central's own IDs don't.
 NDB_FILES = ("sr_legacy_food.csv", "foundation_food.csv")
@@ -174,48 +178,19 @@ def _tidy_servings(food: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def read_zip(path: Path) -> list[dict[str, Any]]:
-    """Read the foods in one of USDA's CSV downloads."""
+    """Read the foods in one of USDA's downloads."""
+    kinds: Counter[str] = Counter()
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
-        categories = {row["id"]: row["description"] for row in _rows(archive, "food_category.csv")}
-        numbers = {
-            row["id"]: _nutrient_number(row["nutrient_nbr"])
-            for row in _rows(archive, "nutrient.csv") if row.get("nutrient_nbr")
-        }
-        units = {row["id"]: row["name"] for row in _rows(archive, "measure_unit.csv")}
-        ndb = {row["fdc_id"]: row["NDB_number"] for name in NDB_FILES for row in _rows(archive, name)}
-
-        foods: dict[str, dict[str, Any]] = {}
-        kinds: Counter[str] = Counter()
-        for row in _rows(archive, "food.csv"):
-            kinds[row["data_type"]] += 1
-            dataset = DATASETS.get(row["data_type"])
-            # Foundation Foods also lists the samples each food was measured from
-            if dataset and row["fdc_id"] in ndb:
-                foods[row["fdc_id"]] = {
-                    "ref": f"{dataset}:{ndb[row['fdc_id']]}",
-                    "name": row["description"].strip(),
-                    "category": categories.get(row["food_category_id"]),
-                    "amounts": {},
-                    "servings": [],
-                }
-
-        for row in _rows(archive, "food_nutrient.csv"):
-            food = foods.get(row["fdc_id"])
-            amount = _number(row["amount"])
-            if food is not None and amount is not None and row["nutrient_id"] in numbers:
-                food["amounts"][numbers[row["nutrient_id"]]] = amount
-
-        for row in sorted(_rows(archive, "food_portion.csv"), key=lambda r: _number(r.get("seq_num")) or 0):
-            food = foods.get(row["fdc_id"])
-            serving = _serving(row, units) if food is not None else None
-            if serving and serving["label"] not in {s["label"] for s in food["servings"]}:
-                food["servings"].append(serving)
+        if in_json := next((name for name in names if name.endswith(".json")), None):
+            with archive.open(in_json) as file:
+                foods = list(survey.read_foods(file))
+        else:
+            foods = _read_tables(archive, kinds)
 
     result = []
-    for food in foods.values():
+    for food in foods:
         food["nutrients"] = to_nutrients(food.pop("amounts"))
-        food["servings"] = _tidy_servings(food)
         # Without calories there's nothing useful to log
         if "energy" in food["nutrients"]:
             result.append(food)
@@ -228,11 +203,70 @@ def read_zip(path: Path) -> list[dict[str, Any]]:
     return result
 
 
+def read_files(paths: Iterable[Path]) -> list[dict[str, Any]]:
+    """The foods in several downloads"""
+    return without_repeats([food for path in paths for food in read_zip(path)])
+
+
+def without_repeats(foods: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Leave out the survey's version of a food that another file has, with more nutrients."""
+    def in_survey(food: dict[str, Any]) -> bool:
+        return food["ref"].startswith("survey:")
+
+    def what(food: dict[str, Any]) -> frozenset[str]:
+        # "Banana, raw" is the same as "Bananas, raw"
+        return frozenset(normalize(food["name"]).split())
+
+    others = {what(food) for food in foods if not in_survey(food)}
+    return [food for food in foods if not in_survey(food) or what(food) not in others]
+
+
+def _read_tables(archive: zipfile.ZipFile, kinds: Counter[str]) -> list[dict[str, Any]]:
+    """The foods in a set of CSV files. Counts the kinds of food that food.csv lists."""
+    categories = {row["id"]: row["description"] for row in _rows(archive, "food_category.csv")}
+    numbers = {
+        row["id"]: _nutrient_number(row["nutrient_nbr"])
+        for row in _rows(archive, "nutrient.csv") if row.get("nutrient_nbr")
+    }
+    units = {row["id"]: row["name"] for row in _rows(archive, "measure_unit.csv")}
+    ndb = {row["fdc_id"]: row["NDB_number"] for name in NDB_FILES for row in _rows(archive, name)}
+
+    foods: dict[str, dict[str, Any]] = {}
+    for row in _rows(archive, "food.csv"):
+        kinds[row["data_type"]] += 1
+        dataset = DATASETS.get(row["data_type"])
+        # Foundation Foods also lists the samples each food was measured from
+        if dataset and row["fdc_id"] in ndb:
+            foods[row["fdc_id"]] = {
+                "ref": f"{dataset}:{ndb[row['fdc_id']]}",
+                "name": row["description"].strip(),
+                "category": categories.get(row["food_category_id"]),
+                "amounts": {},
+                "servings": [],
+            }
+
+    for row in _rows(archive, "food_nutrient.csv"):
+        food = foods.get(row["fdc_id"])
+        amount = _number(row["amount"])
+        if food is not None and amount is not None and row["nutrient_id"] in numbers:
+            food["amounts"][numbers[row["nutrient_id"]]] = amount
+
+    for row in sorted(_rows(archive, "food_portion.csv"), key=lambda r: _number(r.get("seq_num")) or 0):
+        food = foods.get(row["fdc_id"])
+        serving = _serving(row, units) if food is not None else None
+        if serving and serving["label"] not in {s["label"] for s in food["servings"]}:
+            food["servings"].append(serving)
+
+    for food in foods.values():
+        food["servings"] = _tidy_servings(food)
+    return list(foods.values())
+
+
 # --- The compact file ---
 
 def build_bundle(zips: list[Path], out: Optional[Path] = None) -> int:
     """Make the file that ships with the app. Returns how many foods are in it."""
-    foods = sorted((food for path in zips for food in read_zip(path)), key=lambda food: food["ref"])
+    foods = sorted(read_files(zips), key=lambda food: food["ref"])
     contents = {"version": version_of(zips), "foods": foods}
     out = out or BUNDLE
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -260,6 +294,8 @@ def check_complete(path: Path) -> None:
     try:
         with zipfile.ZipFile(path) as archive:
             names = {re.split(r"[/\\]", member)[-1].lower() for member in archive.namelist()}
+            if any(name.endswith(".json") for name in names):
+                return
     except zipfile.BadZipFile as error:
         raise Incomplete(f"{path.name} isn't a zip file") from error
     missing = {"food.csv", "food_nutrient.csv", "food_portion.csv", "nutrient.csv"} - names
@@ -291,15 +327,15 @@ def _fetch(name: str, path: Path) -> None:
 
 
 def download(folder: Path) -> list[Path]:
-    """Fetch USDA's files. They're about 11 MB together."""
+    """Fetch USDA's files. They're about 15 MB together."""
     paths = []
     for name in DOWNLOADS:
         path = folder / name
         try:
             _fetch(name, path)
         except (Incomplete, httpx2.HTTPError) as problem:
-            # SR Legacy, which comes first, has nearly everything. Without the
-            # other one, the app works, and asks for it again at the next start.
+            # SR Legacy, which comes first, has most of what people cook with. Without
+            # the others, the app works, and asks for them again at the next start.
             if not paths:
                 raise
             logger.warning("Going on without %s: %s", name, problem)
@@ -329,7 +365,7 @@ def load_foods(session: Session, foods: list[dict[str, Any]], version: str) -> i
         values = {
             "name": food["name"],
             "category": food["category"],
-            "aliases": aliases.get(food["ref"]),
+            "aliases": aliases.get(food["ref"], food.get("aliases")),
             "nutrients": food["nutrients"],
             "hidden": False,
         }
@@ -405,7 +441,7 @@ def ensure_loaded() -> None:
                 logger.info("Downloading the USDA food data")
                 with tempfile.TemporaryDirectory() as folder:
                     paths = download(Path(folder))
-                    foods = [food for path in paths for food in read_zip(path)]
+                    foods = read_files(paths)
                     version = version_of(paths)
                 if state.get("status") == "ready" and version != version_of(DOWNLOADS):
                     # Only part of it came, so what's there is at least as good
@@ -462,7 +498,7 @@ def main(arguments: list[str]) -> int:
         db.migrate()
         with db.SessionLocal() as session:
             if paths:
-                foods = [food for path in paths for food in read_zip(path)]
+                foods = read_files(paths)
                 count = load_foods(session, foods, version_of(paths))
                 # So the next start doesn't replace them with a download
                 set_state(session, "usda_foods", {**foods_state(session), "by_hand": True})

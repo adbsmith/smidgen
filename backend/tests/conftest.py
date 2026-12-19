@@ -1,6 +1,7 @@
 """Shared pieces for the tests: an empty database for each one, and a few foods."""
 import csv
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -137,6 +138,35 @@ FOUNDATION_FOODS = [
      {"957": 61.2, "958": 60.4, "203": 3.27, "204": 3.2, "205": 4.63, "269.3": 4.81},
      [(1, "1000", "", "", 249), (1, "1118", "", "", 240)]),
 ]
+# (code, name, category, calories, {portion: grams}, other names)
+SURVEY_FOODS = [
+    ("58137210", "Pad Thai, NFS", "Fried rice and lo/chow mein", 154, {"1 cup": 200, "Quantity not specified": 200}, []),
+    ("58137230", "Pad Thai with chicken", "Fried rice and lo/chow mein", 154, {"1 cup": 200, "Quantity not specified": 200}, []),
+    ("58102300", "Burrito, NFS", "Burritos and tacos", 221, {
+        "1 small": 160, "1 medium": 270, "1 large": 330, "1 burrito, NS as to size": 270, "1 cup": 175,
+        "1 oz, cooked": 28.35, "1 cubic inch": 12, "Guideline amount per slice": 20, "10 chips": 10,
+        "Quantity not specified": 270,
+    }, ["chimichanga", "any 2 or more meats", "with rice, NFS"]),
+    ("58102610", "Burrito, with beans, cheese", "Burritos and tacos", 196, {"1 medium": 235, "Quantity not specified": 235}, []),
+    ("58151180", "Sushi roll, California", "Egg rolls, dumplings, sushi", 94, {
+        "1 piece": 30, "1 cup": 150, "Quantity not specified": 180,
+    }, []),
+    ("27146150", "Chicken curry", "Poultry mixed dishes", 107, {"1 cup": 240, "Quantity not specified": 240}, []),
+    ("27510615", "Whopper (Burger King)", "Burgers", 226, {"1 hamburger": 270, "Quantity not specified": 270}, []),
+    ("92308000", "Tea, iced, brewed, black, pre-sweetened with sugar", "Tea", 32, {
+        "1 fl oz (no ice)": 31, "1 fl oz (NFS)": 31, "1 medium drink": 512, "Quantity not specified": 372,
+    }, ["sweet tea"]),
+    ("53430000", "Haupia", "Pudding", 180, {"1 cup": 213, "1 slice": 23, "Quantity not specified": 107}, []),
+    ("27460490", "Antipasto", "Meat mixed dishes", 200, {"1 cup": 180, "Quantity not specified": 100}, []),
+    ("34001100", "Egg sandwich on white bread", "Egg/breakfast sandwiches", 240, {"1 sandwich": 120}, []),
+    ("51101000", "Bread, white", "Yeast breads", 270, {"1 regular slice": 30, "Quantity not specified": 30}, []),
+    # What isn't loaded: the same as another food, food for babies, and one without calories
+    ("63107010", "Banana, raw", "Bananas", 98, {"1 banana": 126}, []),
+    ("67404000", "Baby Toddler bananas, Stage 2", "Baby food: fruit", 81, {"1 jar": 113}, []),
+    ("11000000", "Milk, human", "Human milk", 70, {"1 cup": 246}, []),
+    ("58137211", "Pad Thai, NS as to type", "Fried rice and lo/chow mein", 154, {"1 cup": 200}, []),
+    ("99999999", "A dish with no calories listed", "Meat mixed dishes", None, {"1 cup": 246}, []),
+]
 CATEGORIES = {
     "1": "Dairy and Egg Products", "2": "Spices and Herbs", "3": "Baby Foods", "4": "Fats and Oils",
     "9": "Fruits and Fruit Juices", "11": "Vegetables and Vegetable Products", "13": "Beef Products",
@@ -173,6 +203,29 @@ def make_usda_zip(path, foods, data_type, first_id=170000):
     return path
 
 
+def make_survey_zip(path, foods=SURVEY_FOODS):
+    """A file laid out like USDA's survey foods: JSON, with each food on a line of its own"""
+    items = [json.dumps({
+        "foodClass": "Survey", "description": name, "foodCode": code, "dataType": "Survey (FNDDS)",
+        "wweiaFoodCategory": {"wweiaFoodCategoryDescription": category, "wweiaFoodCategoryCode": 1},
+        "foodNutrients": [
+            {"nutrient": {"number": number}, **({} if amount is None else {"amount": amount})}
+            for number, amount in {"208": calories, "203": 8.13, "204": 7.5, "205": 14.4}.items()
+        ],
+        "foodAttributes": [
+            {"name": "WWEIA Category number", "value": "3402", "foodAttributeType": {"id": 999, "name": "Attribute"}},
+            *({"value": also, "foodAttributeType": {"id": 1001, "name": "Additional Description"}} for also in names),
+        ],
+        "foodPortions": [
+            {"portionDescription": text, "gramWeight": grams, "sequenceNumber": number}
+            for number, (text, grams) in enumerate(portions.items(), 1)
+        ],
+    }) for code, name, category, calories, portions, names in foods]
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("surveyDownload.json", '{"SurveyFoods": [\n' + ",\n".join(items) + "\n]}")
+    return path
+
+
 @pytest.fixture(scope="session")
 def usda_foods(tmp_path_factory):
     folder = tmp_path_factory.mktemp("usda")
@@ -191,6 +244,13 @@ def foods(usda_foods, session):
         return session.scalars(select(Food.id).where(Food.name.startswith(name), Food.hidden.is_(False))).one()
 
     return find
+
+
+@pytest.fixture
+def dishes(usda_foods, session, tmp_path):
+    """Loads the USDA foods above, and the survey's."""
+    survey = usda.read_zip(make_survey_zip(tmp_path / "survey.zip"))
+    usda.load_foods(session, usda.without_repeats([*usda_foods, *survey]), "test")
 
 
 @pytest.fixture

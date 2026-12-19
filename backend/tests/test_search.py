@@ -19,6 +19,19 @@ def test_everyday_words_find_everyday_foods(session, foods, query, first):
     assert search_foods(session, query)[0].name == first
 
 
+@pytest.mark.parametrize("query, first", [
+    ("burrito", "Burrito"),
+    ("chicken pad thai", "Pad Thai with chicken"),
+    ("white bread", "Bread, white"),
+    # The survey has a banana as well, but with fewer nutrients
+    ("banana", "Bananas, raw"),
+    # Phones turn ' into ’
+    ("grandma’s california roll", "Sushi roll, California"),
+])
+def test_finds_dishes_and_not_only_ingredients(session, dishes, query, first):
+    assert search_foods(session, query)[0].name == first
+
+
 def test_recipes_get_the_uncooked_version(session, foods):
     assert search_foods(session, "rice", cooking=True)[0].name.startswith("Rice, white, long-grain, regular, raw")
     assert search_foods(session, "egg", cooking=True)[0].name == "Egg, whole, raw, fresh"

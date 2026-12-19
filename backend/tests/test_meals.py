@@ -1,4 +1,4 @@
-"""Foods that an iPhone saw on a photo of a meal."""
+"""Foods that an iPhone saw on a photo of a meal, or heard someone say."""
 import pytest
 
 from app.models import Food
@@ -58,7 +58,46 @@ def test_your_own_recipe_comes_first(client, foods, session):
     ]
 
 
-def test_says_what_was_on_the_photo(client, foods):
+# --- Whole dishes, from the USDA's survey ---
+
+def test_finds_dishes_the_way_people_name_them(client, dishes):
+    assert match(
+        client, ("chicken pad thai", 2, "cup", 400), ("Pad Thai", 1, "cup", 210), ("california roll", 8, "piece", 240),
+        ("whopper", 1, "piece", 290), ("sweet tea", 1, "glass", 490),
+    ) == [
+        ("Pad Thai with chicken", 2, "cup", []), ("Pad Thai", 1, "cup", []), ("Sushi roll, California", 8, "piece", []),
+        ("Whopper (Burger King)", 1, "hamburger", []),
+        ("Tea, iced, brewed, black, pre-sweetened with sugar", 1, "medium drink", []),
+    ]
+
+
+def test_sizes_are_the_restaurants(client, dishes):
+    assert match(
+        client, ("large burrito", 1, "piece", 420), ("burrito", 1, "piece", 170), ("burrito", 1, "piece", 700),
+    ) == [("Burrito", 1, "large", []), ("Burrito", 1, "small", []), ("Burrito", 700, "g", [])]
+
+
+def test_bowls_are_measured_in_cups(client, dishes):
+    bowl = ("pad thai", 1, "bowl", 460)
+    # A mug holds more than a cup does
+    assert match(client, bowl, ("chicken curry", 1, "cup", 360)) == [
+        ("Pad Thai", 2.25, "cup", []), ("Chicken curry", 1.5, "cup", []),
+    ]
+    client.put("/api/profile", json={"units": "metric"})
+    assert match(client, bowl) == [("Pad Thai", 460, "g", [])]
+
+
+def test_asks_if_it_only_comes_close(client, dishes):
+    assert match(
+        client, ("butter chicken", 1, "cup", 240), ("spicy california roll", 6, "piece", 180), ("bean burrito deluxe", 1, "piece", 240),
+        ("burrito with extra guacamole", 1, "piece", 270),
+    ) == [
+        ("Chicken curry", 1, "cup", ["food"]), ("Sushi roll, California", 6, "piece", ["food"]),
+        ("Burrito, with beans, cheese", 1, "medium", ["food"]), ("Burrito", 1, "medium", ["food"]),
+    ]
+
+
+def test_says_what_was_in_the_meal(client, foods):
     body = {"foods": [{"name": "boiled eggs", "amount": 2, "unit": "piece", "grams": 100},
                       {"name": "banana", "amount": 0.5, "unit": "cup", "grams": 75}]}
     assert [found["text"] for found in client.post("/api/foods/match", json=body).json()] == [

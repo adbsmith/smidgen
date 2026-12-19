@@ -1,4 +1,4 @@
-# Only while the survey foods are being added: shows what's in the USDA's newest file
+# Only while the survey foods are being added: tries the server with the USDA's newest files
 name: Look at the survey foods
 
 on:
@@ -12,32 +12,47 @@ permissions:
 jobs:
   look:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - run: |
-          curl --silent --show-error --fail --retry 4 --output survey.zip \
-            https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_json_2024-10-31.zip
-          ls -l survey.zip; unzip -l survey.zip
-          python3 - <<'PY'
-          import json, zipfile
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install --quiet -r backend/requirements.txt
+      - name: Load the foods, and look at them
+        working-directory: backend
+        env:
+          DATA_DIR: /tmp/data
+        run: |
+          mkdir -p $DATA_DIR
+          /usr/bin/time -v python -m app.sources.usda load 2> /tmp/time.txt; grep -vE "^\s" /tmp/time.txt | tail -5
+          grep -E "Maximum resident|Elapsed" /tmp/time.txt
+          python -m app.sources.usda check || true
+          python - <<'PY'
           from collections import Counter
-          with zipfile.ZipFile("survey.zip") as z:
-              name = next(n for n in z.namelist() if n.endswith(".json"))
-              text = z.read(name).decode("utf-8-sig")
-          print("START", repr(text[:200]))
-          print("LINES", text.count("\n"), "SIZE", len(text))
-          foods = json.loads(text)
-          print("TOP", list(foods))
-          foods = next(iter(foods.values()))
-          first = next(f for f in foods if f["description"].startswith("Pad Thai"))
-          print("KEYS", list(first))
-          print("FOOD", json.dumps({**first, "foodNutrients": first["foodNutrients"][:3], "inputFoods": first.get("inputFoods", [])[:1]})[:4000])
-          print("NUTRIENTS", sorted((n["nutrient"]["number"], n["nutrient"]["name"], n["nutrient"]["unitName"]) for n in first["foodNutrients"]))
-          print("ATTRIBUTES", Counter(a.get("name") for f in foods for a in f.get("foodAttributes", [])).most_common(10))
-          for f in foods:
-              cat = f.get("wweiaFoodCategory") or {}
-              kcal = next((n.get("amount") for n in f["foodNutrients"] if n["nutrient"]["number"] == "208"), None)
-              also = [a.get("value") for a in f.get("foodAttributes", []) if a.get("name") == "Additional Description" or (a.get("foodAttributeType") or {}).get("name") == "Additional Description"]
-              portions = ["%s=%s" % (p.get("portionDescription"), p.get("gramWeight")) for p in sorted(f.get("foodPortions", []), key=lambda p: p.get("sequenceNumber") or 0)]
-              print("F", f.get("foodCode"), f["description"], cat.get("wweiaFoodCategoryCode"), cat.get("wweiaFoodCategoryDescription"), kcal, " ; ".join(portions), " / ".join(map(str, also)), sep="|")
+          from sqlalchemy import select
+          from app import db
+          from app.models import Food, User
+          from app.nutrients import NUTRIENTS
+          from app.meals import match
+          from app.schemas import SeenFood
+          s = db.SessionLocal()
+          foods = s.scalars(select(Food).where(Food.source == "usda", Food.hidden.is_(False))).all()
+          print(Counter(f.source_ref.split(":")[0] for f in foods))
+          survey = [f for f in foods if f.source_ref.startswith("survey:")]
+          known = Counter(key for f in survey for key in f.nutrients)
+          print("never known:", [n.key for n in NUTRIENTS if not known[n.key]])
+          print("sometimes:", {k: v for k, v in known.items() if v < len(survey)})
+          for name in ("Pad Thai with chicken", "Burrito", "Coffee, Latte"):
+              f = next(f for f in survey if f.name == name)
+              print(f.name, f.source_ref, f.nutrients, [(x.label, x.grams, x.default_amount) for x in f.servings], f.aliases)
+          user = User(username="x", password_hash="x"); s.add(user); s.commit()
+          dishes = """chicken pad thai|2|cup|400;shrimp pad thai|1.5|cup|300;beef burrito|1|piece|350;chicken burrito bowl|1|bowl|500;bean and cheese burrito|1|piece|250;chicken quesadilla|1|piece|200;beef tacos|3|piece|300;fish tacos|2|piece|250;carnitas tacos|3|piece|300;nachos|1|plate|350;chips and salsa|1|bowl|120;guacamole|0.25|cup|60;cheese enchiladas|2|piece|300;chicken fajitas|1|plate|350;pork tamales|2|piece|250;chile relleno|1|piece|180;cheeseburger|1|piece|220;bacon cheeseburger|1|piece|250;double cheeseburger|1|piece|300;hamburger|1|piece|200;veggie burger|1|piece|200;french fries|1|cup|130;large french fries|1|piece|150;sweet potato fries|1|cup|130;onion rings|8|piece|120;mozzarella sticks|5|piece|130;chicken wings|8|piece|250;buffalo wings|6|piece|200;boneless wings|6|piece|180;chicken tenders|4|piece|180;chicken nuggets|10|piece|160;fried chicken sandwich|1|piece|220;grilled chicken sandwich|1|piece|220;club sandwich|1|piece|300;BLT sandwich|1|piece|180;reuben sandwich|1|piece|250;philly cheesesteak|1|piece|300;turkey sandwich|1|piece|220;tuna melt|1|piece|220;grilled cheese sandwich|1|piece|130;italian sub|1|piece|280;gyro|1|piece|350;chicken shawarma|1|piece|300;falafel wrap|1|piece|280;hot dog|1|piece|110;corn dog|1|piece|80;pulled pork sandwich|1|piece|220;bbq ribs|6|piece|300;brisket|1|cup|150;mac and cheese|1|cup|230;coleslaw|0.5|cup|90;mashed potatoes with gravy|1|cup|230;baked potato with sour cream|1|piece|250;caesar salad|2|cup|160;chicken caesar salad|3|cup|300;greek salad|2|cup|200;cobb salad|3|cup|350;garden salad|2|cup|120;pepperoni pizza|2|slice|240;cheese pizza|2|slice|220;margherita pizza|1|slice|110;supreme pizza|1|slice|130;spaghetti with meatballs|2|cup|450;spaghetti bolognese|2|cup|450;fettuccine alfredo|2|cup|450;lasagna|1|piece|300;chicken parmesan|1|piece|300;shrimp scampi|1|cup|200;chicken alfredo|2|cup|450;penne with vodka sauce|2|cup|400;cheese ravioli|8|piece|250;risotto|1|cup|250;grilled salmon|1|piece|170;fish and chips|1|plate|400;ribeye steak|1|piece|300;filet mignon|1|piece|200;sirloin steak|1|piece|225;roast chicken|1|piece|250;rotisserie chicken|1|piece|200;pork chop|1|piece|180;lobster roll|1|piece|180;crab cakes|2|piece|160;fried shrimp|8|piece|120;calamari|1|cup|120;clam chowder|1|bowl|350;french onion soup|1|bowl|300;tomato soup|1|bowl|300;chicken noodle soup|1|bowl|350;chili|1|bowl|300;pho|1|bowl|700;ramen|1|bowl|700;miso soup|1|cup|240;wonton soup|1|bowl|350;hot and sour soup|1|bowl|300;california roll|8|piece|240;spicy tuna roll|8|piece|240;salmon nigiri|4|piece|140;salmon sashimi|5|piece|100;chicken teriyaki|1|cup|200;chicken katsu|1|piece|180;beef and broccoli|1.5|cup|330;general tso's chicken|1.5|cup|300;orange chicken|1.5|cup|300;sesame chicken|1.5|cup|300;kung pao chicken|1.5|cup|300;sweet and sour pork|1.5|cup|330;chicken lo mein|2|cup|400;vegetable chow mein|2|cup|350;shrimp fried rice|2|cup|380;egg roll|1|piece|90;spring rolls|2|piece|130;pot stickers|6|piece|150;steamed pork dumplings|6|piece|180;crab rangoon|4|piece|100;bibimbap|1|bowl|550;bulgogi|1|cup|200;kimchi|0.5|cup|75;chicken tikka masala|1.5|cup|360;butter chicken|1.5|cup|360;palak paneer|1|cup|240;chana masala|1|cup|240;lamb curry|1|cup|240;chicken biryani|2|cup|400;garlic naan|1|piece|100;vegetable samosa|2|piece|160;dal|1|cup|240;chicken satay|4|piece|120;green curry with chicken|1.5|cup|360;tom yum soup|1|bowl|350;banh mi|1|piece|280;summer rolls|2|piece|180;hummus with pita|1|plate|200;tabbouleh|0.5|cup|80;baba ganoush|0.25|cup|60;paella|2|cup|450;moussaka|1|piece|300;eggs benedict|1|plate|300;vegetable omelette|1|piece|200;ham and cheese omelette|1|piece|220;breakfast burrito|1|piece|280;sausage egg and cheese biscuit|1|piece|180;bacon egg and cheese sandwich|1|piece|170;pancakes|3|piece|200;belgian waffle|1|piece|150;french toast|2|slice|150;hash browns|1|piece|60;home fries|1|cup|180;biscuits and gravy|1|plate|300;avocado toast|1|slice|130;bagel with cream cheese|1|piece|140;croissant|1|piece|70;blueberry muffin|1|piece|130;cinnamon roll|1|piece|150;latte|1|cup|350;cappuccino|1|cup|240;iced coffee|1|glass|400;caramel frappuccino|1|cup|450;hot chocolate|1|cup|300;iced tea|1|glass|400;sweet tea|1|glass|400;lemonade|1|glass|400;coca-cola|1|glass|350;diet coke|1|can|355;sprite|1|glass|350;thai iced tea|1|glass|350;strawberry milkshake|1|glass|400;mango lassi|1|glass|300;smoothie|1|glass|400;beer|1|glass|470;ipa|1|glass|470;red wine|1|glass|150;white wine|1|glass|150;champagne|1|glass|120;margarita|1|glass|250;mojito|1|glass|250;old fashioned|1|glass|120;gin and tonic|1|glass|220;martini|1|glass|110;cheesecake|1|slice|150;tiramisu|1|piece|150;chocolate cake|1|slice|120;apple pie|1|slice|150;ice cream sundae|1|cup|250;vanilla ice cream|2|piece|130;brownie|1|piece|80;chocolate chip cookie|1|piece|50;churros|3|piece|100;creme brulee|1|piece|130;Big Mac|1|piece|215;Whopper|1|piece|290;medium fries|1|piece|115;large Diet Coke|1|glass|850;McChicken|1|piece|145;Chipotle chicken burrito bowl|1|bowl|600;grande caramel latte|1|glass|470;Starbucks vanilla latte|1|cup|350;two-topping pizza|2|slice|260;deep dish pizza|1|slice|200;New York style cheese pizza|1|slice|150;Dr Pepper|1|glass|500;glass of house red|1|glass|150;pinot noir|1|glass|150;chardonnay|1|glass|150;Guinness|1|glass|470;Bud Light|1|bottle|355;Corona|1|bottle|355;tequila shot|1|glass|45;whiskey neat|1|glass|60;chicken caesar wrap|1|piece|300;turkey avocado sandwich|1|piece|250;soup of the day|1|bowl|300;house salad with ranch dressing|1|bowl|200;ranch dressing|2|tablespoon|30;bread and butter|2|slice|80;dinner roll|1|piece|30;breadsticks|2|piece|80;steak frites|1|plate|400;surf and turf|1|plate|400;blackened catfish|1|piece|150;shrimp and grits|1|bowl|350;jambalaya|1|bowl|350;gumbo|1|bowl|350;chicken fried steak|1|piece|250;chicken and waffles|1|plate|350;meatloaf|1|slice|150;pot roast|1|cup|240;chicken pot pie|1|piece|300;beef stroganoff|1|cup|250;shepherd's pie|1|cup|250;stuffed peppers|1|piece|200;sloppy joe|1|piece|200;chili cheese fries|1|plate|350;chili dog|1|piece|150;loaded baked potato|1|piece|300;potato skins|4|piece|200;jalapeno poppers|5|piece|120;spinach artichoke dip|0.5|cup|120;edamame|1|cup|150;seaweed salad|0.5|cup|70;hibachi chicken|1|plate|350;chicken yakisoba|2|cup|400;mapo tofu|1|cup|250;peking duck|1|plate|200;hot pot|1|bowl|600;congee|1|bowl|350;bao bun|2|piece|150;japchae|1|cup|200;kalbi ribs|4|piece|200;tteokbokki|1|cup|240;masala dosa|1|piece|250;aloo gobi|1|cup|200;raita|0.25|cup|60;gulab jamun|2|piece|80;carne asada plate|1|plate|400;mole enchiladas|2|piece|300;pozole|1|bowl|400;menudo|1|bowl|400;ceviche|1|cup|200;empanadas|2|piece|200;arepa|1|piece|150;cuban sandwich|1|piece|280;jerk chicken|1|piece|200;schnitzel|1|piece|200;bratwurst|1|piece|100;pierogi|5|piece|200;borscht|1|bowl|350;goulash|1|cup|250;quiche lorraine|1|slice|180;crepes|2|piece|150;ratatouille|1|cup|200;escargot|6|piece|80;poke bowl|1|bowl|450;acai bowl|1|bowl|350;grain bowl|1|bowl|400;avocado toast with egg|1|slice|180;steak and eggs|1|plate|350;huevos rancheros|1|plate|350;shakshuka|1|cup|250;granola parfait|1|cup|250;donut|1|piece|60;scone|1|piece|100;key lime pie|1|slice|130;bread pudding|1|cup|200;molten lava cake|1|piece|120;gelato|1|cup|150;affogato|1|cup|150;espresso martini|1|glass|130;bloody mary|1|glass|250;white claw|1|can|355;kombucha|1|bottle|470;sparkling water|1|can|355;matcha latte|1|cup|350;chai latte|1|cup|350""".split(";")
+          for dish in dishes:
+              name, amount, unit, grams = dish.split("|")
+              r = match(s, user, SeenFood(name=name, amount=float(amount), unit=unit, grams=float(grams))); f = r["food"]
+              each = next((u["grams"] for u in f["units"] if u["label"] == r["unit"]), 0) if f else 0
+              print("D", "?" if r["check"] else " ", f"{r['text'][:34]:34} {float(grams):4.0f}g  {r['amount']:g} {r['unit'][:26]:26} {each * r['amount']:5.0f}g {(f['calories'] or 0) * each * r['amount'] / 100 if f else 0:5.0f} kcal  {f['name'][:78] if f else '-'}")
           PY
