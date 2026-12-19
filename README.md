@@ -22,9 +22,9 @@ and a Nutrition Facts label fills up toward your own daily targets.
   ingredient matched to a food.
 - **Phone health data:** steps, active calories, weight, and workouts from
   Health Connect or Apple Health.
-- **iPhone app:** the same pages with the iPhone's own barcode scanner, meals from
-  a photo or by telling Siri, and your food in Apple Health. It's a prototype that
-  you install from a Mac.
+- **iPhone app:** the same pages with the iPhone's own barcode scanner, meals
+  from a photo or by telling Siri, and your food in Apple Health. It's a
+  prototype that you install from a Mac.
 - **Trends:** any nutrient, your weight, and your steps, over a week to a year.
 - **Several people:** everyone has a private diary. Foods and recipes are
   shared, so a product only has to be added once.

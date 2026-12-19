@@ -55,8 +55,8 @@ The iPhone app has tests of its own, described [below](#the-iphone-app).
 
 Dependabot opens pull requests with updates each week. Minor and patch updates
 come together, and can be merged once the checks pass. A new major version comes
-on its own: read its release notes first. Python, Node.js, and TypeScript stay at
-the version they are; `.github/dependabot.yml` says why.
+on its own: read its release notes first. Python, Node.js, and TypeScript stay
+at the version they are; `.github/dependabot.yml` says why.
 
 ## Project layout
 
@@ -135,9 +135,9 @@ python -m app.sources.usda build SR_LEGACY.zip FOUNDATION_FOODS.zip SURVEY_FOODS
 This writes `app/data/usda_foods.json.gz`, which the app prefers over a
 download. Commit it to ship it with the app.
 
-When a new release of one comes out, change its name in `DOWNLOADS`. Servers that
-downloaded the old one get the new one the next time they start. Foods keep their IDs from one release to the next, so diaries and
-recipes stay linked.
+When a new release of one comes out, change its name in `DOWNLOADS`. Servers
+that downloaded the old one get the new one the next time they start. Foods keep
+their IDs from one release to the next, so diaries and recipes stay linked.
 
 Some of the USDA's servers have been seen to send an incomplete file, so the app
 checks each download and asks again. If Foundation Foods still doesn't come, the
@@ -217,8 +217,8 @@ Meals from photos and words go through three places:
   `POST /api/diary/{day}/meal` logs all of it at once.
 
 Siri does the last step without the website. `MealIntents.swift` is what Siri
-sees, and `SpokenMeal.swift` does the work: it asks the same two questions of the
-server, with the website's sign-in.
+sees, and `SpokenMeal.swift` does the work: it asks the same two questions of
+the server, with the website's sign-in.
 
 To run the tests, you need a Mac with Xcode. They use the newest iOS it has a
 simulator for, or the one you add, such as `26`:
@@ -228,20 +228,20 @@ ios/scripts/test.sh
 ```
 
 This builds the app, starts a server with made-up data, and then uses the app in
-the simulator: it connects, signs in, allows Apple Health, scans, takes a photo of
-a meal, tells Siri about another, and logs. Then it looks at what arrived in the diary and in Apple Health.
-The simulator has no camera and no Apple Intelligence, so the test says what they
-would have seen. It runs Siri's shortcut from the Shortcuts app, which works from
-iOS 27 on. Before that, a page in `Testing.swift` takes Siri's place. GitHub
-Actions runs the same script when the app changes, and keeps the pictures it
-takes.
+the simulator: it connects, signs in, allows Apple Health, scans, takes a photo
+of a meal, tells Siri about another, and logs. Then it looks at what arrived in
+the diary and in Apple Health. The simulator has no camera and no Apple
+Intelligence, so the test says what they would have seen. It runs Siri's
+shortcut from the Shortcuts app, which works from iOS 27 on. Before that, a page
+in `Testing.swift` takes Siri's place. GitHub Actions runs the same script when
+the app changes, and keeps the pictures it takes.
 
 ## How the pages look
 
 The design comes from the Nutrition Facts label: black rules of three weights
-(`rule-thick`, `rule-medium`, `rule-thin`), heavy type for names and figures, and
-no boxes, shadows, or shading. The thin rule under a nutrient fills up as the day
-goes on.
+(`rule-thick`, `rule-medium`, `rule-thin`), heavy type for names and figures,
+and no boxes, shadows, or shading. The thin rule under a nutrient fills up as
+the day goes on.
 
 - **Color always means something:** berry for what can be pressed and for data,
   green for a target that's been reached, and red for a limit that's been passed

@@ -42,9 +42,9 @@ If you know roughly how many calories something had but not what was in it,
 press **Just log calories**. If today looks like yesterday, press **Copy
 yesterday** on an empty day.
 
-Search finds everyday names such as "egg", "brown rice", or "pad thai" first. The
-USDA's own names are longer: "Egg, whole, cooked, hard-boiled" is a boiled egg.
-Pick the raw or the cooked version to match how you measured it.
+Search finds everyday names such as "egg", "brown rice", or "pad thai" first.
+The USDA's own names are longer: "Egg, whole, cooked, hard-boiled" is a boiled
+egg. Pick the raw or the cooked version to match how you measured it.
 
 ### Log a whole meal at once
 
@@ -170,8 +170,8 @@ With an `https` address, it then opens like an app of its own. On Android, you
 can also press and hold its icon to add a food or scan a barcode straight away.
 
 If you have a Mac, you can install the [iPhone app](iphone-app.md) instead. Its
-scanner works without `https`, it takes meals from a photo or through Siri, and it
-exchanges data with Apple Health.
+scanner works without `https`, it takes meals from a photo or through Siri, and
+it exchanges data with Apple Health.
 
 ## Let other people use it
 

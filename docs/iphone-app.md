@@ -3,8 +3,8 @@
 Smidgen has an app for the iPhone. It shows your own server, like the website
 does, and adds what a website can't do:
 
-- **Photos of meals:** the iPhone lists the dishes in front of you and guesses the
-  amounts. You check them, and add them to your diary.
+- **Photos of meals:** the iPhone lists the dishes in front of you and guesses
+  the amounts. You check them, and add them to your diary.
 - **Siri:** say what you ate. Siri tells you the calories, and adds it to your
   diary once you agree.
 - **Barcodes:** it scans with the iPhone's own camera, which also works when
@@ -142,8 +142,8 @@ You need:
 To log a meal:
 
 1. In the diary, press **+**, and then the camera next to the search box.
-1. Take a photo of everything you're having, and press **Use Photo**. To pick one
-   you took earlier, close the camera, and press **Choose a photo**.
+1. Take a photo of everything you're having, and press **Use Photo**. To pick
+   one you took earlier, close the camera, and press **Choose a photo**.
 1. Check the foods. To change one, press its name.
 1. Check the amounts, and add what a photo can't show, such as oil, butter, or
    sugar.
@@ -162,44 +162,44 @@ Smidgen".
 ## Tell Siri what you ate
 
 1. Say "Siri, tell Smidgen what I ate".
-1. Siri asks what you had. Answer in your own words: "a chicken burrito bowl with
-   guacamole and a large Diet Coke".
+1. Siri asks what you had. Answer in your own words: "a chicken burrito bowl
+   with guacamole and a large Diet Coke".
 1. Siri tells you what that comes to, and asks whether to add it. Say yes, or
    press **Add**.
 
-![The question what you had, the foods with their calories and a button to add them, and the confirmation](images/iphone-siri.png)
+![The shortcut asking what you had, the foods with their calories and a button to add them, and the confirmation](images/iphone-siri.png)
 
 If something isn't right, say no. The meal then opens in the app the next time,
 where you can correct it.
 
 Say how much you had if you know it, such as "two slices" or "an 8-ounce steak".
-Otherwise it counts a portion the way a restaurant serves it. You can also say
-when it was: "last night I had pizza" goes into yesterday's dinner.
+Otherwise it takes a usual portion. You can also say when it was: "last night I
+had pizza" goes into yesterday's dinner.
 
-This takes iOS 18 or later. With Apple Intelligence, the iPhone understands whole
-stories. Without it, your server looks for the foods and amounts in what you say,
-so keep it simple.
+This takes iOS 18 or later. With Apple Intelligence, the iPhone makes out the
+foods itself, and can follow longer sentences. Without it, your server looks for
+foods and amounts in what you say, so keep it simple.
 
 To type or dictate a meal without Siri, use the
 [search box](user-guide.md#log-a-whole-meal-at-once) in the app.
 
 ### Use the Action button
 
-Open **Settings > Action Button**, swipe to **Shortcut**, and pick one of the two
-from Smidgen:
+Open **Settings > Action Button**, swipe to **Shortcut**, and pick one of the
+two from Smidgen:
 
 - **Photograph a Meal** opens the camera.
 - **Say What You Ate** asks what you had.
 
-Both are in the Shortcuts app as well, where they can take a photo or a text from
-another action.
+Both are in the Shortcuts app as well, where they can take a photo or a text
+from another action.
 
 ### Log a meal away from home
 
-A photo and Siri also work while your server is out of reach, but Siri can't tell
-you the calories then. The meal waits on the iPhone, and opens the next time the
-app gets to your server. Until you add or discard it, it's at the top of the
-diary, under **A meal to check**.
+A photo and Siri also work while your server is out of reach, but Siri can't
+tell you the calories then. The meal waits on the iPhone, and opens the next
+time the app gets to your server. Until you add or discard it, it's at the top
+of the diary, under **A meal to check**.
 
 ## Connect Apple Health
 
@@ -211,8 +211,8 @@ diary, under **A meal to check**.
    diary gets the last year. With **Past 30 Days and Future Data**, it begins
    there. Press **Allow**.
 
-Before iOS 27, there's only one step: press **Turn On All**, then **Allow**. That
-shares everything.
+Before iOS 27, there's only one step: press **Turn On All**, then **Allow**.
+That shares everything.
 
 The first sync sends up to a year of steps, active calories, weights, and
 workouts, and adds the food of the last 30 days to Apple Health. After that, the
@@ -257,8 +257,8 @@ and read what you've logged. To cut it off, for example if you lose the iPhone,
 delete the key on the website under **Settings > Phone health data**.
 
 Photos of meals stay on the iPhone. The app has them looked at by the part of
-Apple Intelligence that runs on the iPhone itself, and only sends your server the
-names and amounts of the foods. It deletes a photo once you've added or
+Apple Intelligence that runs on the iPhone itself, and only sends your server
+the names and amounts of the foods. It deletes a photo once you've added or
 discarded the meal.
 
 What you tell Smidgen through Siri goes to your server, with the website's
@@ -284,19 +284,19 @@ Everything but Apple Health works without it.
 If it works there, check that **Settings > Apps > Smidgen > Local Network** is
 on.
 
-**There's no camera next to the search box.** That button comes from your server,
-so update the server first: run `git pull`, and then `docker compose up -d
---build`. If it's still missing, the iPhone can't recognize food. See
-[what it takes](#log-a-meal-from-a-photo).
+**There's no camera next to the search box.** That button comes from your
+server, so update the server first: run `git pull`, and then `docker compose up
+-d --build`. If it's still missing, the iPhone can't recognize food. See [what
+it takes](#log-a-meal-from-a-photo).
 
 **Siri doesn't know what to do.** Open the app once after you install it, and
 say its name: "Tell Smidgen what I ate".
 
-**Siri wants to send a message.** "Tell" can sound like that. Say "Log what I ate
-in Smidgen" instead.
+**Siri wants to send a message.** "Tell" can sound like that. Say "Log what I
+ate in Smidgen" instead.
 
-**Siri says you have to sign in.** Open the app, and sign in there. Siri uses the
-same sign-in.
+**Siri says you have to sign in.** Open the app, and sign in there. Siri uses
+the same sign-in.
 
 **Steps or weights are missing.** Apple doesn't tell apps what they aren't
 allowed to read, so Smidgen can't tell you. In the Health app, press your
