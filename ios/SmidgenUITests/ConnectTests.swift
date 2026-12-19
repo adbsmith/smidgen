@@ -147,6 +147,7 @@ final class ConnectTests: XCTestCase {
         siri.buttons["Add"].firstMatch.tap()
         waitForSiri("Added to yesterday’s lunch.")
         picture("18 added")
+        closeSiri()
         let lunch = try XCTUnwrap((diary(daysAgo: 1)["meals"] as? [String: [[String: Any]]])?["lunch"])
         XCTAssertEqual(lunch.map { $0["name"] as? String }, [bar])
         XCTAssertEqual(lunch.first?["amount"] as? Double, 2)
@@ -156,6 +157,7 @@ final class ConnectTests: XCTestCase {
         waitForSiri("That’s about 412 calories.")
         siri.buttons["Cancel"].firstMatch.tap()
         waitForSiri("OK. Your meal is in the Smidgen app")
+        closeSiri()
         app.terminate()
         app.launchArguments = []
         app.launch()
@@ -176,7 +178,12 @@ final class ConnectTests: XCTestCase {
     private var siri: XCUIApplication { isIOS27 ? XCUIApplication(bundleIdentifier: "com.apple.springboard") : app }
 
     private func waitForSiri(_ words: String) {
-        waitFor(siri.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, timeout: 60)
+        waitFor(siri.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, in: siri, timeout: 60)
+    }
+
+    /// Its last words stay on top of everything else until someone presses Done
+    private func closeSiri() {
+        if isIOS27 { siri.buttons["Done"].firstMatch.tap() }
     }
 
     /// Runs the shortcut that Siri and the Action button run, and answers what it asks first
@@ -192,11 +199,12 @@ final class ConnectTests: XCTestCase {
         let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
         shortcuts.launch()
         let say = shortcuts.buttons["text.bubble"].firstMatch, field = siri.textFields.firstMatch
-        // It opens on an introduction, then on an empty list, and Smidgen is on the page before that
-        for step in ["Continue", "BackButton", "Smidgen"] where !say.waitForExistence(timeout: 5) {
-            shortcuts.buttons[step].firstMatch.tap()
+        // It can open on an introduction, or on an empty list. Smidgen is on the page before that.
+        for _ in 1...12 where !say.waitForExistence(timeout: 5) {
+            let way = ["Continue", "Smidgen", "BackButton"].map { shortcuts.buttons[$0].firstMatch }
+            way.first(where: \.exists)?.tap()
         }
-        waitFor(say)
+        waitFor(say, in: shortcuts)
         // A new simulator can take minutes to get its shortcuts ready, and refuses to run them until then
         for _ in 1...12 {
             say.tap()
@@ -204,7 +212,7 @@ final class ConnectTests: XCTestCase {
             let refusal = shortcuts.alerts.buttons.firstMatch
             if refusal.exists { refusal.tap() }
         }
-        waitFor(field)
+        waitFor(field, in: siri)
         field.typeText(words)
         picture("17 question")
         siri.buttons["Done"].firstMatch.tap()
@@ -332,9 +340,11 @@ final class ConnectTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func waitFor(_ element: XCUIElement, timeout: TimeInterval = 45, line: UInt = #line) {
+    private func waitFor(
+        _ element: XCUIElement, in other: XCUIApplication? = nil, timeout: TimeInterval = 45, line: UInt = #line
+    ) {
         guard !element.waitForExistence(timeout: timeout) else { return }
-        print("WHAT WAS ON SCREEN\n\(app.debugDescription)\nEND OF SCREEN")
+        print("WHAT WAS ON SCREEN\n\((other ?? app).debugDescription)\nEND OF SCREEN")
         XCTFail("\(element) didn’t show up", line: line)
     }
 

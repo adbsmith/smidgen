@@ -229,10 +229,12 @@ ios/scripts/test.sh
 
 This builds the app, starts a server with made-up data, and then uses the app in
 the simulator: it connects, signs in, allows Apple Health, scans, takes a photo of
-a meal, and logs. Then it looks at what arrived in the diary and in Apple Health.
+a meal, tells Siri about another, and logs. Then it looks at what arrived in the diary and in Apple Health.
 The simulator has no camera and no Apple Intelligence, so the test says what they
-would have seen. GitHub Actions runs the same script when the app changes, and
-keeps the pictures it takes.
+would have seen. It runs Siri's shortcut from the Shortcuts app, which works from
+iOS 27 on. Before that, a page in `Testing.swift` takes Siri's place. GitHub
+Actions runs the same script when the app changes, and keeps the pictures it
+takes.
 
 ## How the pages look
 

@@ -94,6 +94,7 @@ final class PageController: NSObject {
     var download: Download?
     var isScanning = false
     @ObservationIgnored private var scan: CheckedContinuation<String?, Never>?
+    @ObservationIgnored private var nextTry: Task<Void, Never>?
     @ObservationIgnored private var downloading: [ObjectIdentifier: URL] = [:]
 
     init(server: Server) {
@@ -135,13 +136,27 @@ final class PageController: NSObject {
         if problem != nil { askForPage() }
     }
 
+    /// Says what's wrong, and goes on trying for as long as someone is looking: a VPN or a server that's still
+    /// starting only needs a moment.
+    private func fail(_ reason: String) {
+        isLoading = false
+        problem = reason
+        nextTry?.cancel()
+        nextTry = Task {
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled, UIApplication.shared.applicationState == .active { askForPage() }
+        }
+    }
+
     private func askForPage() {
+        nextTry?.cancel()
         // Away from home, nothing answers at all, and the usual 60 seconds are a long time to look at nothing
         webView.load(URLRequest(url: server.url, timeoutInterval: 15))
     }
 
     /// For when another server takes its place. Without this, the page would go on running where nobody sees it.
     func close() {
+        nextTry?.cancel()
         webView.stopLoading()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
     }
@@ -194,8 +209,7 @@ extension PageController: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         // A reverse proxy answers with an error page of its own when the server behind it is off
         if response.isForMainFrame, let status = (response.response as? HTTPURLResponse)?.statusCode, status >= 500 {
-            isLoading = false
-            problem = "The server answered with an error (\(status)). It may still be starting."
+            fail("The server answered with an error (\(status)). It may still be starting.")
             return .cancel
         }
         return response.canShowMIMEType ? .allow : .download
@@ -214,8 +228,7 @@ extension PageController: WKNavigationDelegate, WKUIDelegate {
         let error = error as NSError
         // Neither is a problem: another page took over, or this one turned out to be a download (102)
         if error.code == NSURLErrorCancelled || (error.domain == "WebKitErrorDomain" && error.code == 102) { return }
-        isLoading = false
-        problem = Problem.explain(error)
+        fail(Problem.explain(error))
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

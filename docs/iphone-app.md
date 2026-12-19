@@ -20,8 +20,8 @@ It isn't in the App Store. You install it from a Mac with Xcode, which is free.
 
 > [!NOTE]
 > The app is a prototype. It's tested with a real server in the simulators for
-> iOS 18, 26, and 27, but those have no camera, no Siri, and no Apple
-> Intelligence, and get no updates in the background. Check these first on your
+> iOS 18, 26, and 27. Those have no camera, no Apple Intelligence, and no voice
+> for Siri, and they get no updates in the background. Check these first on your
 > own iPhone.
 
 ## Before you begin
@@ -166,6 +166,8 @@ Smidgen".
    guacamole and a large Diet Coke".
 1. Siri tells you what that comes to, and asks whether to add it. Say yes, or
    press **Add**.
+
+![The question what you had, the foods with their calories and a button to add them, and the confirmation](images/iphone-siri.png)
 
 If something isn't right, say no. The meal then opens in the app the next time,
 where you can correct it.
