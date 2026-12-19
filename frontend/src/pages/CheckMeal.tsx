@@ -185,7 +185,7 @@ function Words({ words, onChange }: { words: string; onChange: (words: string) =
   if (draft === null) {
     return (
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <p className="text-lg leading-snug font-bold">“{words}”</p>
+        <p className="text-lg leading-snug font-bold">{`“${words}”`}</p>
         <Button look="quiet" icon={Pencil} onClick={() => setDraft(words)} className="-ml-3">Change this</Button>
       </div>
     );

@@ -96,7 +96,7 @@ export function FoodSearch({ onPick, cooking = false, initialQuery = '', onSearc
                 className="mb-2 flex min-h-14 w-full items-center gap-3 bg-wash px-3 py-2 text-left text-berry hover:underline"
               >
                 <ListChecks className="size-5 shrink-0" aria-hidden />
-                <span className="min-w-0 leading-snug"><b>Find each food in this</b><span className="block text-sm text-ink">“{typed}”</span></span>
+                <span className="min-w-0 leading-snug"><b>Find each food in this</b><span className="block text-sm text-ink">{`“${typed}”`}</span></span>
               </button>
             )}
             <ErrorNote error={results.error} retry={() => void results.refetch()} />

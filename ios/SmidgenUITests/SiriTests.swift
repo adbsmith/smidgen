@@ -77,48 +77,37 @@ final class SiriTests: XCTestCase {
         for name in ["Continue", "Get Started", "Not Now", "Done"] where shortcuts.buttons[name].exists { shortcuts.buttons[name].firstMatch.tap(); Thread.sleep(forTimeInterval: 3) }
     }
 
-    func test1Photo() {
+    /// Where an app's own shortcuts are
+    private func openOwn() {
         openShortcuts()
-        // iOS 27 has the apps' own ones on the page before this
-        if !find("Photograph a Meal", in: shortcuts).exists, shortcuts.buttons["BackButton"].exists { shortcuts.buttons["BackButton"].tap(); Thread.sleep(forTimeInterval: 3) }
-        picture("1 library")
-        show("library", shortcuts)
-        let photo = find("Photograph a Meal", in: shortcuts)
-        for _ in 1...4 where !photo.exists { shortcuts.swipeUp(); Thread.sleep(forTimeInterval: 2) }
-        guard photo.exists else { return print("SHOW no photograph\nSHOWN") }
-        photo.tap()
-        Thread.sleep(forTimeInterval: 8)
+        if !shortcuts.staticTexts["Say What You Ate"].exists {
+            if shortcuts.buttons["BackButton"].exists { shortcuts.buttons["BackButton"].tap(); Thread.sleep(forTimeInterval: 3) }
+            let smidgen = shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label == 'Smidgen'")).firstMatch
+            if smidgen.exists { smidgen.tap(); Thread.sleep(forTimeInterval: 4) }
+        }
+        picture("own")
+        show("own", shortcuts)
+    }
+
+    private func press(_ name: String, icon: String) {
+        let button = shortcuts.buttons[icon].firstMatch, text = shortcuts.staticTexts[name].firstMatch
+        print("SHOW pressing \(name): icon \(button.exists) text \(text.exists)\nSHOWN")
+        if button.exists { button.tap() } else if text.exists { text.tap() }
+    }
+
+    func test1Photo() {
+        openOwn()
+        press("Photograph a Meal", icon: "camera")
+        Thread.sleep(forTimeInterval: 10)
         picture("2 photograph")
+        show("photograph", shortcuts)
         print("SHOW app state \(app.state.rawValue)\nSHOWN")
     }
 
-    func test2OwnShortcut() {
-        openShortcuts()
-        let new = shortcuts.buttons.matching(NSPredicate(format: "label IN {'Create Shortcut', 'Add', 'New Shortcut', 'Create'}")).firstMatch
-        guard new.exists else { return show("no plus", shortcuts) }
-        new.tap()
-        Thread.sleep(forTimeInterval: 5)
-        picture("3 new")
-        show("new", shortcuts)
-        for name in ["New Shortcut", "Create Manually", "Blank Shortcut", "Start from Scratch"] where shortcuts.buttons[name].exists { shortcuts.buttons[name].firstMatch.tap(); Thread.sleep(forTimeInterval: 4) }
-        let field = shortcuts.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {45, 49}")).allElementsBoundByIndex.last
-        field?.tap()
-        Thread.sleep(forTimeInterval: 2)
-        if shortcuts.buttons["Continue"].exists { shortcuts.buttons["Continue"].tap() }
-        field?.typeText("Say What You")
-        Thread.sleep(forTimeInterval: 5)
-        picture("4 search")
-        show("search", shortcuts)
-        let action = find("Say What You Ate", in: shortcuts)
-        guard action.exists else { return }
-        action.tap()
-        Thread.sleep(forTimeInterval: 4)
-        picture("5 action")
-        show("action", shortcuts)
-        let run = shortcuts.buttons.matching(NSPredicate(format: "label IN {'Run', 'Play', 'Run Shortcut', 'play'} OR identifier CONTAINS[c] 'play'")).firstMatch
-        guard run.exists else { return }
-        run.tap()
-        answer("6 run")
+    func test2Tell() {
+        openOwn()
+        press("Say What You Ate", icon: "text.bubble")
+        answer("3 tell")
     }
 
     func test3Spotlight() {
@@ -127,14 +116,15 @@ final class SiriTests: XCTestCase {
         springboard.swipeDown()
         Thread.sleep(forTimeInterval: 3)
         let place = [spotlight, springboard].first { $0.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 45}")).firstMatch.exists } ?? spotlight
-        let field = place.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 45}")).firstMatch
-        field.typeText("Say What You Ate")
+        place.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 45}")).firstMatch.typeText("Smidgen")
         Thread.sleep(forTimeInterval: 3)
         if place.buttons["Continue"].exists { place.buttons["Continue"].tap() }
         Thread.sleep(forTimeInterval: 5)
+        place.swipeUp()
+        Thread.sleep(forTimeInterval: 3)
         picture("7 spotlight")
         show("spotlight", place)
-        let found = place.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Say What You Ate' AND NOT elementType IN {49, 45}")).firstMatch
+        let found = place.cells["Say What You Ate"].firstMatch
         guard found.exists else { return }
         found.tap()
         answer("8 spotlight")

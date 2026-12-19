@@ -38,6 +38,9 @@ jobs:
           ios/scripts/test.sh ${{ matrix.ios }} || true
           sed -n '/^SHOW /,/^SHOWN/p' ios/build/xcodebuild.log
           grep -c "POST /api" ios/build/server.log || true; tail -30 ios/build/server.log
+          udid=$(xcrun simctl list devices booted --json | python3 -c 'import json,sys; print([d["udid"] for v in json.load(sys.stdin)["devices"].values() for d in v][0])')
+          xcrun simctl spawn "$udid" log show --last 12m --style compact --predicate 'eventMessage CONTAINS[c] "smidgen" AND (process == "linkd" OR process == "Shortcuts" OR process CONTAINS "Shortcut" OR process CONTAINS "siri" OR process CONTAINS "Siri" OR subsystem CONTAINS "appintents" OR subsystem CONTAINS "AppIntents" OR subsystem CONTAINS "shortcuts")' 2>/dev/null | cut -c1-700 | tail -150 | sed 's/^/LOG /'
+          xcrun simctl spawn "$udid" log show --last 12m --style compact --predicate '(process == "Shortcuts" OR process CONTAINS "ShortcutRunner" OR process == "linkd" OR process == "siriactionsd") AND messageType >= 16' 2>/dev/null | cut -c1-600 | tail -80 | sed 's/^/ERR /'
       - name: Show the pictures
         if: always()
         working-directory: ios/build/pictures
@@ -51,4 +54,4 @@ jobs:
             sips --resampleWidth 500 --setProperty format jpeg --setProperty formatOptions 60 "$file" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
           done
-# 5
+# 6
