@@ -142,24 +142,25 @@ final class ConnectTests: XCTestCase {
 
         // Siri adds it without the website, with the website's sign-in
         tellSiri("Yesterday for lunch I had two oat and almond bars")
-        waitFor(app.staticTexts["oat and almond bars, 2 bars. That’s about 824 calories. Add it to yesterday’s lunch?"], timeout: 60)
+        waitForSiri("That’s about 824 calories. Add it to yesterday’s lunch?")
         picture("17 siri")
-        app.buttons["Yes"].tap()
-        waitFor(app.staticTexts["Added to yesterday’s lunch."])
+        siri.buttons["Add"].firstMatch.tap()
+        waitForSiri("Added to yesterday’s lunch.")
+        picture("18 added")
         let lunch = try XCTUnwrap((diary(daysAgo: 1)["meals"] as? [String: [[String: Any]]])?["lunch"])
         XCTAssertEqual(lunch.map { $0["name"] as? String }, [bar])
         XCTAssertEqual(lunch.first?["amount"] as? Double, 2)
 
         // After a no, it waits in the app, where it opens by itself
         tellSiri("an oat and almond bar")
-        waitFor(app.buttons["No"], timeout: 60)
-        app.buttons["No"].tap()
-        waitFor(text(startingWith: "OK. Your meal is in the Smidgen app"))
+        waitForSiri("That’s about 412 calories.")
+        siri.buttons["Cancel"].firstMatch.tap()
+        waitForSiri("OK. Your meal is in the Smidgen app")
         app.terminate()
         app.launchArguments = []
         app.launch()
         waitFor(page.staticTexts["“an oat and almond bar”"], timeout: 90)
-        picture("18 no")
+        picture("19 no")
         let discard = page.buttons["Discard this meal"]
         scroll(to: discard)
         discard.tap()
@@ -170,13 +171,43 @@ final class ConnectTests: XCTestCase {
 
     // MARK: - Steps
 
-    /// Says something to what takes Siri's place in a test
+    /// Where the shortcut's questions are. Only iOS 27 can run one in a simulator, so before that, a page of the app
+    /// takes Siri's place.
+    private var siri: XCUIApplication { isIOS27 ? XCUIApplication(bundleIdentifier: "com.apple.springboard") : app }
+
+    private func waitForSiri(_ words: String) {
+        waitFor(siri.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, timeout: 60)
+    }
+
+    /// Runs the shortcut that Siri and the Action button run, and answers what it asks first
     private func tellSiri(_ words: String) {
         app.terminate()
-        app.launchArguments = ["--testing"]
-        app.launchEnvironment["SMIDGEN_WORDS"] = words
-        app.launch()
-        app.buttons["Tell Siri"].tap()
+        guard isIOS27 else {
+            app.launchArguments = ["--testing"]
+            app.launchEnvironment["SMIDGEN_WORDS"] = words
+            app.launch()
+            return app.buttons["Tell Siri"].tap()
+        }
+
+        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+        shortcuts.launch()
+        let say = shortcuts.buttons["text.bubble"].firstMatch, field = siri.textFields.firstMatch
+        // It opens on an introduction, then on an empty list, and Smidgen is on the page before that
+        for step in ["Continue", "BackButton", "Smidgen"] where !say.waitForExistence(timeout: 5) {
+            shortcuts.buttons[step].firstMatch.tap()
+        }
+        waitFor(say)
+        // A new simulator can take minutes to get its shortcuts ready, and refuses to run them until then
+        for _ in 1...12 {
+            say.tap()
+            if field.waitForExistence(timeout: 20) { break }
+            let refusal = shortcuts.alerts.buttons.firstMatch
+            if refusal.exists { refusal.tap() }
+        }
+        waitFor(field)
+        field.typeText(words)
+        picture("17 question")
+        siri.buttons["Done"].firstMatch.tap()
     }
 
     /// On the page for checking what was in a meal

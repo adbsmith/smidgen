@@ -31,12 +31,10 @@ struct TestingView: View {
             Button("Tell Siri") { Task { await tell() } }
             if let meal, let proposal {
                 MealCard(words: "", proposal: proposal)
-                Button("Yes") { Task { (status, self.proposal) = (await meal.add(proposal), nil) } }
-                Button("No") { (status, self.proposal) = (meal.leave(), nil) }
+                Button("Add") { Task { (status, self.proposal) = (await meal.add(proposal), nil) } }
+                Button("Cancel") { (status, self.proposal) = (meal.leave(), nil) }
             }
         }
-        // Siri shows buttons one at a time as well
-        .buttonStyle(.borderless)
     }
 
     /// What Siri would do with the words that a test gives

@@ -16,7 +16,6 @@ jobs:
       matrix:
         include:
           - { ios: 27, machine: xcode-27 }
-          - { ios: 26, machine: macos-26 }
     name: try ${{ matrix.ios }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 45
@@ -33,14 +32,16 @@ jobs:
       - name: Try
         run: |
           sudo mdutil -a -i off > /dev/null 2>&1 || true
-          sed -i '' 's#-parallel-testing-enabled NO#-parallel-testing-enabled NO -only-testing:SmidgenUITests/SiriTests#' ios/scripts/test.sh
+          sed -i '' 's#-parallel-testing-enabled NO#-parallel-testing-enabled NO -only-testing:SmidgenUITests/GuideTests#' ios/scripts/test.sh
           sed -i '' 's#seq 60); do \[#seq 8); do [#' ios/scripts/test.sh; grep -n 'seq 8' ios/scripts/test.sh
+          cat >> ios/scripts/made-up-data.py <<'PY'
+          def own(name, base, units, kcal, protein, carbs, fat):
+              ask("POST", "/foods", name=name, base_unit="g", servings=units, nutrients={"energy": kcal, "protein": protein, "carbs": carbs, "fat": fat})
+          own("Chicken burrito bowl", "g", [{"label": "bowl", "grams": 315}], 145, 9.5, 14.8, 5.1)
+          own("Guacamole", "g", [{"label": "tablespoon", "grams": 15, "default_amount": 4}], 155, 2, 8.5, 14.2)
+          own("Diet Coke", "g", [{"label": size, "grams": grams} for size, grams in (("medium", 495), ("small", 360), ("large", 720))], 2, 0.1, 0.3, 0)
+          PY
           ios/scripts/test.sh ${{ matrix.ios }} || true
-          sed -n '/^SHOW /,/^SHOWN/p' ios/build/xcodebuild.log
-          grep -c "POST /api" ios/build/server.log || true; tail -30 ios/build/server.log
-          grep -E "^    t = +[0-9.]+s" ios/build/xcodebuild.log | grep -iE "activate|open|launch|terminate|tap|synth" | cut -c1-200 | tail -80
-          udid=$(xcrun simctl list devices booted --json | python3 -c 'import json,sys; print([d["udid"] for v in json.load(sys.stdin)["devices"].values() for d in v][0])')
-          xcrun simctl spawn "$udid" log show --last 12m --style compact --predicate 'process == "Smidgen" AND (messageType >= 16 OR subsystem CONTAINS "appintents")' 2>/dev/null | cut -c1-500 | tail -120 | sed 's/^/APP /'
       - name: Show the pictures
         if: always()
         working-directory: ios/build/pictures
@@ -51,7 +52,7 @@ jobs:
               for a in test["attachments"]:
                   print(a["exportedFileName"], a["suggestedHumanReadableName"], sep="\t")' | sort -k2 | while IFS=$'\t' read -r file name; do
             case $file in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
-            sips --resampleWidth 500 --setProperty format jpeg --setProperty formatOptions 60 "$file" --out /tmp/small.jpg > /dev/null
+            sips --resampleWidth 804 --setProperty format jpeg --setProperty formatOptions 85 "$file" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
           done
-# 7
+# 8
