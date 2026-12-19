@@ -1,9 +1,12 @@
-import { ScanBarcode } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Camera, Images, ScanBarcode } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 
-import { scanBarcode, useAddEntry, useAddQuickEntry, useDeleteEntry, useFood, useRecentFoods } from '../api';
+import {
+  scanBarcode, useAddEntry, useAddQuickEntry, useDeleteEntry, useFood, useMealPhotos, useRecentFoods,
+} from '../api';
 import { count, parseAmount, usualServing } from '../lib/format';
+import { iphoneApp } from '../lib/iphone';
 import { useOverlay } from '../lib/overlay';
 import { MEALS, type BarcodeResult, type Entry, type Food, type Meal, type Nutrients, type RecentFood } from '../types';
 import { AmountForm, type Amount } from './AmountForm';
@@ -18,7 +21,7 @@ import { Button, ErrorNote, IconButton, Loading, TextField } from './ui';
  * Adds a food to a meal: find it, then say how much.
  *
  * Which step it's on is in the address: ?add=lunch, then &food=12, or
- * &with=scan or &with=calories.
+ * &with=scan, &with=photo, or &with=calories.
  */
 export function AddFood({ day, meal }: { day: string; meal: Meal }) {
   const { params, back, close } = useOverlay();
@@ -45,6 +48,7 @@ export function AddFood({ day, meal }: { day: string; meal: Meal }) {
 
   if (foodId) return <HowMuch key={foodId} {...{ day, meal, foodId, done, more }} />;
   if (params.get('with') === 'scan') return <Scan {...{ day, meal }} />;
+  if (params.get('with') === 'photo') return <FromPhoto {...{ day, meal }} />;
   if (params.get('with') === 'calories') return <JustCalories {...{ day, meal, done }} />;
   return <FindFood {...{ day, meal, query, setQuery, added, keepTrack }} />;
 }
@@ -72,6 +76,7 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
   const createFood = useCreateFood(day, meal);
   const add = useAddEntry();
   const showError = useShowError();
+  const photos = useMealPhotos().data;
 
   const repeat = (food: RecentFood) =>
     add.mutate(
@@ -104,10 +109,18 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
         onPick={(food) => open({ food: String(food.id) })} initialQuery={query} onSearch={setQuery}
         idle={<RecentFoods meal={meal} added={added} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />}
         beside={(
-          <IconButton
-            icon={ScanBarcode} label="Scan a barcode" onClick={() => open({ with: 'scan' })}
-            className="border border-ink"
-          />
+          <>
+            {(photos?.ready || photos?.problem) && (
+              <IconButton
+                icon={Camera} label="Take a photo of a meal" onClick={() => open({ with: 'photo' })}
+                className="border border-ink"
+              />
+            )}
+            <IconButton
+              icon={ScanBarcode} label="Scan a barcode" onClick={() => open({ with: 'scan' })}
+              className="border border-ink"
+            />
+          </>
         )}
       >
         <div className="rule-medium mt-4 flex flex-wrap gap-x-2 pt-2">
@@ -209,6 +222,50 @@ function Scan({ day, meal }: Step) {
       ) : (
         <BarcodeScanner onCode={(code) => void lookUp(code)} busy={busy} />
       )}
+    </Dialog>
+  );
+}
+
+/** Takes a photo with the iPhone app, which says what's on it */
+function FromPhoto({ day, meal }: Step) {
+  const { back, close, depth } = useOverlay();
+  const navigate = useNavigate();
+  const { data: photos } = useMealPhotos();
+  const problem = photos === null ? 'This takes the iPhone app.' : photos?.problem;
+  const [error, setError] = useState<unknown>(null);
+
+  const take = useCallback(async (from: 'camera' | 'library') => {
+    setError(null);
+    try {
+      const id = await iphoneApp()!.photograph(from);
+      if (id) void navigate(`/photo/${id}?${new URLSearchParams({ day, meal })}`, { replace: true, state: { back: depth } });
+    } catch (reason) {
+      setError(reason);
+    }
+  }, [day, depth, meal, navigate]);
+
+  // Pressing the camera was asking for it, so it opens by itself the first time
+  const opened = useRef(false);
+  const ready = problem === null;
+  useEffect(() => {
+    if (opened.current || !ready) return;
+    opened.current = true;
+    void take('camera');
+  }, [ready, take]);
+
+  return (
+    <Dialog title="Take a photo of a meal" onClose={close} onBack={() => back({ with: null })}>
+      <div className="space-y-4">
+        <ErrorNote error={problem ?? error} />
+        <p>
+          Your iPhone looks at the photo, and guesses the foods and how much there is of each. You check that before it’s
+          added. The photo stays on your iPhone.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button icon={Camera} disabled={!ready} onClick={() => void take('camera')}>Open the camera</Button>
+          <Button icon={Images} look="plain" disabled={!ready} onClick={() => void take('library')}>Choose a photo</Button>
+        </div>
+      </div>
     </Dialog>
   );
 }

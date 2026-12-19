@@ -11,14 +11,19 @@ import { FoodSearch } from './FoodSearch';
 import { useShowError } from './Toast';
 import { Button, IconButton, TextField, cx } from './ui';
 
-/** A recipe's ingredients. Asks about the ones Mealie leaves unclear. */
-export function IngredientEditor({ rows, onChange }: { rows: Row[]; onChange: (rows: Row[]) => void }) {
+/** A recipe's ingredients, or the foods on a photo. Asks about the ones that aren't clear. */
+export function IngredientEditor({ rows, onChange, what = 'ingredient' }: {
+  rows: Row[];
+  onChange: (rows: Row[]) => void;
+  what?: 'ingredient' | 'food';
+}) {
   const { params, open, close } = useOverlay();
   const fetchFood = useFetchFood();
   const showError = useShowError();
   const picking = params.get('pick');
   const replaced = rows.find((row) => String(row.id) === picking);
   const change = (row: Row) => onChange(rows.map((other) => (other.id === row.id ? row : other)));
+  const add = what === 'food' ? 'Add a food' : 'Add an ingredient';
 
   async function pick({ id }: FoodSummary) {
     try {
@@ -33,7 +38,11 @@ export function IngredientEditor({ rows, onChange }: { rows: Row[]; onChange: (r
 
   return (
     <div>
-      {rows.length === 0 && <p className="rule-thin py-4 text-quiet">Nothing yet. Add everything that goes in.</p>}
+      {rows.length === 0 && (
+        <p className="rule-thin py-4 text-quiet">
+          {what === 'food' ? 'Nothing here. Add what you had.' : 'Nothing yet. Add everything that goes in.'}
+        </p>
+      )}
       <ul>
         {rows.map((row) => (
           <IngredientRow
@@ -43,12 +52,15 @@ export function IngredientEditor({ rows, onChange }: { rows: Row[]; onChange: (r
         ))}
       </ul>
       <div className="rule-thin pt-3">
-        <Button look="plain" icon={Plus} onClick={() => open({ pick: 'new' })}>Add an ingredient</Button>
+        <Button look="plain" icon={Plus} onClick={() => open({ pick: 'new' })}>{add}</Button>
       </div>
       {picking && (
-        <Dialog title={replaced ? 'Pick another food' : 'Add an ingredient'} onClose={close}>
+        <Dialog title={replaced ? 'Pick another food' : add} onClose={close}>
           {replaced?.text && <p className="mb-3">For “{replaced.text}”</p>}
-          <FoodSearch cooking onPick={(food) => void pick(food)} initialQuery={replaced?.name ?? replaced?.food?.name ?? ''} />
+          <FoodSearch
+            cooking={what === 'ingredient'} onPick={(food) => void pick(food)}
+            initialQuery={replaced?.name ?? replaced?.food?.name ?? ''}
+          />
         </Dialog>
       )}
     </div>

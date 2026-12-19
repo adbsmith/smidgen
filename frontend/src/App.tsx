@@ -6,6 +6,7 @@ import { makeQueryClient, useSession } from './api';
 import { Layout } from './components/Layout';
 import { ToastProvider } from './components/Toast';
 import { Button, ButtonLink, Empty, ErrorNote, Loading } from './components/ui';
+import { CheckPhoto } from './pages/CheckPhoto';
 import { Diary } from './pages/Diary';
 import { FoodEditor } from './pages/FoodEditor';
 import { Foods } from './pages/Foods';
@@ -71,6 +72,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <Diary /> },
       { path: '/day/:date', element: <Diary /> },
+      { path: '/photo/:id', element: <CheckPhoto /> },
       { path: '/recipes', element: <Recipes /> },
       { path: '/recipes/new', element: <RecipeEditor key="new" /> },
       { path: '/recipes/mealie', element: <MealieRecipes /> },

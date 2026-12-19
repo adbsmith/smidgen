@@ -1,9 +1,9 @@
 import { QueryClient, useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { HEALTH_NEWS, iphoneApp, keyHere } from './lib/iphone';
+import { HEALTH_NEWS, PHOTO_NEWS, iphoneApp, keyHere, type MealPhoto } from './lib/iphone';
 import type {
-  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, Meal, MealieDraft, MealiePage, NutrientList, Nutrients,
+  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, Meal, MealieDraft, MealieIngredient, MealiePage, NutrientList, Nutrients,
   PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput, RecipeSummary, Session,
   TargetSetting, Trends, UnitOption, User, IngredientInput,
 } from './types';
@@ -173,6 +173,19 @@ export const usePhoneTokens = () =>
 
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
 
+/** A food and an amount for each thing the iPhone saw on a photo */
+export const usePhotoFoods = (photo: MealPhoto) =>
+  useQuery({
+    queryKey: ['photo-foods', photo.id],
+    queryFn: () => (photo.foods.length
+      ? api<MealieIngredient[]>('/foods/match', 'POST', { foods: photo.foods })
+      : []),
+    // Someone is editing what this filled in, so don't swap it out underneath them
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
 export const scanBarcode = (code: string) => api<BarcodeResult>(`/barcode/${encodeURIComponent(code)}`);
 
 // --- Changing ---
@@ -219,6 +232,14 @@ type NewEntry = { day: string; meal: Meal; food_id: number; amount: number; unit
 
 export const useAddEntry = () =>
   useChange(({ day, ...body }: NewEntry) => api<Entry>(`/diary/${day}/entries`, 'POST', body), ...DIARY);
+
+/** Logs all the foods of a meal, or none of them if something's wrong with one */
+export const useAddMeal = () =>
+  useChange(
+    ({ day, ...body }: { day: string; meal: Meal; foods: { food_id: number; amount: number; unit: string }[] }) =>
+      api<Entry[]>(`/diary/${day}/meal`, 'POST', body),
+    ...DIARY,
+  );
 
 export const useAddQuickEntry = () =>
   useChange(
@@ -376,6 +397,27 @@ export function useAppleHealthNews() {
       .forEach((key) => void client.invalidateQueries({ queryKey: [key] }));
     window.addEventListener(HEALTH_NEWS, refresh);
     return () => window.removeEventListener(HEALTH_NEWS, refresh);
+  }, [client]);
+}
+
+/**
+ * The photos of meals that wait in the iPhone app. Null in a browser, and in
+ * an app from before it could do this.
+ */
+export const useMealPhotos = () =>
+  useQuery({
+    queryKey: ['photos'],
+    queryFn: async () => (await iphoneApp()?.photos().catch(() => null)) ?? null,
+    staleTime: 0,
+  });
+
+/** Shows a new photo as soon as there is one */
+export function usePhotoNews() {
+  const client = useQueryClient();
+  useEffect(() => {
+    const refresh = () => void client.invalidateQueries({ queryKey: ['photos'] });
+    window.addEventListener(PHOTO_NEWS, refresh);
+    return () => window.removeEventListener(PHOTO_NEWS, refresh);
   }, [client]);
 }
 

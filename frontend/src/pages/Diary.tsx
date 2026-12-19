@@ -2,14 +2,14 @@ import { ChevronLeft, ChevronRight, Copy, Footprints, Plus, Scale, Zap } from 'l
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
-import { useCopyMeals, useDay, useSession } from '../api';
+import { useCopyMeals, useDay, useMealPhotos, useSession } from '../api';
 import { AddFood } from '../components/AddFood';
 import { EntryDialog } from '../components/EntryDialog';
 import { FactsLabel, FillRule } from '../components/FactsLabel';
 import { NutrientDetail } from '../components/NutrientDetail';
 import { useShowError, useToast } from '../components/Toast';
 import { Button, Choices, ErrorNote, IconButton, Loading, cx } from '../components/ui';
-import { addDays, currentMeal, dayName, isDay, longDay, today } from '../lib/dates';
+import { addDays, currentMeal, dayName, isDay, longDay, momentText, today } from '../lib/dates';
 import { bodyWeightText, caloriesLeft, count, distanceText, mealName, round, servingText, short } from '../lib/format';
 import { standing } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
@@ -43,6 +43,7 @@ export function Diary() {
             />
             <div className={cx('max-lg:pb-12', view !== 'meals' && 'max-lg:hidden')}>
               <Summary data={data} over={day < today()} />
+              {day === today() && <WaitingPhotos />}
               {MEALS.map((meal) => (
                 <MealSection
                   key={meal} meal={meal} entries={data.meals[meal]} onAdd={() => open({ add: meal })}
@@ -132,6 +133,31 @@ function Summary({ data, over }: { data: Day; over: boolean }) {
           );
         })}
       </div>
+    </section>
+  );
+}
+
+/** Photos of meals that nobody has checked yet, such as ones taken away from home */
+function WaitingPhotos() {
+  const navigate = useNavigate();
+  const waiting = useMealPhotos().data?.waiting ?? [];
+  if (!waiting.length) return null;
+  return (
+    <section aria-labelledby="photos" className="mb-6 bg-wash px-3 pt-2 max-sm:-mx-4 max-sm:px-4">
+      <h2 id="photos" className="pb-1 text-xl">{waiting.length === 1 ? 'A photo to check' : `${waiting.length} photos to check`}</h2>
+      <ul>
+        {waiting.map((photo) => (
+          <li key={photo.id} className="rule-thin">
+            <button type="button" onClick={() => navigate(`/photo/${photo.id}`)} className="flex w-full items-center gap-3 py-2 text-left hover:underline">
+              <img src={photo.picture} alt="" className="size-14 object-cover" />
+              <span className="min-w-0">
+                <span className="block leading-snug font-bold">{photo.title}</span>
+                <span className="block text-sm text-quiet">{momentText(photo.at)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

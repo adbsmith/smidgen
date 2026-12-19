@@ -10,8 +10,8 @@ import { routes } from '../App';
 import { ToastProvider } from '../components/Toast';
 import { today } from '../lib/dates';
 import { food, nutrientList } from '../test-data';
-import type { AppleHealth } from '../lib/iphone';
-import type { Day, Entry, MealieDraft, Profile, Session } from '../types';
+import { PHOTO_NEWS, type AppleHealth, type MealPhoto } from '../lib/iphone';
+import type { Day, Entry, MealieDraft, MealieIngredient, Profile, Session } from '../types';
 
 type Answer = unknown | ((body: never) => unknown);
 
@@ -244,7 +244,8 @@ describe('in the iPhone app', () => {
         smidgen: {
           postMessage: async (question: { ask: string }) => {
             asked.push(question);
-            const reply = replies[question.ask];
+            const answer = replies[question.ask];
+            const reply: unknown = typeof answer === 'function' ? answer() : answer;
             if (reply instanceof Error) throw reply;
             return reply;
           },
@@ -326,6 +327,95 @@ describe('in the iPhone app', () => {
     expect(sent).toEqual([]);
   });
 
+  describe('with a photo of a meal', () => {
+    const rice = food({ id: 12, name: 'Rice, white, cooked' });
+    const found = (changes: Partial<MealieIngredient> = {}): MealieIngredient => ({
+      name: 'cooked white rice', text: 'Cooked white rice, 1 cup', amount: 1, unit: 'cup', unit_grams: null, food: rice, check: [],
+      ...changes,
+    });
+    const photo = (changes: Partial<MealPhoto> = {}): MealPhoto => ({
+      id: 'A1', at: new Date().toISOString(), title: 'Rice with curry', picture: 'data:image/jpeg;base64,AAAA', fresh: false,
+      foods: [{ name: 'cooked white rice', amount: 1, unit: 'cup', grams: 160 }, { name: 'curry', amount: 1, unit: 'cup', grams: 200 }],
+      ...changes,
+    });
+    /** The app keeps a photo until it's told that it's done */
+    let waiting: MealPhoto[];
+
+    beforeEach(() => {
+      waiting = [];
+      replies.photos = () => ({ ready: true, problem: null, waiting: [...waiting] });
+      answers[`GET /diary/${today()}`] = emptyDay(today());
+      answers['POST /foods/match'] = [found(), found({ name: 'curry', text: 'Curry, 1 cup', food: null, check: ['food'] })];
+      answers[`POST /diary/${today()}/meal`] = [entry({ id: 31, name: rice.name, meal: 'breakfast' })];
+      answers['DELETE /diary/entries/31'] = entry({ id: 31 });
+    });
+
+    it('takes one, has it checked, and logs what’s on it', async () => {
+      const user = userEvent.setup();
+      replies.photograph = () => { waiting = [photo()]; return 'A1'; };
+      const router = open('/');
+      await user.click((await screen.findAllByRole('button', { name: 'Add to breakfast' }))[0]!);
+      await user.click(await screen.findByRole('button', { name: 'Take a photo of a meal' }));
+
+      expect(await screen.findByRole('heading', { name: 'Check your meal' })).toBeVisible();
+      expect(asked.filter(({ ask }) => ask === 'photograph')).toEqual([{ ask: 'photograph', from: 'camera' }]);
+      expect(sent).toEqual([{ request: 'POST /foods/match', body: { foods: photo().foods } }]);
+      expect(await screen.findByText('1 food left out')).toBeVisible();
+      const amount = screen.getByRole('textbox', { name: 'Amount of Rice, white, cooked' });
+      await user.clear(amount);
+      await user.type(amount, '1 1/2');
+      await user.click(screen.getByRole('button', { name: 'Add to breakfast' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Added 1 food to breakfast');
+      expect(sent.at(-1)).toEqual({
+        request: `POST /diary/${today()}/meal`, body: { meal: 'breakfast', foods: [{ food_id: 12, amount: 1.5, unit: 'cup' }] },
+      });
+      expect(asked).toContainEqual({ ask: 'photo-done', id: 'A1' });
+      await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/'));
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(sent.at(-1)?.request).toBe('DELETE /diary/entries/31'));
+    });
+
+    it('opens the one Siri just took, and puts it in the meal of that time', async () => {
+      const router = open('/trends');
+      await waitFor(() => expect(asked).toContainEqual({ ask: 'photos' }));
+      const noon = new Date();
+      noon.setHours(12, 10);
+      waiting = [photo({ fresh: true, at: noon.toISOString() })];
+      act(() => { window.dispatchEvent(new Event(PHOTO_NEWS)); });
+      expect(await screen.findByRole('button', { name: 'Add to lunch' })).toBeVisible();
+      expect(router.state.location.pathname).toBe('/photo/A1');
+    });
+
+    it('keeps the ones nobody has checked in the diary until they’re discarded', async () => {
+      const user = userEvent.setup();
+      waiting = [photo()];
+      open('/');
+      await user.click(await screen.findByRole('button', { name: /Rice with curry/ }));
+      await user.click(await screen.findByRole('button', { name: 'Discard this photo' }));
+      expect(asked).not.toContainEqual({ ask: 'photo-done', id: 'A1' });
+      await user.click(screen.getByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(asked).toContainEqual({ ask: 'photo-done', id: 'A1' }));
+      expect(sent.map(({ request }) => request)).toEqual(['POST /foods/match']);
+    });
+
+    it('says what’s in the way, and doesn’t open the camera', async () => {
+      replies.photos = { ready: false, problem: 'Turn on Apple Intelligence.', waiting: [] };
+      open('/?add=lunch&with=photo');
+      expect(await screen.findByText('Turn on Apple Intelligence.')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Open the camera' })).toBeDisabled();
+      expect(asked.map(({ ask }) => ask)).not.toContain('photograph');
+    });
+
+    it('isn’t offered by an iPhone that can’t, or an older app', async () => {
+      replies.photos = new Error('There’s no “photos” here.');
+      open('/?add=lunch');
+      expect(await screen.findByRole('button', { name: 'Scan a barcode' })).toBeVisible();
+      await waitFor(() => expect(asked).toContainEqual({ ask: 'photos' }));
+      expect(screen.queryByRole('button', { name: 'Take a photo of a meal' })).toBeNull();
+    });
+  });
+
   it('disconnects Apple Health before signing out', async () => {
     replies.health = health({ connected: here });
     replies.disconnect = health();
@@ -336,6 +426,6 @@ describe('in the iPhone app', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(sent.at(-1)?.request).toBe('POST /sign-out'));
     expect(sent.map(({ request }) => request)).toEqual(['DELETE /health/tokens/4', 'POST /sign-out']);
-    expect(asked.at(-1)).toEqual({ ask: 'disconnect' });
+    expect(asked).toContainEqual({ ask: 'disconnect' });
   });
 });
