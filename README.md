@@ -36,7 +36,7 @@ and a Nutrition Facts label fills up toward your own daily targets.
 It works on phones, where you can put it on the home screen, and follows your
 light or dark preference. Your diary never leaves your server.
 
-![On a phone: the diary, adding a food, the day's nutrients, and trends](docs/images/phone.png)
+![On a phone: the diary, the day's nutrients, what you're short on, and trends](docs/images/phone.png)
 
 ## Quick start
 

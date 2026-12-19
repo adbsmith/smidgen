@@ -4,6 +4,7 @@ import json
 import pytest
 
 from app import shortages
+from app.models import Food
 
 TODAY = "2026-12-19"
 
@@ -151,6 +152,18 @@ def test_nothing_is_suggested_for_one_nutrient_at_the_cost_of_another(client, ad
     ideas()
     eat(add_food("Stew", iron=0.3), 1000)
     eat(add_food("Iron-rich food", iron=10, **too_much), 100, days=(2,))
+    assert look(client)["foods"] == []
+
+
+def test_nobody_is_told_to_have_more_chips(client, session, add_food, eat, ideas):
+    ideas()
+    eat(add_food("Stew", potassium=100), 1000)
+    eat(add_food("Kettle-cooked potato chips", potassium=1300), 50, days=(2,))
+    nougat = add_food("Nougat", potassium=900)
+    eat(nougat, 50, days=(3,))
+    assert [food["name"] for food in look(client)["foods"]] == ["Nougat"]
+    session.get(Food, nougat).category = "Candy not containing chocolate"
+    session.commit()
     assert look(client)["foods"] == []
 
 

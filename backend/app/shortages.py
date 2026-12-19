@@ -188,6 +188,12 @@ def ideas(db: Session) -> list[Portion]:
     return result
 
 
+# They may have some potassium, but nobody should be told to eat more chips. These are words from the USDA's groups.
+_TREATS = re.compile(
+    r"\b(?:chips|snacks?|pretzels|sweets|candy|cookies?|brownies?|cakes and pies|doughnuts?|pastries|puddings?|"
+    r"ice cream|frozen dairy desserts|gelatins|syrups|soft drinks?|sodas?|(?:fruit|energy) drinks|french fries|"
+    r"fried white potatoes|fast foods)\b", re.I,
+)
 # Too much vitamin A or mercury for a child on the way, or one who's breastfed
 _NOT_FOR_TWO = re.compile(r"\b(?:liver|swordfish|shark|marlin|tilefish|king mackerel|bigeye|orange roughy)\b", re.I)
 
@@ -202,6 +208,7 @@ def is_sensible(portion: Portion, review: Review, for_two: bool) -> bool:
     return (
         portion.amount_of("energy") <= review.targets["energy"].target / 2
         and portion.amount_of("alcohol") < 1 and portion.amount_of("caffeine") < 40
+        and (portion.why == "idea" or not _TREATS.search(f"{portion.food.category} {portion.food.name}"))
         and not (for_two and _NOT_FOR_TWO.search(portion.food.name))
     )
 
