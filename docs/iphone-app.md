@@ -3,6 +3,8 @@
 Smidgen has an app for the iPhone. It shows your own server, like the website
 does, and adds what a website can't do:
 
+- **Photos of meals:** the iPhone lists the foods on your plate and guesses the
+  amounts. You check them, and add them to your diary.
 - **Barcodes:** it scans with the iPhone's own camera, which also works when
   your server doesn't use HTTPS.
 - **From Apple Health to your diary:** steps, active calories, weight, and
@@ -16,15 +18,16 @@ It isn't in the App Store. You install it from a Mac with Xcode, which is free.
 
 > [!NOTE]
 > The app is a prototype. It's tested with a real server in the simulators for
-> iOS 18, 26, and 27, but those have no camera and get no updates in the
-> background. Check both first on your own iPhone.
+> iOS 18, 26, and 27, but those have no camera and no Apple Intelligence, and get
+> no updates in the background. Check these first on your own iPhone.
 
 ## Before you begin
 
 You need:
 
 - A Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) 26 or later.
-- An iPhone with iOS 17 or later, and its cable.
+- An iPhone with iOS 17 or later, and its cable. For photos of meals, it takes
+  [more than that](#log-a-meal-from-a-photo).
 - An Apple Account. A free one is enough, with
   [a limit](#with-a-free-apple-account).
 - A Smidgen server that the iPhone can reach. To use it away from home, you need
@@ -103,6 +106,68 @@ With a membership in the
 [Apple Developer Program](https://developer.apple.com/programs/), which costs
 $99 a year, an app works for a year.
 
+### Update it
+
+The app and your server belong together, so update both:
+
+1. On the server:
+
+    ```bash
+    git pull
+    docker compose up -d --build
+    ```
+
+1. On the Mac, run `git pull` in the `smidgen` folder, connect the iPhone, and
+   press **Run** in Xcode again. Your settings and everything that's waiting on
+   the iPhone stay.
+
+## Log a meal from a photo
+
+Your iPhone can look at a photo of your meal, and list the foods on it with a
+guess of how much there is of each. Smidgen then looks each one up among its own
+foods. So the nutrients are the USDA's, and only the names and amounts are a
+guess.
+
+You need:
+
+- An iPhone 15 Pro or later with iOS 27.
+- Apple Intelligence, which you turn on in **Settings > Apple Intelligence &
+  Siri**.
+- The app, installed with Xcode 27.
+
+To log a meal:
+
+1. In the diary, press **+**, and then the camera next to the search box.
+1. Take a photo of the whole plate, and press **Use Photo**. To pick one you took
+   earlier, close the camera, and press **Choose a photo**.
+1. Check the foods. To change one, press its name.
+1. Check the amounts, and add what a photo can't show, such as oil, butter, or
+   sugar.
+1. Press **Add to lunch**.
+
+![The iPhone looking at a photo, the foods it found, and the page before they're added](images/iphone-photo.png)
+
+Expect to correct something most of the time. The names are the easy part. How
+deep a bowl is, or what's under the sauce, isn't on the photo, so amounts can be
+far off. For a dish you eat often, a [recipe](user-guide.md#make-a-recipe) is
+more exact.
+
+### Use Siri or the Action button
+
+Say "Siri, log my meal in Smidgen". The app opens with the camera, and shows the
+foods to check after that.
+
+To start it with the Action button, open **Settings > Action Button**, swipe to
+**Shortcut**, and pick **Log a Meal** from Smidgen.
+
+In the Shortcuts app, **Log a Meal** can also take a photo from another action.
+
+### Log a meal away from home
+
+Siri and the Action button also work while your server is out of reach. The meal
+waits on the iPhone, and opens the next time the app gets to your server. Until
+you add or discard it, it's at the top of the diary, under **A photo to check**.
+
 ## Connect Apple Health
 
 1. In the app, open **Settings > Phone health data**, and press **Connect Apple
@@ -158,6 +223,11 @@ app connects to your server with a key that can do two things: send health data,
 and read what you've logged. To cut it off, for example if you lose the iPhone,
 delete the key on the website under **Settings > Phone health data**.
 
+Photos of meals stay on the iPhone. The app has them looked at by the part of
+Apple Intelligence that runs on the iPhone itself, and only sends your server the
+names and amounts of the foods. It deletes a photo once you've added or
+discarded the meal.
+
 Plain HTTP only works with addresses on your own network, such as `192.168.1.20`
 or `nas.local`. iOS doesn't let the app use it for anything else.
 
@@ -176,6 +246,14 @@ Everything but Apple Health works without it.
 **The server can't be reached.** Open the same address in Safari on the iPhone.
 If it works there, check that **Settings > Apps > Smidgen > Local Network** is
 on.
+
+**There's no camera next to the search box.** That button comes from your server,
+so update the server first: run `git pull`, and then `docker compose up -d
+--build`. If it's still missing, the iPhone can't recognize food. See
+[what it takes](#log-a-meal-from-a-photo).
+
+**Siri doesn't know what to do.** Open the app once after you install it, and
+say its name: "Log my meal in Smidgen".
 
 **Steps or weights are missing.** Apple doesn't tell apps what they aren't
 allowed to read, so Smidgen can't tell you. In the Health app, press your

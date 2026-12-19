@@ -145,7 +145,8 @@ With an `https` address, it then opens like an app of its own. On Android, you
 can also press and hold its icon to add a food or scan a barcode straight away.
 
 If you have a Mac, you can install the [iPhone app](iphone-app.md) instead. Its
-scanner works without `https`, and it exchanges data with Apple Health.
+scanner works without `https`, it can list the foods on a photo of your meal, and
+it exchanges data with Apple Health.
 
 ## Let other people use it
 

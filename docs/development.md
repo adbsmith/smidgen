@@ -71,6 +71,8 @@ backend/
     targets.py         recommended amounts and the calorie estimate
     foods.py           creating, describing, and adding up foods and recipes
     search.py          search and its ranking
+    matching.py        finding the food that a few words mean
+    photos.py          turning what's on a photo of a meal into foods
     manage.py          commands for backups and forgotten passwords
     apple_health.py    what the iPhone app puts into Apple Health
     routes/            the API, one file per subject
@@ -89,6 +91,7 @@ frontend/
 ios/
   Smidgen/             the iPhone app
     Health/            everything about Apple Health
+    Photos/            photos of meals, Siri, and the Action button
   SmidgenTests/        fast tests of single pieces
   SmidgenUITests/      uses the app in the simulator, with a real server
   scripts/test.sh      runs both
@@ -173,7 +176,7 @@ USDA foods again with `python -m app.sources.usda load`.
 
 The app shows the website in a web view, so a new feature on the website is in
 the app right away. Only what a website can't do is written in Swift: the
-camera, Apple Health, and the screens for when there's no server.
+camera, Apple Health, Siri, and the screens for when there's no server.
 
 The website asks the app for something by name, such as `scan` or `connect`, and
 gets an answer. `frontend/src/lib/iphone.ts` has one side of this, and
@@ -191,6 +194,17 @@ Syncing works like this:
   with what to remove and what to add. Most of the rules are there, in
   `apple_health.py`, because the server is easier to update and to test.
 
+Photos of meals go through three places:
+
+- **In the app:** `MealReader.swift` has the language model on the iPhone list
+  the foods, with a name and an amount for each. It isn't asked what's in them,
+  because it would make that up. `MealPhotos.swift` keeps the list and the photo
+  until someone has added them.
+- **On the server:** `POST /api/foods/match` finds a food and a fitting unit for
+  each name. The rules are in `photos.py`.
+- **On the website:** `CheckPhoto.tsx` shows the result to correct, and
+  `POST /api/diary/{day}/meal` logs all of it at once.
+
 To run the tests, you need a Mac with Xcode. They use the newest iOS it has a
 simulator for, or the one you add, such as `26`:
 
@@ -199,10 +213,11 @@ ios/scripts/test.sh
 ```
 
 This builds the app, starts a server with made-up data, and then uses the app in
-the simulator: it connects, signs in, allows Apple Health, scans, and logs. Then
-it looks at what arrived in the diary and in Apple Health. The simulator has no
-camera, so the test says what the scanner would have read. GitHub Actions runs
-the same script when the app changes, and keeps the pictures it takes.
+the simulator: it connects, signs in, allows Apple Health, scans, takes a photo of
+a meal, and logs. Then it looks at what arrived in the diary and in Apple Health.
+The simulator has no camera and no Apple Intelligence, so the test says what they
+would have seen. GitHub Actions runs the same script when the app changes, and
+keeps the pictures it takes.
 
 ## How the pages look
 
