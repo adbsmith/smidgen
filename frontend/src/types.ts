@@ -68,6 +68,8 @@ export interface Food extends FoodSummary {
   /** Per 100 of the base unit. A nutrient that isn't here has no data, which isn't zero. */
   nutrients: Nutrients;
   incomplete: string[];
+  /** For a scanned product: whether someone has gone over what the online database says */
+  checked: boolean;
   can_edit: boolean;
 }
 

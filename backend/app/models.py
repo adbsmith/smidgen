@@ -115,6 +115,8 @@ class Food(Base):
     incomplete: Mapped[list[str]] = mapped_column(JSON, default=list)
     # A vitamin pill or a powder, say, which goes under Supplements in the diary
     supplement: Mapped[bool] = mapped_column(default=False)
+    # Scanned products only: whether someone has gone over the numbers that came from the online database
+    checked: Mapped[bool] = mapped_column(default=False)
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     hidden: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

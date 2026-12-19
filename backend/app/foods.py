@@ -95,6 +95,7 @@ def describe(food: Food, user: Optional[User] = None, detail: bool = True) -> di
             "barcode": food.barcode,
             "nutrients": food.nutrients,
             "incomplete": food.incomplete,
+            "checked": food.checked,
             "can_edit": bool(user and can_edit(food, user)),
         }
     return result

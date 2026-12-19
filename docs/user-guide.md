@@ -89,7 +89,8 @@ server.
 If a product isn't there, or without its calories, you can add it from its
 label, and its barcode works from then on. If something else that's on every
 label is missing, such as the sodium, Smidgen says so before you log it. Fill it
-in once, and it's there the next time.
+in once, and it's there the next time. If the label doesn't say it either, save
+the product as it is, and Smidgen stops asking.
 
 ## Add your own foods
 

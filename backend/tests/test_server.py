@@ -4,6 +4,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from sqlalchemy import select
 
 from app import db
 from app.config import settings
@@ -107,19 +108,42 @@ def test_search_index_follows_the_foods_table(session):
     assert found("membrillo") == 0
 
 
-def test_keys_made_before_the_iphone_app_still_only_send(tmp_path):
-    db.use_database(tmp_path / "older.db")
-    config = Config()
-    config.set_main_option("script_location", str(db.MIGRATIONS))
-    with db.engine.begin() as connection:
-        config.attributes["connection"] = connection
-        command.upgrade(config, "0001")
-        connection.exec_driver_sql(
-            "INSERT INTO users (id, username, password_hash, is_admin, created_at) VALUES (1, 'sam', '', 1, '2026-12-01')"
-        )
-        connection.exec_driver_sql(
-            "INSERT INTO api_tokens (id, user_id, name, token_hash, created_at) VALUES (1, 1, 'Phone', 'x', '2026-12-01')"
-        )
-    db.migrate()
+@pytest.fixture
+def older_database(tmp_path):
+    """Updates a database from an earlier version, with some rows in it."""
+    def update(version, *rows):
+        db.use_database(tmp_path / "older.db")
+        config = Config()
+        config.set_main_option("script_location", str(db.MIGRATIONS))
+        with db.engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, version)
+            for row in rows:
+                connection.exec_driver_sql(row)
+        db.migrate()
+
+    return update
+
+
+def test_keys_made_before_the_iphone_app_still_only_send(older_database):
+    older_database(
+        "0001",
+        "INSERT INTO users (id, username, password_hash, is_admin, created_at) VALUES (1, 'sam', '', 1, '2026-12-01')",
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, created_at) VALUES (1, 1, 'Phone', 'x', '2026-12-01')",
+    )
     with db.SessionLocal() as session:
         assert session.get(ApiToken, 1).reads_diary is False
+
+
+def test_products_that_someone_changed_before_do_not_have_to_be_checked(older_database):
+    columns = "source, name, base_unit, nutrients, incomplete, hidden, created_at, updated_at"
+    older_database("0003", f"""
+        INSERT INTO foods ({columns}) VALUES
+        ('openfoodfacts', 'Scanned', 'g', '{{}}', '[]', 0, '2026-12-01 08:00:00.100000', '2026-12-01 08:00:00.100200'),
+        ('openfoodfacts', 'Changed', 'g', '{{}}', '[]', 0, '2026-12-01 08:00:00.100000', '2026-12-01 08:02:30.000000'),
+        ('custom', 'Own', 'g', '{{}}', '[]', 0, '2026-12-01 08:00:00.100000', '2026-12-03 08:00:00.000000')
+    """)
+    with db.SessionLocal() as session:
+        assert {food.name: food.checked for food in session.scalars(select(Food))} == {
+            "Scanned": False, "Changed": True, "Own": False,
+        }

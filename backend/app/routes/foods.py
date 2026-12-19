@@ -140,6 +140,7 @@ def change_food(
         raise HTTPException(422, "Change the recipe instead.")
     now_a_supplement = body.supplement and not food.supplement
     apply(food, body)
+    food.checked = True
     db.flush()
     update_recipes_using(db, food.id)
     if body.update_diary:

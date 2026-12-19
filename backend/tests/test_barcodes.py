@@ -82,6 +82,17 @@ def test_each_product_is_only_looked_up_once(client, online):
     assert [f["name"] for f in client.get("/api/foods", params={"kind": "scanned"}).json()] == ["Oat bars"]
 
 
+def test_someone_can_go_over_a_product(client, online):
+    online.answers["openfoodfacts"] = product()
+    food = client.get(f"/api/barcode/{BARS}").json()["food"]
+    assert food["checked"] is False
+    # Also when there was nothing to correct
+    same = {key: food[key] for key in ("name", "brand", "barcode", "base_unit", "nutrients")}
+    same["servings"] = [{"label": "serving (2 bars)", "grams": 42}]
+    client.put(f"/api/foods/{food['id']}", json=same)
+    assert client.get(f"/api/barcode/{BARS}").json()["food"]["checked"] is True
+
+
 @pytest.mark.parametrize("changes, carbs", [
     ({}, 69),                                           # a US label already counts the fiber
     ({"countries_tags": ["en:france"]}, 73.8),          # a European one doesn't

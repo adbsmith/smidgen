@@ -37,9 +37,9 @@ export function fieldsFor(supplement: boolean, onPhoto: Set<string> | null): [re
   ];
 }
 
-/** What a scanned product has no data for, although its label says it */
+/** What a scanned product has no data for, although its label says it. Once someone has checked that, it's fine. */
 export function missingOnline(food: Food): string[] {
-  if (food.supplement || (food.source !== 'openfoodfacts' && food.source !== 'usda_branded')) return [];
+  if (food.supplement || food.checked || (food.source !== 'openfoodfacts' && food.source !== 'usda_branded')) return [];
   return ON_THE_LABEL.flat().filter((key) => food.nutrients[key] === undefined);
 }
 

@@ -57,4 +57,5 @@ it('knows what a scanned product should have, but doesn’t', () => {
   expect(missingOnline(food({ source: 'openfoodfacts', nutrients: known }))).toEqual(['vitamin_d', 'calcium', 'iron', 'potassium']);
   expect(missingOnline(food({ source: 'custom', nutrients: known }))).toEqual([]);
   expect(missingOnline(food({ source: 'openfoodfacts', nutrients: known, supplement: true }))).toEqual([]);
+  expect(missingOnline(food({ source: 'openfoodfacts', nutrients: known, checked: true }))).toEqual([]);
 });
