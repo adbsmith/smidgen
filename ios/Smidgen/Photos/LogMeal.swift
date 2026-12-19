@@ -1,7 +1,7 @@
 import AppIntents
 
 /// What Siri, the Action button, and the Shortcuts app can do here
-nonisolated struct LogMeal: AppIntent {
+struct LogMeal: AppIntent {
     static let title: LocalizedStringResource = "Log a Meal"
     static let description = IntentDescription("Takes a photo of your meal, and lists the foods on it for you to check.")
     static let openAppWhenRun = true
