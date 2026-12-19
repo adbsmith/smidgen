@@ -86,10 +86,10 @@ The first scan of a product looks it up in Open Food Facts, which people like
 you fill in, so check the numbers against the label. After that it's on your
 server.
 
-If a product isn't there, or only its name is, you can add it from its label,
-and its barcode works from then on. If it's there but something on every label
-is missing, such as the sodium, Smidgen says so before you log it. Fill it in
-once, and it's there the next time.
+If a product isn't there, or without its calories, you can add it from its
+label, and its barcode works from then on. If something else that's on every
+label is missing, such as the sodium, Smidgen says so before you log it. Fill it
+in once, and it's there the next time.
 
 ## Add your own foods
 
@@ -193,8 +193,8 @@ press **Import it again from Mealie**.
 weight and steps if [your phone sends them](phone-health.md). Longer times are
 shown by the week.
 
-Averages only count days with something logged, so a day you forgot doesn't
-pull them down. The label on the same page shows your average day, which says
+Averages only count days with food logged, so a day you forgot doesn't pull
+them down. The label on the same page shows your average day, which says
 more about vitamins than any single day: nobody needs all of them every day.
 
 ### What you're short on

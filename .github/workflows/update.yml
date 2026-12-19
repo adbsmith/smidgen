@@ -44,7 +44,7 @@ jobs:
               try: ask("/session"); break
               except Exception: time.sleep(1)
           ask("/setup", {"username": "sam", "password": "only-for-this-test"})
-          ask("/profile", {"sex": "male", "birth_date": "1988-05-04", "height_cm": 180, "weight_kg": 82, "activity": "light", "goal": "keep", "timezone": "America/Detroit"}, "PUT")
+          ask("/profile", {"sex": "male", "birth_date": "1988-05-04", "height_cm": 180, "weight_kg": 82, "activity": "light", "goal": "maintain", "timezone": "America/Detroit"}, "PUT")
           start = time.time()
           while ask("/session")["foods"]["status"] != "ready": time.sleep(1)
           print(f"the old version was ready after {time.time() - start:.0f} s", ask("/session")["foods"])
