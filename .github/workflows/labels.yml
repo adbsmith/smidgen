@@ -28,4 +28,5 @@ jobs:
         if: always()
         run: |
           wc -l readings.jsonl documents.jsonl; du -sh photos
+          test -s readings.jsonl
           tar -cz readings.jsonl documents.jsonl photos/products.json | base64 | fold -w 4000 | sed 's/^/DATA|/'
