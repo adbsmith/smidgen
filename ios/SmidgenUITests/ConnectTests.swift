@@ -213,16 +213,23 @@ final class ConnectTests: XCTestCase {
             "Calcium": "260", "Iron": "8", "Potassium": "235",
         ]
         for (name, value) in expected { XCTAssertEqual(page.textFields[name].value as? String, value, name) }
+        page.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        picture("23 numbers")
 
         let name = page.textFields["Name"]
+        for _ in 1...4 where name.frame.minY < app.frame.height / 6 {
+            page.swipeDown()
+            Thread.sleep(forTimeInterval: 1)
+        }
         name.tap()
         name.typeText("Crunchy oats\n")
         // The Enter key adds it, and then it's about how much
         waitFor(page.buttons["Add"])
-        picture("23 how much")
+        picture("24 how much")
         page.buttons["Add"].tap()
         waitFor(page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Crunchy oats'")).firstMatch)
-        picture("24 logged")
+        picture("25 logged")
     }
 
     // MARK: - Steps
