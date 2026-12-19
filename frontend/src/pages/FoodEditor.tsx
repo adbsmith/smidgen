@@ -1,9 +1,10 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
-import { useDeleteFood, useFood, useSaveFood } from '../api';
+import { readLabel, useCanReadLabels, useDeleteFood, useFood, useSaveFood } from '../api';
 import { Dialog } from '../components/Dialog';
+import { LabelLine, LabelPhoto, PhotographLabel } from '../components/LabelPhoto';
 import { LeaveDialog } from '../components/LeaveDialog';
 import { useToast } from '../components/Toast';
 import { Button, Checkbox, ErrorNote, IconButton, Input, Loading, PageHeader, TextField, cx } from '../components/ui';
@@ -11,39 +12,38 @@ import { today } from '../lib/dates';
 import {
   caloriesDisagree, draftFrom, emptyFood, parseNutrient, readFood, type FoodDraft, type FoodErrors,
 } from '../lib/foodForm';
-import { round } from '../lib/format';
+import { listText, nutrientInText, round } from '../lib/format';
+import type { LabelPhoto as Photo } from '../lib/iphone';
+import { fieldsFor, fillIn } from '../lib/label';
 import { INDENT, LABEL_SECTIONS, useNutrientIndex } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
 import { useUnsaved } from '../lib/useUnsaved';
-import { SECTIONS, type Food, type Meal, type Nutrients } from '../types';
+import { SECTIONS, type BarcodeResult, type Food, type LabelReading, type Meal, type Nutrients } from '../types';
 
-// The order on a US label, above and below its thick line
-const ON_THE_LABEL = [
-  ['energy', 'fat', 'saturated_fat', 'trans_fat', 'cholesterol', 'sodium', 'carbs', 'fiber', 'sugars', 'added_sugars', 'protein'],
-  ['vitamin_d', 'calcium', 'iron', 'potassium'],
-];
-const ON_A_SUPPLEMENT = [
-  [
-    'vitamin_a', 'vitamin_c', 'vitamin_d', 'vitamin_e', 'vitamin_k', 'thiamin', 'riboflavin', 'niacin', 'vitamin_b6',
-    'folate', 'vitamin_b12', 'biotin', 'pantothenic_acid', 'choline',
-  ],
-  [
-    'calcium', 'iron', 'phosphorus', 'iodine', 'magnesium', 'zinc', 'selenium', 'copper', 'manganese', 'chromium',
-    'molybdenum', 'sodium', 'potassium', 'epa_dha',
-  ],
-];
+/** What comes along in the browser's history, rather than in the address */
+export interface EditorState {
+  /** How many steps it is back to the diary */
+  overlayDepth?: number;
+  /** A scanned product that isn't complete enough to be a food yet */
+  known?: BarcodeResult['known'];
+}
 
-/** Adds a food from its label, or changes one. ?copy=12 starts from another food, and ?barcode= from a scan. */
+/**
+ * Adds a food from its label, or changes one. ?copy=12 starts from another
+ * food, and ?barcode= from a scan. ?meal=lunch&day= says where to go back to
+ * when it's done, and ?label=photo opens the iPhone's camera first.
+ */
 export function FoodEditor() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const known = (useLocation().state as EditorState | null)?.known;
   const sourceId = Number(id ?? params.get('copy')) || null;
   const { data, error } = useFood(sourceId);
   const nutrients = useNutrientIndex();
 
   if (error) return <ErrorNote error={error} />;
   if ((sourceId && !data) || !nutrients.size) return <Loading />;
-  const start = data ? draftFrom(data) : emptyFood({ supplement: params.get('meal') === 'supplements' });
+  const start = data || known ? draftFrom((data ?? known)!) : emptyFood({ supplement: params.get('meal') === 'supplements' });
   // A copy is a different food, so it can't have the same barcode
   return <Form key={id ?? 'new'} start={id ? start : { ...start, barcode: params.get('barcode') ?? '' }} food={id ? data! : null} />;
 }
@@ -60,6 +60,7 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   const [params] = useSearchParams();
   const { params: overlay, open, close } = useOverlay();
   const { blocker, letGo } = useUnsaved(draft !== start);
+  const label = useLabel((reading) => setDraft((current) => fillIn(current, reading, nutrients)), params.get('label') === 'photo');
 
   const set = (changes: Partial<FoodDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const setNutrient = (key: string, text: string) =>
@@ -74,10 +75,11 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
       onSuccess: (saved) => {
         letGo();
         const meal = params.get('meal') as Meal;
-        if (!food && SECTIONS.includes(meal)) {
-          // Back to the meal it was made for, to say how much of it
+        if (SECTIONS.includes(meal)) {
+          // Back to the meal it was made for, to say how much of it. After a change, that's where it was opened from.
           const day = params.get('day') ?? today();
-          const depth = (location.state as { overlayDepth?: number } | null)?.overlayDepth;
+          const depth = (location.state as EditorState | null)?.overlayDepth;
+          if (food && depth) return void navigate(-1);
           void navigate(`/day/${day}?add=${saved.supplement ? 'supplements' : meal}&food=${saved.id}`, {
             replace: true, state: depth ? { overlayDepth: depth + 1 } : null,
           });
@@ -98,21 +100,35 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   const row = (key: string) => (
     <NutrientField
       key={key} nutrient={nutrients.get(key)!} value={draft.nutrients[key] ?? ''} error={errors.nutrients[key]}
-      onChange={(text) => setNutrient(key, text)}
+      seen={label.found.get(key)} onChange={(text) => setNutrient(key, text)}
     />
   );
-  const [top, bottom] = draft.supplement ? ON_A_SUPPLEMENT : ON_THE_LABEL;
+  const [top, bottom] = fieldsFor(draft.supplement, label.photo && new Set(label.found.keys()))
+    .map((keys) => keys.filter((key) => nutrients.has(key)));
   const listed = new Set([...top!, ...bottom!]);
   const rest = LABEL_SECTIONS.map(({ title, keys }) => ({
     title: title ?? (draft.supplement ? 'Calories, fat, carbohydrate, and protein' : 'More about fat and carbohydrate'),
     keys: (title === null ? ['energy', ...keys] : keys).filter((key) => !listed.has(key) && nutrients.has(key)),
   })).filter(({ keys }) => keys.length);
   const hasErrors = !!(errors.name || errors.serving || errors.measures || Object.keys(errors.nutrients).length);
+  // A supplement only lists what it has
+  const notFound = label.photo && !draft.supplement ? [...listed].filter((key) => !draft.nutrients[key]?.trim()) : [];
 
   return (
     <form onSubmit={submit} noValidate className="max-w-xl">
       <PageHeader title={`${food ? 'Change' : 'New'} ${draft.supplement ? 'supplement' : 'food'}`} />
       <div className="space-y-4">
+        {label.canRead && <PhotographLabel again={!!label.photo} busy={label.busy} error={label.error} onTake={label.take} />}
+        {label.photo && (
+          <p role="status" className="bg-wash p-3">
+            Check each number below against its line on the photo.
+            {notFound.length > 0 && (
+              <> Nothing was found for {listText(notFound.map((key) => nutrientInText(nutrients.get(key)!.name)))}, so look for
+                {notFound.length > 1 ? ' those' : ' that'} on the label.</>
+            )}
+          </p>
+        )}
+        {label.photo && <LabelPhoto {...label.photo} />}
         <TextField label="Name" value={draft.name} error={errors.name} onChange={(event) => set({ name: event.target.value })} autoFocus={!food} maxLength={200} />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Brand" value={draft.brand} onChange={(event) => set({ brand: event.target.value })} maxLength={200} />
@@ -164,6 +180,8 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
               </div>
             )}
           </div>
+          {label.serving?.where && <LabelLine where={label.serving.where} />}
+          {label.serving && !label.serving.sure && <p className="text-sm font-bold">{HARD_TO_READ}</p>}
           {errors.serving && <p role="alert" className="mt-1 text-sm font-bold text-over">{errors.serving}</p>}
           <p className="mt-1.5 text-sm text-quiet">
             {draft.supplement
@@ -177,8 +195,8 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
             For vitamins and minerals, you can type the percentage from the label, like 15%
             {draft.supplement && ', or an amount in IU, like 2000 IU'}. Leave out what the label doesn’t say.
           </p>
-          <ul>{top!.filter((key) => nutrients.has(key)).map(row)}</ul>
-          <ul className="rule-thick">{bottom!.filter((key) => nutrients.has(key)).map(row)}</ul>
+          <ul>{top!.map(row)}</ul>
+          <ul className="rule-thick">{bottom!.map(row)}</ul>
           {expected !== null && (
             <p role="status" className="my-2 bg-wash p-3 text-sm">
               The protein, carbohydrate, and fat come to about {round(expected)} calories. Check that the numbers are right.
@@ -221,16 +239,68 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   );
 }
 
-function NutrientField({ nutrient, value, error, onChange }: {
+type Seen = LabelReading['nutrients'][number];
+const HARD_TO_READ = 'This was hard to read, so check it.';
+
+/** Photographs labels for a form, and remembers what was found where */
+function useLabel(onRead: (reading: LabelReading) => void, openNow: boolean) {
+  const canRead = useCanReadLabels();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [last, setLast] = useState<{ photo: Photo; reading: LabelReading } | null>(null);
+  const latest = useRef(onRead);
+  useEffect(() => {
+    latest.current = onRead;
+  });
+
+  const take = useCallback(async (from: 'camera' | 'library') => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await readLabel(from);
+      if (result) {
+        setLast(result);
+        latest.current(result.reading);
+      }
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  // Pressing "Photograph the label" was asking for the camera, so it opens by itself the first time
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !openNow || !canRead) return;
+    opened.current = true;
+    void take('camera');
+  }, [canRead, openNow, take]);
+
+  return {
+    canRead, busy, error, take,
+    photo: last?.photo ?? null,
+    serving: last?.reading.serving ?? null,
+    found: new Map<string, Seen>(last?.reading.nutrients.map((nutrient) => [nutrient.key, nutrient])),
+  };
+}
+
+function NutrientField({ nutrient, value, error, seen, onChange }: {
   nutrient: { key: string; name: string; unit: string; depth: number };
   value: string;
   error?: string;
+  /** Where it is on the photo of the label */
+  seen?: Seen;
   onChange: (text: string) => void;
 }) {
   const id = `nutrient-${nutrient.key}`;
   const main = ['energy', 'fat', 'carbs', 'protein'].includes(nutrient.key);
+  // Once someone has changed it, they've checked it
+  const unsure = seen && !seen.sure && value === seen.text;
+  const hint = unsure ? HARD_TO_READ
+    : seen?.without_fiber && value === seen.text ? `The label’s ${seen.without_fiber} g leaves out the fiber, which US labels count.` : null;
   return (
-    <li className="rule-thin py-1">
+    <li className={cx('rule-thin py-1', unsure && 'bg-wash')}>
       <div className="flex items-center gap-3">
         <label htmlFor={id} className={cx('flex-1', main && 'font-extrabold', INDENT[nutrient.depth])}>
           {nutrient.key === 'energy' ? 'Calories' : nutrient.name}
@@ -238,13 +308,16 @@ function NutrientField({ nutrient, value, error, onChange }: {
         <div className="relative w-32">
           <input
             id={id} value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" autoComplete="off"
-            aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} className="field min-h-10 pr-12 text-right"
+            aria-invalid={!!error} aria-describedby={cx(hint && `${id}-hint`, error && `${id}-error`) || undefined}
+            className="field min-h-10 pr-12 text-right"
           />
           <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-quiet">
             {/%|iu$/i.test(value.trim()) ? '' : nutrient.unit}
           </span>
         </div>
       </div>
+      {seen && <LabelLine where={seen.where} />}
+      {hint && <p id={`${id}-hint`} className={cx('text-sm', unsure ? 'font-bold' : 'text-quiet')}>{hint}</p>}
       {error && <p id={`${id}-error`} className="text-right text-sm font-bold text-over">{error}</p>}
     </li>
   );

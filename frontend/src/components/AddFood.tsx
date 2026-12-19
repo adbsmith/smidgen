@@ -1,14 +1,18 @@
-import { Camera, Images, ScanBarcode } from 'lucide-react';
+import { Camera, Images, Pencil, ScanBarcode } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 
 import {
-  scanBarcode, useAddEntry, useAddQuickEntry, useDeleteEntry, useFood, useRecentFoods, useWaitingMeals,
+  scanBarcode, useAddEntry, useAddQuickEntry, useCanReadLabels, useDeleteEntry, useFood, useRecentFoods,
+  useWaitingMeals,
 } from '../api';
-import { count, parseAmount, usualServing } from '../lib/format';
+import { count, listText, nutrientInText, parseAmount, usualServing } from '../lib/format';
 import { iphoneApp } from '../lib/iphone';
+import { missingOnline } from '../lib/label';
+import { useNutrientIndex } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
 import type { MealState } from '../pages/CheckMeal';
+import type { EditorState } from '../pages/FoodEditor';
 import { SECTIONS, type BarcodeResult, type Entry, type Food, type Meal, type Nutrients, type RecentFood } from '../types';
 import { AmountForm, type Amount } from './AmountForm';
 import { BarcodeScanner } from './BarcodeScanner';
@@ -63,12 +67,14 @@ interface Step {
   meal: Meal;
 }
 
-/** Opens the food editor, which comes back to this meal when it's done */
-function useCreateFood(day: string, meal: Meal) {
+/** Opens the food editor, which comes back to this meal when it's done. It can start with a photo of the label. */
+function useFoodEditor(day: string, meal: Meal) {
   const { depth } = useOverlay();
   const navigate = useNavigate();
-  return (barcode = '') =>
-    navigate(`/foods/new?${new URLSearchParams({ day, meal, barcode })}`, { state: { overlayDepth: depth } });
+  return (photo: boolean, more: Record<string, string> = {}, { page = 'new', known }: { page?: string; known?: BarcodeResult['known'] } = {}) => {
+    const state: EditorState = { overlayDepth: depth, known };
+    return void navigate(`/foods/${page}?${new URLSearchParams({ day, meal, ...more, ...(photo && { label: 'photo' }) })}`, { state });
+  };
 }
 
 function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
@@ -79,7 +85,8 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
 }) {
   const { open, swap, close, depth } = useOverlay();
   const navigate = useNavigate();
-  const createFood = useCreateFood(day, meal);
+  const editFood = useFoodEditor(day, meal);
+  const canReadLabels = useCanReadLabels();
   const add = useAddEntry();
   const showError = useShowError();
   const photos = useWaitingMeals().data;
@@ -145,7 +152,8 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
       >
         <div className="rule-medium mt-4 flex flex-wrap gap-x-2 pt-2">
           {isMeal && <Button look="quiet" onClick={() => open({ with: 'calories' })}>Just log calories</Button>}
-          <Button look="quiet" onClick={() => createFood()}>{isMeal ? 'Create a food' : 'Create a supplement'}</Button>
+          <Button look="quiet" onClick={() => editFood(false)}>{isMeal ? 'Create a food' : 'Create a supplement'}</Button>
+          {canReadLabels && <Button look="quiet" onClick={() => editFood(true)}>Photograph a label</Button>}
         </div>
       </FoodSearch>
     </Dialog>
@@ -182,6 +190,7 @@ function HowMuch({ day, meal, foodId, done, more }: Step & {
       <ErrorNote error={food.error ?? add.error} />
       {(food.isPending || recent.isPending) && !food.error && <Loading />}
       {food.data && !recent.isPending && <Origin food={food.data} />}
+      {food.data && !recent.isPending && <Gaps {...{ day, meal, food: food.data }} />}
       {food.data && !recent.isPending && (
         <AmountForm
           formId="how-much" units={food.data.units} nutrients={food.data.nutrients} onSubmit={submit}
@@ -195,6 +204,28 @@ function HowMuch({ day, meal, foodId, done, more }: Step & {
   );
 }
 
+/** What a scanned product has no data for, and the way to fill that in from its label */
+function Gaps({ day, meal, food }: Step & { food: Food }) {
+  const editFood = useFoodEditor(day, meal);
+  const canReadLabels = useCanReadLabels();
+  const nutrients = useNutrientIndex();
+  const names = missingOnline(food).filter((key) => nutrients.has(key)).map((key) => nutrientInText(nutrients.get(key)!.name));
+  if (!names.length) return null;
+  const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  // Only whoever scanned it first can change it. Anyone else gets a copy, which wins over it the next time.
+  const open = () => (food.can_edit
+    ? editFood(canReadLabels, {}, { page: `${food.id}/edit` })
+    : editFood(canReadLabels, { copy: String(food.id), barcode: food.barcode ?? '' }));
+  return (
+    <div className="mb-4 bg-wash px-3 pt-2 pb-1">
+      <p>{food.source === 'openfoodfacts' ? 'Open Food Facts' : 'The USDA'} has no data for its {listText(shown)}.</p>
+      <Button look="quiet" icon={canReadLabels ? Camera : Pencil} className="-ml-4" onClick={open}>
+        {canReadLabels ? 'Photograph the label' : 'Add it from the label'}
+      </Button>
+    </div>
+  );
+}
+
 /** What was suggested, what it was the last time, or else the food's usual serving */
 function firstAmount(food: Food, last: RecentFood['last'] | undefined, suggested: { amount: number; unit: string | null }) {
   for (const { amount, unit } of [suggested, ...(last ? [last] : [])]) {
@@ -204,9 +235,21 @@ function firstAmount(food: Food, last: RecentFood['last'] | undefined, suggested
   return { amount, unit: unit.label };
 }
 
+function explainScan({ problem, known }: BarcodeResult) {
+  if (problem === 'offline') {
+    return ['The food database can’t be reached', 'The server couldn’t connect to Open Food Facts. Try again, or add the food from its label.'];
+  }
+  if (problem === 'incomplete') {
+    const missing = known!.nutrients.energy === undefined ? 'calories' : 'name';
+    return ['This product isn’t complete', `The database knows it, but not its ${missing}. Fill in the rest from the label, and next time it’ll be there.`];
+  }
+  return ['This product isn’t in the database', 'You can add it from its label. Next time you scan it, it’ll be there.'];
+}
+
 function Scan({ day, meal }: Step) {
   const { open, back, close } = useOverlay();
-  const createFood = useCreateFood(day, meal);
+  const editFood = useFoodEditor(day, meal);
+  const canReadLabels = useCanReadLabels();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [missing, setMissing] = useState<BarcodeResult | null>(null);
@@ -226,26 +269,35 @@ function Scan({ day, meal }: Step) {
     }
   }
 
+  const [title, text] = missing ? explainScan(missing) : [];
+  const fromLabel = (photo: boolean) => editFood(photo, { barcode: missing?.barcode ?? '' }, { known: missing?.known });
+
   return (
     <Dialog title="Scan a barcode" onClose={close} onBack={() => back({ with: null })}>
       <ErrorNote error={error} />
       {missing ? (
         <div className="space-y-4">
-          <p className="text-xl font-extrabold">
-            {missing.problem === 'offline' ? 'The food database can’t be reached' : 'This product isn’t in the database'}
-          </p>
-          <p>
-            {missing.problem === 'offline'
-              ? 'The server couldn’t connect to Open Food Facts. Try again, or add the food from its label.'
-              : 'You can add it from its label. Next time you scan it, it’ll be there.'}
-          </p>
+          <p className="text-xl font-extrabold">{title}</p>
+          {missing.known?.name && <p className="font-bold">{missing.known.name}</p>}
+          <p>{text}</p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => createFood(missing.barcode)}>Add it from the label</Button>
+            {canReadLabels && <Button icon={Camera} onClick={() => fromLabel(true)}>Photograph the label</Button>}
+            <Button look={canReadLabels ? 'plain' : 'primary'} onClick={() => fromLabel(false)}>
+              {canReadLabels ? 'Type it in' : 'Add it from the label'}
+            </Button>
             <Button look="plain" onClick={() => setMissing(null)}>Scan again</Button>
           </div>
         </div>
       ) : (
-        <BarcodeScanner onCode={(code) => void lookUp(code)} busy={busy} />
+        <>
+          <BarcodeScanner onCode={(code) => void lookUp(code)} busy={busy} />
+          {canReadLabels && (
+            <div className="rule-medium mt-5 pt-3">
+              <p>No barcode? Photograph the label, and Smidgen fills in the numbers.</p>
+              <Button look="quiet" icon={Camera} className="-ml-4" onClick={() => fromLabel(true)}>Photograph the label</Button>
+            </div>
+          )}
+        </>
       )}
     </Dialog>
   );

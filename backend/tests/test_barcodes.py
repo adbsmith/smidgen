@@ -110,10 +110,30 @@ def test_the_kinds_of_omega_3(client, online):
     assert nutrients == {"energy": 190, "omega_3": 2.5, "ala": 0.3, "epa_dha": 1900}
 
 
-@pytest.mark.parametrize("answer", [None, {"status": 0}, product(nutriments={}), product(product_name="")])
-def test_products_that_are_missing_or_useless(client, online, answer):
+@pytest.mark.parametrize("answer", [None, {"status": 0}, product(product_name="", nutriments={})])
+def test_products_that_are_missing(client, online, answer):
     online.answers["openfoodfacts"] = answer
-    assert client.get(f"/api/barcode/{BARS}").json() == {"barcode": BARS, "food": None, "problem": "not_found"}
+    assert client.get(f"/api/barcode/{BARS}").json() == {
+        "barcode": BARS, "food": None, "known": None, "problem": "not_found",
+    }
+
+
+@pytest.mark.parametrize("changes, name, nutrients", [
+    ({"nutriments": {"fiber_100g": 4.8}}, "Oat bars", {"fiber": 4.8}),
+    ({"product_name": " ", "nutriments": {"energy-kcal_100g": 452}}, "", {"energy": 452}),
+])
+def test_what_is_known_about_an_incomplete_product(client, online, changes, name, nutrients):
+    online.answers["openfoodfacts"] = product(**changes)
+    result = client.get(f"/api/barcode/{BARS}").json()
+    assert (result["food"], result["problem"]) == (None, "incomplete")
+    known = result["known"]
+    assert (known["name"], known["brand"], known["barcode"]) == (name, "Field & Mill", BARS)
+    assert (known["nutrients"], known["units"][0]["grams"]) == (nutrients, 42)
+    # It isn't a food yet
+    assert client.get("/api/foods", params={"kind": "scanned"}).json() == []
+    # Someone may have filled it in on Open Food Facts since
+    online.answers["openfoodfacts"] = product()
+    assert client.get(f"/api/barcode/{BARS}").json()["food"]["name"] == "Oat bars"
 
 
 def test_usda_is_asked_next_if_there_is_a_key(client, online, monkeypatch):
@@ -133,6 +153,15 @@ def test_usda_is_asked_next_if_there_is_a_key(client, online, monkeypatch):
     assert (food["name"], food["brand"], food["source"]) == ("Oat bars, honey", "Field & Mill", "usda_branded")
     assert food["nutrients"] == {"energy": 452, "iron": 2.38, "added_sugars": 24}
     assert food["units"][0]["label"] == "serving (2 bars)"
+
+
+def test_usda_can_have_what_open_food_facts_lacks(client, online, monkeypatch):
+    monkeypatch.setattr(settings, "fdc_api_key", "secret")
+    online.answers["openfoodfacts"] = product(nutriments={})
+    online.answers["api.nal.usda.gov"] = {"foods": [
+        {"gtinUpc": "012345678905", "description": "OAT BARS", "foodNutrients": [{"nutrientNumber": "208", "value": 452}]},
+    ]}
+    assert client.get(f"/api/barcode/{BARS}").json()["food"]["source"] == "usda_branded"
 
 
 def test_being_offline_is_not_the_same_as_not_found(client, online):

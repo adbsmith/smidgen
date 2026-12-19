@@ -23,6 +23,9 @@ struct ServerPage: View {
             .fullScreenCover(isPresented: $page.isScanning) {
                 ScannerView { page.finishScan($0) }
             }
+            .fullScreenCover(item: $page.labelSource) { source in
+                LabelPhotoView(source: source) { page.finishLabel($0) }
+            }
             .sheet(item: $page.download) { download in
                 ShareSheet(file: download.file).presentationDetents([.medium, .large])
             }
@@ -93,7 +96,10 @@ final class PageController: NSObject {
     /// A file that was downloaded, to save or send on
     var download: Download?
     var isScanning = false
+    /// Where a label is being photographed from
+    var labelSource: PhotoSource?
     @ObservationIgnored private var scan: CheckedContinuation<String?, Never>?
+    @ObservationIgnored private var label: CheckedContinuation<LabelReader.Label?, Never>?
     @ObservationIgnored private var nextTry: Task<Void, Never>?
     @ObservationIgnored private var downloading: [ObjectIdentifier: URL] = [:]
 
@@ -172,6 +178,19 @@ final class PageController: NSObject {
         isScanning = false
         scan?.resume(returning: code)
         scan = nil
+    }
+
+    /// Opens the camera or the photo library, and waits for what's on a label. Nothing if it's closed without one.
+    func photographLabel(from source: PhotoSource) async -> LabelReader.Label? {
+        guard label == nil else { return nil }
+        labelSource = source
+        return await withCheckedContinuation { label = $0 }
+    }
+
+    func finishLabel(_ found: LabelReader.Label?) {
+        labelSource = nil
+        label?.resume(returning: found)
+        label = nil
     }
 
     /// Remembers who is signed in to the website, for Siri, or that nobody is

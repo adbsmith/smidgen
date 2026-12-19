@@ -4,8 +4,8 @@ import { useEffect } from 'react';
 import { today } from './lib/dates';
 import { DIARY_NEWS, HEALTH_NEWS, MEAL_NEWS, iphoneApp, keyHere, type WaitingMeal } from './lib/iphone';
 import type {
-  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, HelpfulFood, MatchedMeal, Meal, MealieDraft, MealiePage,
-  NutrientList, Nutrients, PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput,
+  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, HelpfulFood, LabelReading, MatchedMeal, Meal, MealieDraft,
+  MealiePage, NutrientList, Nutrients, PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput,
   RecipeSummary, Session, Shortages, TargetSetting, Trends, UnitOption, User, IngredientInput,
 } from './types';
 
@@ -202,6 +202,19 @@ export const useMealFoods = ({ id, foods, words }: WaitingMeal) =>
   });
 
 export const scanBarcode = (code: string) => api<BarcodeResult>(`/barcode/${encodeURIComponent(code)}`);
+
+/** Has the iPhone read a label, and the server make sense of it. Null if someone closed the camera. */
+export async function readLabel(from: 'camera' | 'library') {
+  const photo = await iphoneApp()!.label(from);
+  if (!photo) return null;
+  const reading = await api<LabelReading>('/foods/label', 'POST', { looks: photo.looks });
+  if (reading.nutrients.length < 2) {
+    throw new ApiError(
+      'No label could be made out on this photo. Get close enough for it to fill the picture, and hold the iPhone still.', 422,
+    );
+  }
+  return { photo, reading };
+}
 
 // --- Changing ---
 
@@ -425,6 +438,9 @@ export const useWaitingMeals = () =>
     queryFn: async () => (await iphoneApp()?.waitingMeals().catch(() => null)) ?? null,
     staleTime: 0,
   });
+
+/** Whether labels can be photographed here, which takes the iPhone app */
+export const useCanReadLabels = () => !!useWaitingMeals().data?.labels;
 
 /** Shows a new meal as soon as there is one */
 export function useMealNews() {

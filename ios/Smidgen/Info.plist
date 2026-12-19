@@ -15,7 +15,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>It’s for reading barcodes, and for photos of your meals. Those stay on this iPhone.</string>
+	<string>It’s for reading barcodes and labels, and for photos of your meals. The photos stay on this iPhone.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Your steps, active calories, weight, and workouts go to your own server. They show up in your diary and can set your targets.</string>
 	<key>NSHealthUpdateUsageDescription</key>

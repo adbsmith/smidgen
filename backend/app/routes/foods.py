@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from ..barcodes import normalize_barcode
 from ..db import get_db
 from ..foods import describe, get_food, require_editable, set_servings, update_past_entries, update_recipes_using
+from ..labels import read_label
 from ..meals import match_meal
 from ..models import SUPPLEMENTS, DiaryEntry, Food, User
 from ..nutrients import clean
-from ..schemas import FoodChange, FoodIn, MealToMatch
+from ..schemas import FoodChange, FoodIn, LabelIn, MealToMatch
 from ..search import search_foods
 from ..security import current_user
 from ..sources.barcode_lookup import look_up
@@ -37,6 +38,12 @@ def match_foods(
 ) -> dict[str, Any]:
     """A food and an amount for each thing an iPhone saw on a photo, or someone said they had, for them to check."""
     return match_meal(db, user, body)
+
+
+@router.post("/foods/label", dependencies=[Depends(current_user)])
+def make_out_label(body: LabelIn) -> dict[str, Any]:
+    """What a Nutrition Facts or Supplement Facts label says, from the text an iPhone read on a photo of it."""
+    return read_label([[(line.text, line.corners) for line in look] for look in body.looks])
 
 
 @router.get("/foods/recent")
@@ -157,4 +164,11 @@ def scan(code: str, user: User = Depends(current_user), db: Session = Depends(ge
         raise HTTPException(422, "That barcode isn't right. Check the number under the bars.")
     food, problem = look_up(db, barcode, user)
     db.commit()
-    return {"barcode": barcode, "food": describe(food, user) if food else None, "problem": problem}
+    found = describe(food, user) if food else None
+    return {
+        "barcode": barcode,
+        "food": None if problem else found,
+        # What's known about a product that can't be logged yet, to start from
+        "known": found if problem else None,
+        "problem": problem,
+    }

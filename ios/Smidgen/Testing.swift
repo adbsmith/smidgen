@@ -105,6 +105,34 @@ struct TestingView: View {
     }
 }
 
+/// A label for the simulator, which has no camera. The tests say what's on it, with a tab before what's at the right end.
+enum MadeUpLabel {
+    static var photo: Data? { ProcessInfo.processInfo.environment["SMIDGEN_LABEL"].map(draw) }
+
+    /// A little tilted, like most photos
+    static func draw(_ text: String) -> Data {
+        let lines = text.split(separator: "\n")
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 1500, height: 400 + lines.count * 72)
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { context in
+            UIColor.brown.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            context.cgContext.translateBy(x: 180, y: 130)
+            context.cgContext.rotate(by: 0.025)
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1100, height: lines.count * 72 + 60))
+            for (index, line) in lines.enumerated() {
+                let font = UIFont.systemFont(ofSize: 46, weight: index == 0 ? .black : .semibold)
+                for (column, part) in line.split(separator: "\t").enumerated() {
+                    let words = NSAttributedString(string: String(part), attributes: [.font: font, .foregroundColor: UIColor.black])
+                    words.draw(at: CGPoint(x: column == 0 ? 40 : 1060 - words.size().width, y: CGFloat(30 + index * 72)))
+                }
+            }
+        }
+    }
+}
+
 /// A meal for the simulator, which has no camera and no Apple Intelligence. The tests say what's on the photo.
 enum MadeUpMeal {
     static let seen = ProcessInfo.processInfo.environment["SMIDGEN_MEAL"].flatMap {

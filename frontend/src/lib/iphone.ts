@@ -55,7 +55,23 @@ export interface WaitingMeal {
   fresh: boolean;
 }
 
+/** The text on a label, as the phone reads it, and where each piece is */
+export interface LabelPhoto {
+  /** The part of the photo that has text, as a data: address */
+  photo: string;
+  /** How large that part was, which the corners are measured in */
+  width: number;
+  height: number;
+  /**
+   * Everything that was read, each time the phone looked. Corners are x and y
+   * of the top left, top right, bottom right, and bottom left.
+   */
+  looks: { text: string; corners: number[] }[][];
+}
+
 export interface WaitingMeals {
+  /** Whether this app can read labels. Older ones leave it out. */
+  labels?: boolean;
   /** Whether this iPhone can tell foods on a photo apart */
   ready: boolean;
   /** Why it can't right now, if someone can do something about that */
@@ -66,7 +82,7 @@ export interface WaitingMeals {
 // Apps that are on people's phones already call meals "photos", so that's what these are called here
 type Question =
   | { ask: 'scan' | 'photos' | 'health' | 'sync' | 'disconnect' | 'food-changed' | 'change-server' }
-  | { ask: 'photograph'; from: 'camera' | 'library' }
+  | { ask: 'photograph' | 'label'; from: 'camera' | 'library' }
   | { ask: 'describe'; words: string }
   | { ask: 'photo-done'; id: string }
   | { ask: 'connect'; token: string; token_id: number; person: string };
@@ -88,6 +104,8 @@ const app = {
   /** Takes or picks a photo of a meal. Gives its ID, or null if it was closed without one. */
   photograph: async (from: 'camera' | 'library') =>
     (await ask<string | null | undefined>({ ask: 'photograph', from })) || null,
+  /** Photographs a label, or picks a photo of one, and reads it. Null if it was closed without one. */
+  label: async (from: 'camera' | 'library') => (await ask<LabelPhoto | null | undefined>({ ask: 'label', from })) || null,
   /** The foods in what someone typed. Null if this phone can't tell, or the app is older than this. */
   describe: async (words: string) =>
     (await ask<SeenFood[] | null | undefined>({ ask: 'describe', words }).catch(() => null)) ?? null,

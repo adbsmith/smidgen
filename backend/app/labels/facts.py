@@ -1,0 +1,363 @@
+"""Works out which amount on a label belongs to which nutrient, and what it was before it was misread."""
+import re
+from dataclasses import dataclass, field
+from itertools import zip_longest
+from typing import NamedTuple, Optional
+
+from ..nutrients import BY_KEY, GRAMS_PER_UNIT
+from .rows import Row
+from .words import VALUE, names, number, unit, write
+
+KJ_PER_KCAL = 4.184
+
+# The order on every US label
+_ORDER = (
+    "fat", "saturated_fat", "trans_fat", "cholesterol", "sodium", "carbs", "fiber", "sugars", "added_sugars", "protein",
+    "vitamin_d", "calcium", "iron", "potassium",
+)
+# There can't be more of each than of what it's part of
+_WHOLES = {
+    "saturated_fat": "fat", "trans_fat": "fat", "polyunsaturated_fat": "fat", "monounsaturated_fat": "fat",
+    "omega_3": "fat", "omega_6": "fat", "fiber": "carbs", "starch": "carbs", "sugars": "carbs",
+    "added_sugars": "sugars",
+}
+# Labels don't have these with a decimal point
+_WHOLE_NUMBERS = {"cholesterol", "sodium", "potassium", "calcium", "phosphorus", "magnesium"}
+# Not nutrients of their own in the app: what they go into, and how much of that is in a gram
+_PARTS = {"salt": ("sodium", 1000 / 2.5), "epa": ("epa_dha", 1000), "dha": ("epa_dha", 1000)}
+
+# What the percentages were of in the US until 2020, and what they're of in Canada, where that's different
+_BEFORE_2020 = {
+    "fat": 65, "carbs": 300, "fiber": 25, "sodium": 2400, "vitamin_a": 1500, "vitamin_c": 60, "vitamin_d": 10,
+    "vitamin_e": 20, "vitamin_k": 80, "thiamin": 1.5, "riboflavin": 1.7, "niacin": 20, "vitamin_b6": 2,
+    "vitamin_b12": 6, "biotin": 300, "pantothenic_acid": 10, "calcium": 1000, "phosphorus": 1000, "magnesium": 400,
+    "zinc": 15, "selenium": 70, "copper": 2, "manganese": 2, "chromium": 120, "molybdenum": 75, "potassium": 3500,
+}
+_IN_CANADA = {"fat": 75, "sugars": 100, "potassium": 3400}
+# One IU in the app's unit. For vitamin E it depends on the kind, and this is for the one in most supplements.
+_PER_IU = {"vitamin_a": 0.3, "vitamin_d": 0.025, "vitamin_e": 0.45}
+
+
+# --- Finding ---
+
+@dataclass
+class Found:
+    """What a label says about a nutrient, in one place"""
+    # None if the name can't be read
+    key: Optional[str]
+    row: Row
+    start: int
+    end: int
+    number: Optional[str] = None
+    unit: Optional[str] = None
+    less: bool = False
+    percent: Optional[float] = None
+    # Whether the name is clear only from the ones around it
+    guessed: bool = False
+
+    @property
+    def is_empty(self) -> bool:
+        return self.number is None and self.percent is None
+
+    def take(self, text: str, start: int, end: int, here: bool = True) -> int:
+        """Use the first amount and the first percentage in a part of a text, and return where what's left starts"""
+        rest = start
+        for value in VALUE.finditer(text, start, end):
+            before = re.findall(r"[a-z]{3,}", text[start:value.start()])
+            # In a sentence, or in the ingredients: "iron, contains 2% or less of"
+            if len(before) > 5 or "contains" in before:
+                break
+            if value["unit"] == "%" and self.percent is None:
+                # "<1%" doesn't say much
+                self.percent = None if value["less"] else number(value["number"])
+                # If there's an amount, that's what matters, and as far as someone has to look
+                stop = self.end if self.number else value.end()
+            elif value["unit"] != "%" and self.is_empty:
+                self.number, self.unit, self.less = value["number"], unit(value["unit"]), bool(value["less"])
+                stop = value.end()
+            else:
+                break
+            self.end = stop if here else self.end
+            rest = value.end()
+        return rest
+
+
+def find(rows: list[Row]) -> list[Found]:
+    """Every nutrient that has an amount or a percentage, in the order of the label"""
+    result = []
+
+    def add_unnamed(row: Row, start: int, end: int) -> None:
+        value = VALUE.search(row.text, start, end)
+        if value and unit(value["unit"]) and re.search(r"[a-z]", row.text[start:value.start()]):
+            found = Found(None, row, start, start, guessed=True)
+            found.take(row.text, start, end)
+            result.append(found)
+
+    for index, row in enumerate(rows):
+        known = names(row.text)
+        if not known:
+            add_unnamed(row, 0, len(row.text))
+        for name, after in zip_longest(known, known[1:]):
+            found = Found(name.key, row, name.start, name.end)
+            if name.key == "added_sugars":
+                # "Includes 5g added sugars"
+                found.take(row.text, name.start, name.end)
+                found.end = name.end
+            end = after.start if after else len(row.text)
+            rest = found.take(row.text, name.end, end)
+            if found.is_empty and not after:
+                _look_below(found, rows[index + 1:index + 8])
+            if name.key and not found.is_empty:
+                result.append(found)
+            add_unnamed(row, rest, end)
+    _guess_names(result)
+    return [found for found in result if found.key]
+
+
+def _look_below(found: Found, rows: list[Row]) -> None:
+    """For a name at the end of a line, with the amount on the next one"""
+    if len(re.findall(r"[a-z]{3,}", found.row.text[found.end:])) > 2:
+        return
+    name = found.row.pieces[found.row.piece_at(found.start)]
+    for row in rows:
+        if row.pieces[0].is_below(name):
+            other = names(row.text)
+            if not other or VALUE.match(row.text):
+                found.take(row.text, 0, other[0].start if other else len(row.text), here=False)
+            return
+
+
+def _guess_names(found: list[Found]) -> None:
+    """Name what can't be read from what's around it: on a US label, iron is what's between calcium and potassium"""
+    taken = {item.key for item in found}
+    for before, item, after in zip(found, found[1:], found[2:], strict=False):
+        if item.key is None and before.key in _ORDER and after.key in _ORDER:
+            between = _ORDER[_ORDER.index(before.key) + 1:_ORDER.index(after.key)]
+            if len(between) == 1 and between[0] not in taken:
+                item.key = between[0]
+
+
+# --- Making sense of it ---
+
+@dataclass
+class Amount:
+    """A nutrient's amount in the app's unit"""
+    key: str
+    value: float
+    # The way someone would type it from the label, such as "4.5", "15%", or "1000 IU"
+    text: str
+    where: list[float]
+    # Whether it was easy to read, and goes with the rest of the label
+    sure: bool = True
+    # Whether something else on the label confirms it
+    confirmed: bool = False
+    # What else it may have been
+    others: list[float] = field(default_factory=list)
+
+    def has_to_be_below(self, most: float) -> bool:
+        """Make sure there isn't too much, and say whether that worked out"""
+        most *= 1.02
+        if self.value <= most + 0.6:
+            return True
+        self.sure = False
+        smaller = [value for value in self.others if value <= most]
+        if smaller and not self.confirmed:
+            self.value, self.text = smaller[0], write(smaller[0])
+        return self.value <= most
+
+
+class _Reading(NamedTuple):
+    value: float
+    unit: str
+    # How unlikely it is. Above 0, it takes a mistake.
+    doubt: float
+
+
+def _readings(found: Found) -> list[_Reading]:
+    """What an amount may have been before it was misread, the likeliest first"""
+    digits, usual = found.number, BY_KEY[found.key].unit
+    value = number(digits)
+    result = [_Reading(value, found.unit or usual, 0 if found.unit else 1)]
+    if not found.unit and usual == "g" and len(digits) > 1 and digits[-1] in "9806":
+        # Labels always have the unit, so what looks like 89 is 8g
+        result.append(_Reading(number(digits[:-1].rstrip(".,")), usual, 0.5 if digits[-1] == "9" else 0.8))
+    if found.unit and found.unit != usual:
+        # 85 g of magnesium is 85 mg. But some labels have sodium in grams, such as 0.1 g.
+        result.append(_Reading(value, usual, -1 if found.unit == "g" and value >= 1 else 2))
+    if digits.isdigit() and len(digits) > 1 and found.key not in _WHOLE_NUMBERS:
+        # A point is easy to miss
+        result += [_Reading(r.value / 10, r.unit, r.doubt + 3) for r in result[:]]
+        result += [_Reading(r.value / 10, r.unit, r.doubt + 1) for r in result if r.doubt >= 3]
+    return sorted(result, key=lambda reading: reading.doubt)
+
+
+def _convert(reading: _Reading, key: str) -> Optional[float]:
+    """An amount in the app's unit for a nutrient"""
+    if reading.unit == "iu":
+        return reading.value * _PER_IU[key] if key in _PER_IU else None
+    return reading.value * GRAMS_PER_UNIT[reading.unit] / GRAMS_PER_UNIT[BY_KEY[key].unit]
+
+
+def _fits(key: str, amount: float, percent: float, strict: bool = False) -> bool:
+    """Whether an amount and a percentage can be about the same thing"""
+    # Both are rounded: amounts to about two digits, and the percentages of vitamins to 5 or 10 from a certain point
+    off = amount * 0.04 + (0.5 if amount >= 5 and amount == int(amount) else 0.25 if amount >= 1 else 0.06)
+    coarse = BY_KEY[key].group in ("vitamins", "minerals") and key != "sodium"
+    slack = max(2.5, percent * 0.1) if coarse and not strict else 1
+    for daily_value in (BY_KEY[key].daily_value, *(() if strict else (_BEFORE_2020.get(key), _IN_CANADA.get(key)))):
+        if not daily_value:
+            continue
+        low, high = (amount - off) / daily_value * 100 - slack, (amount + off) / daily_value * 100 + slack
+        # Protein that the body can't use as well counts for less
+        if (low <= percent or key == "protein") and percent <= high:
+            return True
+    return False
+
+
+def agreement(rows: list[Row]) -> tuple[int, int]:
+    """How many amounts have a percentage that goes with them, and how many percentages are in the wrong place"""
+    fits = [
+        _fits(found.key, value, found.percent) for found in find(rows)
+        if found.number and found.percent is not None and not found.less and not found.guessed
+        and found.key in BY_KEY and found.key != "energy" and BY_KEY[found.key].daily_value
+        and (value := _convert(_readings(found)[0], found.key)) is not None
+    ]
+    alone = sum(re.fullmatch(r"[^a-z]*\d ?%[^a-z]*", row.text) is not None for row in rows)
+    return sum(fits), len(fits) - sum(fits) + alone
+
+
+def _amount(found: Found, old: bool) -> Optional[Amount]:
+    nutrient = BY_KEY[found.key]
+    where = found.row.where(found.start, found.end)
+    if found.number is None:
+        daily_value = _BEFORE_2020.get(found.key) if old else None
+        if not (daily_value or nutrient.daily_value):
+            return None
+        value = found.percent / 100 * (daily_value or nutrient.daily_value)
+        text = write(value) if daily_value else f"{found.percent:g}%"
+        # Labels may leave out the amounts of vitamins and minerals, but not of anything else
+        sure = nutrient.group in ("vitamins", "minerals") and not found.guessed
+        return Amount(found.key, value, text, where, sure, confirmed=sure)
+
+    if nutrient.unit == "g" and found.unit in ("µg", "iu"):
+        return None
+    readings = [
+        (reading, value) for reading in _readings(found) if (value := _convert(reading, found.key)) is not None
+    ]
+    if not readings:
+        return None
+    check = found.percent is not None and nutrient.daily_value is not None and not found.less
+    fitting = [
+        (reading, value) for reading, value in readings
+        if check and _fits(found.key, value, found.percent, strict=reading.doubt > 1)
+        # Next to 0%, almost any amount would do with the point in another place
+        and (reading.doubt < 3 or found.percent > 1)
+    ]
+    reading, value = (fitting or readings)[0]
+    if nutrient.unit == "g" and value > 1000:
+        return None
+    text = write(reading.value) + " IU" if reading.unit == "iu" and found.key != "vitamin_e" else None
+    # Where a vitamin or mineral has no percentage, something wasn't read. That's fine, unless it's a lot.
+    much = not check and nutrient.group in ("vitamins", "minerals") and value > (nutrient.daily_value or value)
+    if found.less:
+        value /= 2
+    sure = bool(fitting) if check else reading.doubt <= 0 and not much
+    return Amount(
+        found.key, value, text or write(value), where, sure=sure and not found.guessed, confirmed=bool(fitting),
+        others=[other for _, other in readings if other != value],
+    )
+
+
+def amounts(rows: list[Row], serving: Optional[float]) -> dict[str, Amount]:
+    """Every nutrient on the label, with its amount in a serving. If that's known to weigh something, it helps."""
+    text = "\n".join(row.text for row in rows)
+    # Supplements still say this today
+    old = "calories from" in text or "daily values are" in text and "supplement" not in text
+    found = find(rows)
+    result: dict[str, Amount] = {}
+    for item in found:
+        if item.key in BY_KEY and item.key != "energy" and (amount := _amount(item, old)):
+            before = result.get(item.key)
+            if before is None or (amount.sure, amount.confirmed) > (before.sure, before.confirmed):
+                result[item.key] = amount
+    _add_parts(result, found)
+    _add_zeros(result, rows)
+
+    for amount in result.values():
+        if serving and BY_KEY[amount.key].unit == "g":
+            amount.has_to_be_below(serving)
+    for key, whole in _WHOLES.items():
+        if key in result and whole in result and not result[key].has_to_be_below(result[whole].value):
+            result[whole].sure = False
+    if energy := _energy(rows):
+        macros = [result.get(key) for key in ("protein", "carbs", "fat")]
+        if all(macros):
+            # It only comes out roughly, because labels round, and fiber has fewer calories than other carbohydrate
+            off = abs(sum(amount.value * each for amount, each in zip(macros, (4, 4, 9), strict=True)) - energy.value)
+            energy.confirmed, energy.sure = off <= max(15, energy.value * 0.1), off <= max(30, energy.value * 0.3)
+        result["energy"] = energy
+    return result
+
+
+def _add_parts(result: dict[str, Amount], found: list[Found]) -> None:
+    seen, sums = set(), {}
+    for item in found:
+        if item.key not in _PARTS or item.key in seen or not item.number or item.unit in (None, "iu"):
+            continue
+        whole, per_gram = _PARTS[item.key]
+        if whole in result:
+            continue
+        seen.add(item.key)
+        total = sums.setdefault(whole, Amount(whole, 0, "", item.row.where(item.start, item.end)))
+        total.value += number(item.number) * GRAMS_PER_UNIT[item.unit] * per_gram / (2 if item.less else 1)
+        total.text = write(total.value)
+    result.update(sums)
+
+
+def _add_zeros(result: dict[str, Amount], rows: list[Row]) -> None:
+    """ "Not a significant source of trans fat, added sugars, and vitamin D" means there's none to speak of """
+    for index, row in enumerate(rows):
+        if not (start := re.search(r"not a \w+ \w{4,8} of ", row.text)):
+            continue
+        for line in rows[index:index + 3]:
+            if line is not row and re.search(r"%|daily|ingredients", line.text):
+                break
+            for name in names(line.text, start.end() if line is row else 0):
+                if name.key in BY_KEY and name.key not in result:
+                    result[name.key] = Amount(name.key, 0, "0", line.where(name.start, name.end))
+
+
+def _energy(rows: list[Row]) -> Optional[Amount]:
+    """The calories. Their number is in much larger type, so it can be a little higher or lower than the word."""
+    words = []
+    for row in rows:
+        known = names(row.text)
+        for name, after in zip_longest(known, known[1:]):
+            if name.key != "energy":
+                continue
+            words.append(row.pieces[row.piece_at(name.start)])
+            values = [
+                value for value in VALUE.finditer(row.text, name.end, after.start if after else len(row.text))
+                if value["unit"] in (None, "kcal", "cal", "kj")
+            ]
+            # "2252 kJ / 539 kcal"
+            values.sort(key=lambda value: (value["unit"] == "kj", value["unit"] is None))
+            if values:
+                value = number(values[0]["number"])
+                if values[0]["unit"] == "kj":
+                    value = round(value / KJ_PER_KCAL)
+                return Amount("energy", value, write(value), row.where(name.start, values[0].end()))
+
+    near = []
+    for row in rows:
+        for piece, (start, end) in zip(row.pieces, row.spans, strict=True):
+            if not re.fullmatch(r"\d{1,4}", row.text[start:end]):
+                continue
+            for word in words:
+                down, right = (piece.y - word.y) / word.height, (piece.left - word.right) / word.height
+                if -2 < down < 3 and -12 < right < 25:
+                    near.append((abs(down) + max(right, 0) / 10, row.text[start:end], row.where(start, end)))
+    if not near:
+        return None
+    _, digits, where = min(near)
+    return Amount("energy", number(digits), write(number(digits)), where)

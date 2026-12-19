@@ -136,6 +136,18 @@ class MealToMatch(Body):
         return self
 
 
+class LabelLine(Body):
+    """A piece of text on a photo of a label, the way an iPhone read it"""
+    text: str = Field(max_length=2000)
+    # x and y of its top left, top right, bottom right, and bottom left corner
+    corners: list[float] = Field(min_length=8, max_length=8)
+
+
+class LabelIn(Body):
+    """Everything that was read on a label, each time the iPhone looked at it"""
+    looks: list[Annotated[list[LabelLine], Field(max_length=1000)]] = Field(min_length=1, max_length=4)
+
+
 class IngredientIn(Body):
     food_id: int
     amount: Amount

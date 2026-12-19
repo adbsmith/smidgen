@@ -119,15 +119,15 @@ def _measure(text: str) -> str:
 
 
 def off_food(barcode: str, product: dict[str, Any]) -> Optional[Food]:
-    """An Open Food Facts product as a food, or None if it has no name or calories."""
-    name = product.get("product_name_en") or product.get("product_name") or product.get("generic_name")
+    """An Open Food Facts product as a food, or None if it says nothing. The name or the calories can be missing."""
+    name = (product.get("product_name_en") or product.get("product_name") or product.get("generic_name") or "").strip()
     nutrients = off_nutrients(product)
-    if not name or not name.strip() or "energy" not in nutrients:
+    if not name and "energy" not in nutrients:
         return None
 
     food = Food(
         source="openfoodfacts", source_ref=barcode, barcode=barcode, incomplete=[],
-        name=name.strip()[:200],
+        name=name[:200],
         brand=(product.get("brands") or "").split(",")[0].strip()[:200] or None,
         base_unit="ml" if str(product.get("serving_quantity_unit") or "").lower() == "ml" else "g",
         nutrients=nutrients,
@@ -148,14 +148,13 @@ def find_in_open_food_facts(barcode: str) -> Optional[Food]:
 # --- USDA branded foods ---
 
 def fdc_food(barcode: str, item: dict[str, Any]) -> Optional[Food]:
-    """A USDA branded food as a food, or None if it has no calories."""
+    """A USDA branded food as a food, or None if it has no name. The calories can be missing."""
     amounts = {}
     for fact in item.get("foodNutrients") or []:
         amount = _number(fact.get("value"))
         if fact.get("nutrientNumber") and amount is not None:
             amounts[str(fact["nutrientNumber"])] = amount
-    nutrients = to_nutrients(amounts)
-    if not item.get("description") or "energy" not in nutrients:
+    if not item.get("description"):
         return None
 
     unit = str(item.get("servingSizeUnit") or "").lower()
@@ -165,7 +164,7 @@ def fdc_food(barcode: str, item: dict[str, Any]) -> Optional[Food]:
         name=item["description"].strip().capitalize()[:200],
         brand=(item.get("brandName") or item.get("brandOwner") or "").strip().title()[:200] or None,
         base_unit="ml" if unit in ("ml", "mlt") else "g",
-        nutrients=nutrients,
+        nutrients=to_nutrients(amounts),
     )
     grams = _number(item.get("servingSize"))
     if grams and grams > 0 and unit in ("g", "grm", "ml", "mlt"):
@@ -188,8 +187,11 @@ def find_in_usda_branded(barcode: str) -> Optional[Food]:
 
 def look_up(db: Session, barcode: str, user: User) -> tuple[Optional[Food], Optional[str]]:
     """
-    The food with a barcode, and why there isn't one if there isn't:
-    "not_found", or "offline" when a database couldn't be reached.
+    The food with a barcode, and what's wrong if something is.
+
+    That's "not_found", "offline" when a database couldn't be reached, or
+    "incomplete" for a product without a name or calories. What is known about
+    such a product comes along, but isn't saved.
     """
     # Your own foods first, so a corrected copy wins over the original
     food = db.scalar(
@@ -205,14 +207,16 @@ def look_up(db: Session, barcode: str, user: User) -> tuple[Optional[Food], Opti
     if settings.fdc_api_key:
         finders.append(find_in_usda_branded)
 
-    problem = "not_found"
+    problem, known = "not_found", None
     for find in finders:
         try:
             food = find(barcode)
         except LookupFailed:
             problem = "offline"
             continue
-        if food:
+        if food and not (food.name and "energy" in food.nutrients):
+            known = known or food
+        elif food:
             # Someone may have deleted it here before
             old = db.scalar(select(Food).where(Food.source == food.source, Food.source_ref == food.source_ref))
             if old:
@@ -222,4 +226,4 @@ def look_up(db: Session, barcode: str, user: User) -> tuple[Optional[Food], Opti
             db.add(food)
             db.flush()
             return food, None
-    return None, problem
+    return known, "incomplete" if known else problem

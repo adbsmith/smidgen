@@ -24,9 +24,9 @@ export const emptyFood = (changes: Partial<FoodDraft> = {}): FoodDraft => ({
 });
 
 /** Enough digits to get the same number back, without the noise of dividing and multiplying */
-const tidy = (value: number) => String(Number(value.toPrecision(4)));
+export const tidy = (value: number) => String(Number(value.toPrecision(4)));
 
-export function draftFrom(food: Food): FoodDraft {
+export function draftFrom(food: Omit<Food, 'id'>): FoodDraft {
   // The app adds these to every food, so they aren't the food's own
   const own = food.units.filter((unit) => !['g', 'oz', 'ml', 'fl oz'].includes(unit.label));
   const usual = own[0] ?? { label: food.base_unit, grams: 1, default_amount: 100 };

@@ -25,18 +25,17 @@ extension PageController: WKScriptMessageHandlerWithReply {
         switch question {
         case "scan":
             return await readBarcode()
+        case "label":
+            return try await json(photographLabel(from: source(in: details)))
         case "photos":
             // Every page asks this first, also right after someone signed in
             await keepSignIn()
-            return try meals.status()
+            // Apps from before they could read labels leave that out
+            return try meals.status().merging(["labels": true]) { $1 }
         case "photograph":
-            guard let source = (details["from"] as? String).flatMap(Meals.Source.init) else {
-                throw Problem("The website left something out.")
-            }
-            return await meals.take(from: source)
+            return try await meals.take(from: source(in: details))
         case "describe":
-            let foods = await MealReader().foods(in: details["words"] as? String ?? "")
-            return try JSONSerialization.jsonObject(with: JSONEncoder().encode(foods))
+            return try await json(MealReader().foods(in: details["words"] as? String ?? ""))
         case "photo-done":
             meals.remove(details["id"] as? String)
             return nil
@@ -62,5 +61,16 @@ extension PageController: WKScriptMessageHandlerWithReply {
         default:
             throw Problem("The server is newer than this app. Install the app again to use this.")
         }
+    }
+
+    private func source(in details: [String: Any]) throws -> PhotoSource {
+        guard let source = (details["from"] as? String).flatMap(PhotoSource.init) else {
+            throw Problem("The website left something out.")
+        }
+        return source
+    }
+
+    private func json(_ answer: (some Encodable)?) throws -> Any? {
+        try answer.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) }
     }
 }

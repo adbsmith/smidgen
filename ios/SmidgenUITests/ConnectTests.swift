@@ -171,6 +171,60 @@ final class ConnectTests: XCTestCase {
         waitFor(page.staticTexts["Breakfast"])
     }
 
+    func test6PhotoOfALabel() {
+        // There's nothing behind this barcode, and this is what's on the package. The iPhone really reads it.
+        app.launchEnvironment["SMIDGEN_BARCODE"] = "036000291452"
+        app.launchEnvironment["SMIDGEN_LABEL"] = """
+            Nutrition Facts
+            8 servings per container
+            Serving size\t2/3 cup (55g)
+            Amount per serving
+            Calories\t230
+            % Daily Value*
+            Total Fat 8g\t10%
+            Saturated Fat 1g\t5%
+            Trans Fat 0g
+            Cholesterol 0mg\t0%
+            Sodium 160mg\t7%
+            Total Carbohydrate 37g\t13%
+            Dietary Fiber 4g\t14%
+            Total Sugars 12g
+            Includes 10g Added Sugars\t20%
+            Protein 3g
+            Vitamin D 2mcg\t10%
+            Calcium 260mg\t20%
+            Iron 8mg\t45%
+            Potassium 235mg\t6%
+            """
+        openDiary()
+        page.buttons["Add food"].firstMatch.tap()
+        waitFor(page.buttons["Scan a barcode"])
+        page.buttons["Scan a barcode"].tap()
+        waitFor(page.staticTexts["This product isn’t in the database"])
+        picture("20 no match")
+        page.buttons["Photograph the label"].tap()
+        waitFor(app.staticTexts["Reading the label…"])
+        picture("21 reading")
+        waitFor(text(startingWith: "Check each number below"))
+        picture("22 label")
+        let expected = [
+            "Barcode": "0036000291452", "Weight of a serving": "55", "Calories": "230", "Total fat": "8", "Saturated fat": "1",
+            "Sodium": "160", "Total carbohydrate": "37", "Fiber": "4", "Added sugars": "10", "Protein": "3", "Vitamin D": "2",
+            "Calcium": "260", "Iron": "8", "Potassium": "235",
+        ]
+        for (name, value) in expected { XCTAssertEqual(page.textFields[name].value as? String, value, name) }
+
+        let name = page.textFields["Name"]
+        name.tap()
+        name.typeText("Crunchy oats\n")
+        // The Enter key adds it, and then it's about how much
+        waitFor(page.buttons["Add"])
+        picture("23 how much")
+        page.buttons["Add"].tap()
+        waitFor(page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Crunchy oats'")).firstMatch)
+        picture("24 logged")
+    }
+
     // MARK: - Steps
 
     /// Where the shortcut's questions are. Only iOS 27 can run one in a simulator, so before that, a page of the app
@@ -223,7 +277,7 @@ final class ConnectTests: XCTestCase {
 
     /// From the first screen to the diary, when that isn't what's being tested
     private func openDiary() {
-        app.launchEnvironment["SMIDGEN_BARCODE"] = "0012345678905"
+        app.launchEnvironment["SMIDGEN_BARCODE"] = app.launchEnvironment["SMIDGEN_BARCODE"] ?? "0012345678905"
         app.launch()
         let address = app.textFields["Server address"]
         waitFor(address)

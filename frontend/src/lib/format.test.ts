@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  caloriesLeft, distanceText, fromFeet, listText, nutrientInText, originText, parseAmount, servingText, short, toFeet,
+  amountText, caloriesLeft, distanceText, fromFeet, listText, nutrientInText, originText, parseAmount, servingText, short, toFeet,
 } from './format';
 
 describe('reading amounts', () => {
@@ -22,6 +22,11 @@ describe('writing amounts', () => {
     expect(servingText(1, 'slice')).toBe('1 slice');
     expect(servingText(2, 'slice')).toBe('2 slices');
     expect(servingText(1.5, 'cup, chopped')).toBe('1.5 cups, chopped');
+  });
+
+  it('writes thirds the way a label does', () => {
+    expect([2 / 3, 1.3333, 1 / 3, 0.33, 0.7, 2, 33.3333].map(amountText)).toEqual(['2/3', '1 1/3', '1/3', '0.33', '0.7', '2', '33.33']);
+    expect(servingText(2 / 3, 'cup')).toBe('2/3 cup');
   });
 
   it('keeps an amount apart from a unit that starts with a number', () => {

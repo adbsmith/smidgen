@@ -10,9 +10,9 @@ import { routes } from '../App';
 import { ToastProvider } from '../components/Toast';
 import { addDays, today } from '../lib/dates';
 import { food, nutrientList } from '../test-data';
-import { DIARY_NEWS, MEAL_NEWS, type AppleHealth, type WaitingMeal } from '../lib/iphone';
+import { DIARY_NEWS, MEAL_NEWS, type AppleHealth, type LabelPhoto, type WaitingMeal } from '../lib/iphone';
 import type {
-  Day, Entry, HelpfulFood, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session, Shortages,
+  BarcodeResult, Day, Entry, HelpfulFood, LabelReading, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session, Shortages,
 } from '../types';
 
 type Answer = unknown | ((body: never) => unknown);
@@ -501,6 +501,116 @@ describe('in the iPhone app', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(asked).toContainEqual({ ask: 'disconnect' }));
     expect(sent).toEqual([]);
+  });
+
+  describe('with a label', () => {
+    const scanned = '/?add=lunch&with=scan';
+    const photo: LabelPhoto = {
+      photo: 'data:image/jpeg;base64,AAAA', width: 600, height: 900, looks: [[{ text: 'Calories 190', corners: [0, 0, 90, 0, 90, 9, 0, 9] }]],
+    };
+    const reading: LabelReading = {
+      supplement: false, measures: [],
+      serving: { amount: '2', unit: 'bars', weight: 42, weight_unit: 'g', sure: true, where: [10, 20, 300, 20, 18] },
+      nutrients: [
+        { key: 'energy', text: '190', sure: true, without_fiber: null, where: [10, 50, 300, 50, 30] },
+        { key: 'sodium', text: '14', sure: false, without_fiber: null, where: [10, 90, 200, 90, 18] },
+      ],
+    };
+    const missing: BarcodeResult = { barcode: '0012345678905', food: null, known: null, problem: 'not_found' };
+
+    beforeEach(() => {
+      Object.assign(replies, { photos: { labels: true, ready: false, problem: null, waiting: [] }, scan: '0012345678905', label: photo });
+      Object.assign(answers, {
+        'GET /barcode/0012345678905': missing, 'POST /foods/label': reading, [`GET /diary/${today()}`]: emptyDay(today()),
+      });
+    });
+
+    it('photographs a product that isn’t in the database, and logs it', async () => {
+      const user = userEvent.setup();
+      const added = food({ id: 51, name: 'Oat bars', source: 'custom' });
+      Object.assign(answers, { 'POST /foods': added, 'GET /foods/51': added });
+      const router = open('/', scanned);
+      expect(await screen.findByText('This product isn’t in the database')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Photograph the label' }));
+
+      // The camera opens by itself, and only once
+      expect(await screen.findByText(/Check each number below/)).toHaveTextContent(
+        'Nothing was found for total fat, saturated fat, total carbohydrate, protein, and iron, so look for those on the label.',
+      );
+      expect(asked.filter(({ ask }) => ask === 'label')).toEqual([{ ask: 'label', from: 'camera' }]);
+      expect(sent).toEqual([{ request: 'POST /foods/label', body: { looks: photo.looks } }]);
+      expect(screen.getByRole('textbox', { name: 'Barcode' })).toHaveValue('0012345678905');
+      expect(screen.getByRole('textbox', { name: 'Weight of a serving' })).toHaveValue('42');
+      const sodium = screen.getByRole('textbox', { name: 'Sodium' });
+      expect(sodium).toHaveValue('14');
+      expect(sodium).toHaveAccessibleDescription('This was hard to read, so check it.');
+      await user.type(sodium, '0');
+      expect(sodium).not.toHaveAccessibleDescription();
+
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Oat bars');
+      await user.click(screen.getByRole('button', { name: 'Add food' }));
+      expect(await screen.findByRole('dialog', { name: 'Oat bars' })).toBeVisible();
+      const { nutrients, servings, barcode } = sent[1]!.body as { nutrients: Record<string, number>; servings: unknown; barcode: string };
+      expect({ servings, barcode }).toEqual({ servings: [{ label: 'bars', grams: 21, default_amount: 2 }], barcode: '0012345678905' });
+      expect(nutrients.sodium).toBeCloseTo((140 / 42) * 100);
+      expect(router.state.location.search).toBe('?add=lunch&food=51');
+    });
+
+    it('fills in what’s missing from a scanned product, and comes back to it', async () => {
+      const user = userEvent.setup();
+      const bars = food({ id: 52, name: 'Oat bars', source: 'openfoodfacts', barcode: '0012345678905', can_edit: true, nutrients: { energy: 452, sodium: 300 } });
+      Object.assign(answers, { 'GET /foods/52': bars, 'PUT /foods/52': bars });
+      const router = open('/?add=lunch&food=52');
+      expect(await screen.findByText(/Open Food Facts has no data/)).toHaveTextContent(
+        'Open Food Facts has no data for its total fat, saturated fat, total carbohydrate, and 2 more.',
+      );
+      await user.click(screen.getByRole('button', { name: 'Photograph the label' }));
+      expect(await screen.findByText(/Check each number below/)).toBeVisible();
+      expect(router.state.location.pathname).toBe('/foods/52/edit');
+      expect(screen.getByRole('textbox', { name: 'Calories' })).toHaveValue('190');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('dialog', { name: 'Oat bars' })).toBeVisible();
+      expect(sent.map(({ request }) => request)).toEqual(['POST /foods/label', 'PUT /foods/52']);
+    });
+
+    it('makes a copy of a product that someone else scanned', async () => {
+      answers['GET /foods/52'] = food({ id: 52, name: 'Oat bars', source: 'openfoodfacts', barcode: '0012345678905', nutrients: { energy: 452 } });
+      const router = open('/?add=lunch&food=52');
+      await userEvent.click(await screen.findByRole('button', { name: 'Photograph the label' }));
+      expect(await screen.findByRole('textbox', { name: 'Barcode' })).toHaveValue('0012345678905');
+      expect(router.state.location.pathname).toBe('/foods/new');
+    });
+
+    it('starts from what’s known about a product without calories', async () => {
+      const known = food({ name: 'Oat bars', source: 'openfoodfacts', barcode: '0012345678905', nutrients: { iron: 4 } });
+      answers['GET /barcode/0012345678905'] = { ...missing, known, problem: 'incomplete' };
+      open('/', scanned);
+      expect(await screen.findByText('This product isn’t complete')).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'Type it in' }));
+      expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Oat bars');
+      expect(screen.getByRole('textbox', { name: 'Iron' })).toHaveValue('6.32');
+      expect(asked.map(({ ask }) => ask)).not.toContain('label');
+    });
+
+    it('says when there’s no label on the photo, and leaves the form alone when the camera is closed', async () => {
+      const user = userEvent.setup();
+      answers['POST /foods/label'] = { ...reading, nutrients: [] };
+      open('/foods/new');
+      await user.click(await screen.findByRole('button', { name: 'Photograph the label' }));
+      expect(await screen.findByText(/No label could be made out/)).toBeVisible();
+      replies.label = null;
+      await user.click(screen.getByRole('button', { name: 'Choose a photo of the label' }));
+      await waitFor(() => expect(asked).toContainEqual({ ask: 'label', from: 'library' }));
+      expect(screen.queryByText(/No label could be made out/)).toBeNull();
+      expect(screen.queryByText(/Check each number/)).toBeNull();
+    });
+
+    it('isn’t offered by an older app', async () => {
+      replies.photos = { ready: false, problem: null, waiting: [] };
+      open('/', scanned);
+      expect(await screen.findByRole('button', { name: 'Add it from the label' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Photograph the label' })).toBeNull();
+    });
   });
 
   describe('with a meal to check', () => {

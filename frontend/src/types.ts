@@ -335,5 +335,37 @@ export interface PhoneToken {
 export interface BarcodeResult {
   barcode: string;
   food: Food | null;
-  problem: 'not_found' | 'offline' | null;
+  /** Incomplete is a product without a name or calories. The rest of it is in "known". */
+  problem: 'not_found' | 'offline' | 'incomplete' | null;
+  known: Omit<Food, 'id'> | null;
+}
+
+/** Where a line of text is on a photo: x and y of where it starts and ends, and how high its letters are */
+export type PhotoLine = [number, number, number, number, number];
+
+/** What a label says, worked out from the text on a photo of it */
+export interface LabelReading {
+  supplement: boolean;
+  serving: {
+    /** The way it's printed, such as "2/3" */
+    amount: string;
+    unit: string;
+    weight: number | null;
+    weight_unit: 'g' | 'ml' | null;
+    sure: boolean;
+    where: PhotoLine | null;
+  } | null;
+  /** The serving, for a label that has its amounts in 100 g */
+  measures: { label: string; weight: number }[];
+  /** For one serving */
+  nutrients: {
+    key: string;
+    /** The way someone would type it, such as "4.5", "15%", or "1000 IU" */
+    text: string;
+    /** False if it was hard to read, or doesn't go with the rest of the label */
+    sure: boolean;
+    /** Carbohydrate from a label that leaves fiber out of it, and the fiber that was added */
+    without_fiber: string | null;
+    where: PhotoLine;
+  }[];
 }

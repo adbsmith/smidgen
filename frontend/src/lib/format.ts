@@ -12,8 +12,12 @@ export function short(value: number): string {
 
 export const round = (value: number) => whole.format(value);
 
-/** An amount someone typed or picked: 1.5, 0.33, 2 */
-export const amountText = (value: number) => upToTwo.format(value);
+/** An amount someone typed or picked: 1.5, 0.33, or 2/3, which a decimal can't say exactly */
+export function amountText(value: number): string {
+  const thirds = Math.round(value * 3), part = thirds % 3;
+  if (value > 10 || !part || Math.abs(value * 3 - thirds) > 0.001) return upToTwo.format(value);
+  return `${thirds > 3 ? `${Math.floor(thirds / 3)} ` : ''}${part}/3`;
+}
 
 export function nutrientText(value: number, unit: Nutrient['unit']): string {
   return unit === 'kcal' ? round(value) : `${short(value)} ${unit}`;

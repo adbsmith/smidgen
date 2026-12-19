@@ -1,0 +1,112 @@
+"""Finds the serving size on a label, and what the amounts are for."""
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+from ..units import GRAMS, MILLILITERS, canonical
+from .rows import Piece, Row
+from .words import names, number, read
+
+# The second is for a label that's cut off at the left
+_NAMES = [re.compile(pattern) for pattern in (
+    r"\bs\w{2,7}[.,]? ?s[il1]?z\w*|^per (?!serv|cont|\d+ ?serv|100 ?(?:g|ml)\b)", r"^\w{0,6} ?s[il1]?ze\b",
+)]
+# What comes after it
+_END = re.compile(r"amount|servings|calories|daily|per serving|\d ?%")
+_WEIGHT = re.compile(r"(\d[\d.,]*) ?(g|ml|mi|fl\.? ?[o0c]z|[o0c]z)\b\.?")
+_COUNT = re.compile(
+    r"(?:about |approx\w*\.? )?(?P<amount>\d+ \d/\d|\d/\d|\d+(?:\.\d+)?|one|two|three|half)(?![\d/]) ?(?P<unit>\D.*)"
+)
+_COUNT_WORDS = {"one": "1", "two": "2", "three": "3", "half": "1/2"}
+# The columns of a label from outside of North America
+_PER_100 = re.compile(r"(?:per|pour|/) ?100 ?(g|ml)\b|^100 ?(g|ml)$")
+_PER_SERVING = re.compile(r"\b(?:per|pour|par) (?!100)(?!package|container)\w")
+
+
+@dataclass
+class Serving:
+    """ "2/3 cup (55g)" is 2/3, "cup", 55, and "g" """
+    amount: str
+    unit: str
+    weight: Optional[float] = None
+    weight_unit: Optional[str] = None
+    where: Optional[list[float]] = None
+    sure: bool = True
+
+    @property
+    def grams(self) -> Optional[float]:
+        return self.weight if self.weight_unit == "g" else None
+
+    @property
+    def completeness(self) -> int:
+        return 2 * bool(self.weight) + (self.unit != "serving")
+
+
+def find_serving(rows: list[Row]) -> Optional[Serving]:
+    pieces = [(piece, read(piece.text)) for row in rows for piece in row.pieces]
+    for pattern in _NAMES:
+        for piece, text in pieces:
+            if (name := pattern.search(text)) and (serving := _read_size(piece, text[name.end():], pieces)):
+                return serving
+    return None
+
+
+def _read_size(name: Piece, text: str, pieces: list[tuple[Piece, str]]) -> Optional[Serving]:
+    """The size after its name, or else in the same row or on the next two lines"""
+    beside = sorted((
+        (other.left, other, more) for other, more in pieces
+        if other.left > name.right and abs(other.y - name.y) < 1.2 * max(other.height, name.height)
+    ), key=lambda item: item[0])
+    below = [(other.left, other, more) for other, more in pieces if other.is_below(name, 2)]
+    size, end = _END.split(text)[0].strip(" :.,"), name
+    for _, other, more in beside[:4] + below:
+        if _WEIGHT.search(size):
+            break
+        more = _END.split(more)[0].strip(" :.,")
+        # There may be something else in the same row
+        if not names(more) and (not re.search(r"\d", size) or "(" in more and _WEIGHT.search(more)):
+            size = f"{size} {more}".strip()
+            end = other if other.left > name.right else end
+    if serving := take_apart(size):
+        serving.where = [round(value, 1) for value in (*name.start, *end.end, max(name.height, end.height))]
+    return serving
+
+
+def take_apart(text: str) -> Optional[Serving]:
+    """The parts of a serving size"""
+    # The same in another language
+    text = re.sub(r"^/[^\d]*|\s*/\s*(?:pour|por|para)\b.*$", "", text)
+    text = re.sub(r"\b(?:[li][bo]?sp|tosp)\b", "tbsp", text)
+    # The last letter of "(50g)"
+    text = re.sub(r"(?<=\(\d\d)9(?=\))", "g", text)
+
+    serving = Serving("1", "serving")
+    weights = {found[2][0]: number(found[1].rstrip(".,")) for found in reversed(list(_WEIGHT.finditer(text)))}
+    for sign, factor, unit in (
+        ("g", 1, "g"), ("m", 1, "ml"), ("f", MILLILITERS["fl oz"], "ml"), *((oz, GRAMS["oz"], "g") for oz in "o0c"),
+    ):
+        if weights.get(sign):
+            serving.weight, serving.weight_unit = round(weights[sign] * factor, 0 if factor != 1 else 2), unit
+            break
+
+    for part in re.split(r"[()]", _WEIGHT.sub(" ", text)):
+        count = _COUNT.match(part.strip(" /,.;:-"))
+        unit = re.sub(r"\s*/\s*\d.*$", "", count["unit"]).strip(" /,.;:-*") if count else ""
+        if re.search(r"[a-z]{2}", unit) and canonical(unit) not in GRAMS:
+            serving.amount = _COUNT_WORDS.get(count["amount"], count["amount"])
+            serving.unit = unit[:60]
+            return serving
+    return serving if serving.weight else None
+
+
+def find_per_100(rows: list[Row]) -> Optional[str]:
+    """Whether the first amounts are for 100 g or 100 ml, as on most labels outside of North America, and which"""
+    for row in rows:
+        for piece in row.pieces:
+            if found := _PER_100.search(read(piece.text)):
+                servings = [
+                    other.left for nearby in rows for other in nearby.pieces
+                    if abs(other.y - piece.y) < 4 * piece.height and _PER_SERVING.search(read(other.text))
+                ]
+                return found[1] or found[2] if piece.left <= min(servings, default=piece.left) else None
+    return None

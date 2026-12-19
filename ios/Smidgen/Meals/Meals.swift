@@ -27,10 +27,8 @@ final class Meals {
         let name: String, amount: Double, unit: String, grams: Double
     }
 
-    enum Source: String { case camera, library }
-
     enum Step {
-        case taking(Source)
+        case taking(PhotoSource)
         case looking(Shot)
         /// What went wrong, with the photo if there is one already
         case failed(Problem, Shot?)
@@ -53,7 +51,7 @@ final class Meals {
     private let reader = MealReader()
     /// The meals that Siri is still asking someone about, which the website would otherwise open underneath
     @ObservationIgnored private var asking: Set<String> = []
-    @ObservationIgnored private var source = Source.camera
+    @ObservationIgnored private var source = PhotoSource.camera
     @ObservationIgnored private var looking: Task<Void, Never>?
     @ObservationIgnored private var answer: CheckedContinuation<String?, Never>?
 
@@ -89,7 +87,7 @@ final class Meals {
     }
 
     /// Takes or picks a photo for the website. Gives its ID, or nothing if someone closes this without one.
-    func take(from source: Source) async -> String? {
+    func take(from source: PhotoSource) async -> String? {
         start(.taking(source))
         return await withCheckedContinuation { answer = $0 }
     }
@@ -166,6 +164,16 @@ final class Meals {
         show(.taking(source))
     }
 
+    /// Uses a photo from the library
+    func pick(_ photo: Result<Data, Problem>?) {
+        switch photo {
+        case nil: finish()
+        case .failure(let problem): step = .failed(problem, nil)
+        case .success(let file):
+            if let shot = Shot(file) { look(at: shot) } else { step = .failed(.unreadable, nil) }
+        }
+    }
+
     func look(at shot: Shot) {
         step = .looking(shot)
         write(shot, to: unfinished)
@@ -183,10 +191,6 @@ final class Meals {
                 if !Task.isCancelled { step = .failed(error as? Problem ?? Problem(error.localizedDescription), shot) }
             }
         }
-    }
-
-    func fail(_ problem: Problem) {
-        step = .failed(problem, nil)
     }
 
     @discardableResult
@@ -254,18 +258,13 @@ struct Shot: Codable {
 
     /// From a file, which says when the photo was taken
     init?(_ file: Data) {
-        // Without opening it at its full size, which can take 200 MB
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: Self.size,
-        ]
-        guard let source = CGImageSourceCreateWithData(file as CFData, nil),
-              let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        self.init(UIImage(cgImage: photo), at: Self.date(of: source) ?? .now)
+        guard let photo = CGImage.open(file, fitting: Self.size) else { return nil }
+        self.init(UIImage(cgImage: photo), at: Self.date(of: file) ?? .now)
     }
 
-    private static func date(of source: CGImageSource) -> Date? {
-        guard let details = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+    private static func date(of file: Data) -> Date? {
+        guard let source = CGImageSourceCreateWithData(file as CFData, nil),
+              let details = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let camera = details[kCGImagePropertyExifDictionary] as? [CFString: Any],
               let taken = camera[kCGImagePropertyExifDateTimeOriginal] as? String else { return nil }
         let zone = camera[kCGImagePropertyExifOffsetTimeOriginal] as? String
