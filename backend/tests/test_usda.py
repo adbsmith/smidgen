@@ -108,7 +108,7 @@ def test_dishes_have_plain_names(survey):
     assert survey["Pad Thai"]["ref"] == "survey:58137210", "instead of NFS, for “not further specified”"
     assert survey["Pad Thai"]["nutrients"] == {"energy": 154, "protein": 8.13, "fat": 7.5, "carbs": 14.4}
     assert survey["Burrito"]["aliases"] == "chimichanga", "the others say nothing"
-    assert len(survey) == 13, "nothing for babies, nothing twice, and nothing without calories"
+    assert len(survey) == 15, "nothing for babies, nothing twice, and nothing without calories"
 
 
 @pytest.mark.parametrize("name, servings", [
@@ -130,6 +130,11 @@ def test_a_usual_amount_comes_first(survey, name, servings):
 def test_survey_leaves_out_what_other_files_have(session, dishes):
     names = session.scalars(select(Food.name).where(Food.source_ref.startswith("survey:"))).all()
     assert "Pad Thai" in names and "Banana, raw" not in names
+
+
+def test_survey_names_chains_the_way_people_do():
+    foods = [{"ref": "sr:21237", "name": "McDONALD'S, BIG MAC"}, {"ref": "survey:27510", "name": "Big Mac (McDonalds)"}]
+    assert usda.without_repeats(foods) == foods
 
 
 def test_compact_file_gives_the_same_foods(tmp_path, usda_foods):

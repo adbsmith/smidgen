@@ -44,7 +44,7 @@ USUALLY_RAW = ("Fruits", "Vegetables", "Nut and Seed")
 USUALLY_COOKED = ("Beef", "Pork", "Poultry", "Lamb", "Finfish", "Cereal Grains", "Legumes")
 
 _CAPITALS = re.compile(r"\b[A-Z][A-Z'.&]{2,}\b")
-_SURVEY_PARTS = re.compile(r",| (?:with|on|in|from|made) ")
+_SURVEY_PARTS = re.compile(r",| \(| (?:with|on|in|from|made) ")
 _WORD = re.compile(r"[^\W_]+(?:'[a-z]+)?", re.UNICODE)
 
 
@@ -110,8 +110,8 @@ class Candidate:
 
 def _fts_query(query: str, operator: str) -> Optional[str]:
     """A safe full-text query. Every word can be the start of a longer one."""
-    # "General Tso's chicken" is "General Tso chicken" to the USDA
-    terms = [f'"{word.removesuffix("'s")}"*' for word in words(query)]
+    # Without its ending, "fry" finds "fries", "berries" finds "berry", and "Tso's" finds "Tso"
+    terms = [f'"{re.sub(r"(?<=..)y$", "", singular(word))}"*' for word in words(query)]
     return f" {operator} ".join(terms) if terms else None
 
 

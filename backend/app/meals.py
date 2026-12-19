@@ -41,7 +41,7 @@ _SOMETHING_ELSE = {"babyfood", "candies", "cookies", "crackers", "salad dressing
 _GOES_WITHOUT_SAYING = {
     "with", "and", "or", "in", "on", "from", "of", "a", "the", "to", "any", "fast", "food", "restaurant", "regular",
     "plain", "type", "style", "bakery", "brewed", "coffee", "tea", "soup", "sushi", "fish", "potato", "egg", "cheese",
-    "sandwich", "cake", "korean", "steak",
+    "sandwich", "bun", "cake", "korean", "steak",
 }
 
 _SIZES = ("extra large", "large", "medium", "small", "miniature")
@@ -169,7 +169,9 @@ def _find(db: Session, name: str) -> tuple[Optional[Food], bool]:
         food = _exact(db, shorter)[0] or _dish(db, shorter, name)[0]
         if food is None:
             food, sure = find_food(db, shorter)
-            food = food if sure and not _misleading(food) and not _is_dish(food) else None
+            # The "pot" in "hot pot" isn't a potato
+            exact = food and set(normalize(shorter).split()) <= set(normalize(food.name).split())
+            food = food if sure and exact and not _misleading(food) and not _is_dish(food) else None
         if food:
             return food, False
     return None, False

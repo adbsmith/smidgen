@@ -218,7 +218,10 @@ def without_repeats(foods: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return frozenset(normalize(food["name"]).split())
 
     others = {what(food) for food in foods if not in_survey(food)}
-    return [food for food in foods if not in_survey(food) or what(food) not in others]
+    return [
+        # The survey's "Big Mac (McDonalds)" is easier to find than "McDONALD'S, BIG MAC"
+        food for food in foods if not in_survey(food) or "(" in food["name"] or what(food) not in others
+    ]
 
 
 def _read_tables(archive: zipfile.ZipFile, kinds: Counter[str]) -> list[dict[str, Any]]:

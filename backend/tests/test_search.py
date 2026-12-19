@@ -23,6 +23,8 @@ def test_everyday_words_find_everyday_foods(session, foods, query, first):
     ("burrito", "Burrito"),
     ("chicken pad thai", "Pad Thai with chicken"),
     ("white bread", "Bread, white"),
+    ("sweet potato fry", "Sweet potato fries"),
+    ("whopper", "Whopper (Burger King)"),
     # The survey has a banana as well, but with fewer nutrients
     ("banana", "Bananas, raw"),
     # Phones turn ' into ’

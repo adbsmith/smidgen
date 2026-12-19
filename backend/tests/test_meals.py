@@ -90,10 +90,11 @@ def test_bowls_are_measured_in_cups(client, dishes):
 def test_asks_if_it_only_comes_close(client, dishes):
     assert match(
         client, ("butter chicken", 1, "cup", 240), ("spicy california roll", 6, "piece", 180), ("bean burrito deluxe", 1, "piece", 240),
-        ("burrito with extra guacamole", 1, "piece", 270),
+        ("burrito with extra guacamole", 1, "piece", 270), ("hot banana pot", 1, "bowl", 600),
     ) == [
         ("Chicken curry", 1, "cup", ["food"]), ("Sushi roll, California", 6, "piece", ["food"]),
         ("Burrito, with beans, cheese", 1, "medium", ["food"]), ("Burrito", 1, "medium", ["food"]),
+        (None, 600, "g", ["food"]),
     ]
 
 

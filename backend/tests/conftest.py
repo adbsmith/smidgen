@@ -153,6 +153,8 @@ SURVEY_FOODS = [
     }, []),
     ("27146150", "Chicken curry", "Poultry mixed dishes", 107, {"1 cup": 240, "Quantity not specified": 240}, []),
     ("27510615", "Whopper (Burger King)", "Burgers", 226, {"1 hamburger": 270, "Quantity not specified": 270}, []),
+    ("27510616", "Whopper with cheese (Burger King)", "Burgers", 268, {"1 cheeseburger": 290}, []),
+    ("73410200", "Sweet potato fries, NFS", "French fries and other fried white potatoes", 192, {"1 cup": 60}, []),
     ("92308000", "Tea, iced, brewed, black, pre-sweetened with sugar", "Tea", 32, {
         "1 fl oz (no ice)": 31, "1 fl oz (NFS)": 31, "1 medium drink": 512, "Quantity not specified": 372,
     }, ["sweet tea"]),
