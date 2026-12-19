@@ -28,28 +28,35 @@ final class SiriTests: XCTestCase {
         place.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ AND NOT elementType IN {2, 1}", label)).firstMatch
     }
 
-    /// Answers whatever asks, wherever it shows up
-    private func answer(_ step: String) {
-        for (n, wait) in [6.0, 12, 8].enumerated() {
-            Thread.sleep(forTimeInterval: wait)
-            picture("\(step) \(n)")
-            for (name, place) in [("shortcuts", shortcuts), ("springboard", springboard), ("smidgen", app)] where place.state == .runningForeground || name == "springboard" {
-                show("\(step) \(n) \(name)", place)
-            }
-            for place in [shortcuts, springboard] {
-                let field = place.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 52}")).allElementsBoundByIndex.last
-                if n == 0, let field, field.exists, field.isHittable {
-                    field.tap()
-                    field.typeText("an oat and almond bar")
-                    picture("\(step) typed")
-                    for name in ["Done", "Submit", "Send", "Continue", "OK"] where place.buttons[name].exists && place.buttons[name].isHittable { place.buttons[name].firstMatch.tap(); break }
-                    break
-                }
-                if n == 1 {
-                    for name in ["Add", "Yes"] where place.buttons[name].exists && place.buttons[name].isHittable { place.buttons[name].firstMatch.tap(); break }
-                }
-            }
+    private func wait(_ seconds: Int, for found: () -> Bool) -> Bool {
+        for _ in 0..<seconds { if found() { return true }; Thread.sleep(forTimeInterval: 1) }
+        return found()
+    }
+
+    /// Answers the questions that iOS shows for the shortcut
+    private func answer(_ step: String, _ words: String, agree: Bool) {
+        let field = springboard.textFields.firstMatch, box = springboard.textViews.firstMatch
+        print("SHOW \(step) asks \(wait(60) { field.exists || box.exists })\nSHOWN")
+        picture("\(step) 1 asks")
+        show("\(step) asks", springboard)
+        (field.exists ? field : box).typeText(words)
+        picture("\(step) 2 typed")
+        springboard.buttons["Done"].firstMatch.tap()
+        let add = springboard.buttons["Add"].firstMatch
+        for n in 0..<8 where !add.exists {
+            Thread.sleep(forTimeInterval: 4)
+            if n == 1 { picture("\(step) 3 busy") }
         }
+        print("SHOW \(step) wants to add \(add.exists)\nSHOWN")
+        picture("\(step) 4 found")
+        show("\(step) found", springboard)
+        if agree { if add.exists { add.tap() } } else { for name in ["Cancel", "Don’t Add", "No"] where springboard.buttons[name].exists { springboard.buttons[name].firstMatch.tap(); break } }
+        Thread.sleep(forTimeInterval: 4)
+        picture("\(step) 5 after")
+        show("\(step) after", springboard)
+        Thread.sleep(forTimeInterval: 8)
+        picture("\(step) 6 later")
+        if springboard.buttons["Done"].exists { springboard.buttons["Done"].firstMatch.tap() }
     }
 
     func test0SignIn() {
@@ -95,38 +102,41 @@ final class SiriTests: XCTestCase {
         if button.exists { button.tap() } else if text.exists { text.tap() }
     }
 
-    func test1Photo() {
+    /// A simulator that was just started has to get its list of shortcuts together first
+    private func pressUntilItRuns(_ name: String, icon: String) {
+        for attempt in 1...12 {
+            press(name, icon: icon)
+            let refused = shortcuts.alerts.firstMatch
+            if !wait(6, for: { refused.exists }) { return print("SHOW runs at try \(attempt)\nSHOWN") }
+            refused.buttons.firstMatch.tap()
+            Thread.sleep(forTimeInterval: 15)
+        }
+    }
+
+    func test1Tell() {
+        openOwn()
+        pressUntilItRuns("Say What You Ate", icon: "text.bubble")
+        answer("1 tell", "yesterday for lunch I had two oat and almond bars", agree: true)
+    }
+
+    func test2No() {
+        openOwn()
+        pressUntilItRuns("Say What You Ate", icon: "text.bubble")
+        answer("2 no", "an oat and almond bar", agree: false)
+        app.launchArguments = []
+        app.launch()
+        Thread.sleep(forTimeInterval: 12)
+        picture("2 no 7 app")
+    }
+
+    func test3Photo() {
         openOwn()
         press("Photograph a Meal", icon: "camera")
-        Thread.sleep(forTimeInterval: 10)
-        picture("2 photograph")
-        show("photograph", shortcuts)
-        print("SHOW app state \(app.state.rawValue)\nSHOWN")
-    }
-
-    func test2Tell() {
-        openOwn()
-        press("Say What You Ate", icon: "text.bubble")
-        answer("3 tell")
-    }
-
-    func test3Spotlight() {
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 2)
-        springboard.swipeDown()
-        Thread.sleep(forTimeInterval: 3)
-        let place = [spotlight, springboard].first { $0.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 45}")).firstMatch.exists } ?? spotlight
-        place.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 45}")).firstMatch.typeText("Smidgen")
-        Thread.sleep(forTimeInterval: 3)
-        if place.buttons["Continue"].exists { place.buttons["Continue"].tap() }
-        Thread.sleep(forTimeInterval: 5)
-        place.swipeUp()
-        Thread.sleep(forTimeInterval: 3)
-        picture("7 spotlight")
-        show("spotlight", place)
-        let found = place.cells["Say What You Ate"].firstMatch
-        guard found.exists else { return }
-        found.tap()
-        answer("8 spotlight")
+        // Without asking for anything in the Shortcuts app, which could bring that back
+        for n in 1...5 {
+            Thread.sleep(forTimeInterval: 2)
+            picture("3 photo \(n)")
+            print("SHOW app state \(app.state.rawValue)\nSHOWN")
+        }
     }
 }
