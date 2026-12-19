@@ -60,8 +60,8 @@ final class SpokenMeal {
     }
 
     /// For when someone says no, probably because something in it is wrong
-    func decline() -> String {
-        keep("OK.")
+    func leave(_ reason: String = "OK.") -> String {
+        keep(reason)
     }
 
     private func keep(_ reason: String) -> String {
@@ -99,8 +99,10 @@ struct Proposal {
     var missing: [String] { items.filter { $0.food == nil }.map(\.name) }
     var calories: Double { items.reduce(0) { $0 + $1.calories } }
 
+    var sum: String { "That’s about \(calories.whole) calories." }
+
     /// For someone who looks at the list while Siri says this
-    var question: String { "That’s about \(calories.whole) calories. Add it to \(when)?" }
+    var question: String { "\(sum) Add it to \(when)?" }
 
     /// For someone who can't see the list
     var longQuestion: String {

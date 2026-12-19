@@ -51,3 +51,4 @@ jobs:
             echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
           done
 # 3
+# 4

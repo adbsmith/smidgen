@@ -41,23 +41,19 @@ struct TellMeal: AppIntent {
             return .result(dialog: "\(reason)", view: MealCard(words: words, proposal: nil))
         case .found(let proposal):
             let card = MealCard(words: words, proposal: proposal)
+            let show: @Sendable () -> MealCard = { card }
+            guard #available(iOS 18, *) else {
+                // Siri can't ask this way yet, and nothing goes in the diary that nobody agreed to
+                return .result(dialog: "\(meal.leave(proposal.sum))", view: card)
+            }
             do {
                 let question = IntentDialog(full: "\(proposal.longQuestion)", supporting: "\(proposal.question)")
-                if #available(iOS 18, *) {
-                    try await requestConfirmation(actionName: .add, dialog: question) { card }
-                } else {
-                    try await askOnIOS17(question, card)
-                }
+                try await requestConfirmation(actionName: .add, dialog: question, content: show)
             } catch {
-                return .result(dialog: "\(meal.decline())", view: MealCard(words: words, proposal: nil))
+                return .result(dialog: "\(meal.leave())", view: MealCard(words: words, proposal: nil))
             }
             return .result(dialog: "\(await meal.add(proposal))", view: card)
         }
-    }
-
-    @available(iOS, introduced: 17, deprecated: 18)
-    private func askOnIOS17(_ question: IntentDialog, _ card: MealCard) async throws {
-        try await requestConfirmation(result: .result(dialog: question, view: card), confirmationActionName: .add)
     }
 }
 

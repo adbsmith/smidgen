@@ -32,7 +32,7 @@ struct TestingView: View {
             if let meal, let proposal {
                 MealCard(words: "", proposal: proposal)
                 Button("Yes") { Task { (status, self.proposal) = (await meal.add(proposal), nil) } }
-                Button("No") { (status, self.proposal) = (meal.decline(), nil) }
+                Button("No") { (status, self.proposal) = (meal.leave(), nil) }
             }
         }
         // Siri shows buttons one at a time as well
