@@ -7,9 +7,7 @@ import VisionKit
 struct ScannerView: View {
     /// Gets the number, or nothing if someone closes this first
     let done: (String?) -> Void
-    @State private var camera: Camera = .asking
-
-    private enum Camera { case asking, ready, refused, missing }
+    @State private var camera: CameraAccess = .asking
 
     var body: some View {
         ZStack {
@@ -20,36 +18,16 @@ struct ScannerView: View {
             case .ready:
                 LiveCamera(found: done).ignoresSafeArea()
             case .refused:
-                Message(
-                    title: "Smidgen isn’t allowed to use the camera",
-                    text: "You can change that in Settings. Or close this, and type the number under the bars."
-                ) {
-                    Button { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) } label: {
-                        Text("Open Settings").bold().frame(minHeight: 44)
-                    }
-                    .buttonStyle(.berry)
-                }
+                CameraRefused("You can change that in Settings. Or close this, and type the number under the bars.").padding(24)
             case .missing:
-                Message(
-                    title: "The camera can’t read barcodes right now",
-                    text: "Close this, and type the number under the bars."
-                ) {}
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            HStack {
-                Text("Scan a barcode").font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button { done(nil) } label: {
-                    Image(systemName: "xmark").font(.title3.bold()).frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("The camera can’t read barcodes right now").font(.title3.weight(.heavy))
+                    Text("Close this, and type the number under the bars.")
                 }
-                .accessibilityLabel("Close")
+                .padding(24)
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 4)
-            .padding(.vertical, 4)
-            .background(Color.black)
         }
+        .safeAreaInset(edge: .top, spacing: 0) { TitleBar(title: "Scan a barcode") { done(nil) } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if camera == .ready {
                 Text("Hold the camera over the bars")
@@ -71,25 +49,58 @@ struct ScannerView: View {
             return done(code)
         }
         #endif
-        guard DataScannerViewController.isSupported else { return camera = .missing }
-        guard await AVCaptureDevice.requestAccess(for: .video) else { return camera = .refused }
-        camera = DataScannerViewController.isAvailable ? .ready : .missing
+        camera = await .ask(isThere: DataScannerViewController.isSupported)
+        if camera == .ready, !DataScannerViewController.isAvailable { camera = .missing }
     }
 }
 
-private struct Message<Action: View>: View {
-    let title: String
+/// Whether the app may use the camera
+enum CameraAccess {
+    case asking, ready, refused, missing
+
+    static func ask(isThere: Bool) async -> CameraAccess {
+        guard isThere else { return .missing }
+        return await AVCaptureDevice.requestAccess(for: .video) ? .ready : .refused
+    }
+}
+
+struct CameraRefused: View {
     let text: String
-    @ViewBuilder let action: Action
+
+    init(_ text: String) {
+        self.text = text
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title3.weight(.heavy))
+            Text("Smidgen isn’t allowed to use the camera").font(.title3.weight(.heavy))
             Text(text)
-            action
+            Button { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) } label: {
+                Text("Open Settings").bold().frame(minHeight: 44)
+            }
+            .buttonStyle(.berry)
         }
-        .padding(24)
-        .frame(maxWidth: 420)
+    }
+}
+
+/// What's at the top of a camera, with the button that closes it
+struct TitleBar: View {
+    let title: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(title).font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: close) {
+                Image(systemName: "xmark").font(.title3.bold()).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Close")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
+        .background(Color.black)
     }
 }
 

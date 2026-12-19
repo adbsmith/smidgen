@@ -21,10 +21,20 @@ extension PageController: WKScriptMessageHandlerWithReply {
     }
 
     private func answer(_ question: String, _ details: [String: Any]) async throws -> Any? {
-        let health = AppleHealth.shared
+        let health = AppleHealth.shared, photos = MealPhotos.shared
         switch question {
         case "scan":
             return await readBarcode()
+        case "photos":
+            return try photos.status()
+        case "photograph":
+            guard let source = (details["from"] as? String).flatMap(MealPhotos.Source.init) else {
+                throw Problem("The website left something out.")
+            }
+            return await photos.take(from: source)
+        case "photo-done":
+            photos.remove(details["id"] as? String)
+            return nil
         case "health":
             return await health.status()
         case "connect":

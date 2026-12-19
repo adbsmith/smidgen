@@ -2,7 +2,8 @@ import BackgroundTasks
 import SwiftUI
 
 /// Shows someone's own Smidgen server, and does what a website can't: read
-/// barcodes with the phone's camera, and exchange data with Apple Health.
+/// barcodes with the phone's camera, tell what's on a photo of a meal, and
+/// exchange data with Apple Health.
 @main
 struct SmidgenApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
@@ -69,8 +70,29 @@ enum BackgroundRefresh {
     }
 }
 
+/// Lets something finish when someone leaves the app while it's going on
+final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    /// iOS closes an app that takes longer than it may, so this has to stop when the time is up
+    init(_ name: String, stop: @escaping @MainActor () -> Void) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            stop()
+            self?.end()
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 struct RootView: View {
+    @Environment(\.scenePhase) private var phase
     @State private var settings = Settings.shared
+    @State private var photos = MealPhotos.shared
     @State private var page: PageController?
 
     var body: some View {
@@ -87,6 +109,21 @@ struct RootView: View {
         .onChange(of: settings.server, initial: true) {
             page?.close()
             page = settings.server.map(PageController.init)
+        }
+        .onChange(of: phase) {
+            if phase == .active { page?.wake() }
+        }
+        // Here rather than on the page, because taking a photo of a meal works without the server
+        .fullScreenCover(isPresented: $photos.isOpen) { MealPhotoView(photos: photos) }
+        .onChange(of: photos.isOpen) {
+            // Only one of the two can be open, and Siri doesn't know about the other
+            if photos.isOpen { page?.finishScan(nil) }
+        }
+        .task {
+            photos.resume()
+            #if DEBUG
+            if CommandLine.arguments.contains("--log-meal") { _ = try? await LogMeal().perform() }
+            #endif
         }
     }
 }

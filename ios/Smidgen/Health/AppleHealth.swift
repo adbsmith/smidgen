@@ -1,5 +1,4 @@
 import HealthKit
-import UIKit
 
 /// Keeps Apple Health on this iPhone and someone's diary in step.
 ///
@@ -37,7 +36,6 @@ final class AppleHealth {
     private var running: Task<Void, Never>?
     private var isAgain = false
     private var waiting: Task<Void, Never>?
-    private var backgroundTime = UIBackgroundTaskIdentifier.invalid
 
     private var connection: Connection? {
         didSet {
@@ -161,21 +159,11 @@ final class AppleHealth {
             } while isAgain && !Task.isCancelled
         }
         running = task
-        // Lets it finish when someone leaves the app. iOS closes an app that goes on for longer than it may.
-        backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "Sync") {
-            task.cancel()
-            self.endBackgroundTime()
-        }
+        let time = BackgroundTime("Sync") { task.cancel() }
         await task.value
         running = nil
-        endBackgroundTime()
+        time.end()
         onNews?()
-    }
-
-    private func endBackgroundTime() {
-        guard backgroundTime != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(backgroundTime)
-        backgroundTime = .invalid
     }
 
     private func syncOnce() async {

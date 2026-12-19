@@ -13,6 +13,7 @@ struct TestingView: View {
     static func startOver() {
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
         try? FileManager.default.removeItem(at: AppleHealth.file)
+        MealPhotos.files(in: .applicationSupportDirectory).forEach { try? FileManager.default.removeItem(at: $0) }
         Keychain.key = nil
     }
 
@@ -80,6 +81,39 @@ struct TestingView: View {
             return "\(name): \(amount(.dietaryEnergyConsumed, .kilocalorie())) kcal, "
                 + "\(amount(.dietaryIron, .gramUnit(with: .milli))) mg iron, "
                 + "\(amount(.dietaryVitaminD, .gramUnit(with: .micro))) µg vitamin D, \(food.objects.count) nutrients"
+        }
+    }
+}
+
+/// A meal for the simulator, which has no camera and no Apple Intelligence. The tests say what's on the photo.
+enum MadeUpMeal {
+    static let seen = ProcessInfo.processInfo.environment["SMIDGEN_MEAL"].flatMap {
+        try? JSONDecoder().decode(MealReader.Seen.self, from: Data($0.utf8))
+    }
+
+    /// A plate with a bar on it, next to a cup of coffee
+    static var photo: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 900)).image { context in
+            func draw(_ color: UIColor, _ shape: UIBezierPath) {
+                color.setFill()
+                shape.fill()
+            }
+            func circle(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) -> UIBezierPath {
+                UIBezierPath(arcCenter: CGPoint(x: x, y: y), radius: radius, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
+            }
+            draw(.systemTeal, UIBezierPath(rect: CGRect(x: 0, y: 0, width: 1200, height: 900)))
+            draw(.white, circle(480, 480, 350))
+            draw(UIColor(white: 0.93, alpha: 1), circle(480, 480, 255))
+            context.cgContext.saveGState()
+            context.cgContext.translateBy(x: 480, y: 480)
+            context.cgContext.rotate(by: -0.4)
+            draw(.brown, UIBezierPath(roundedRect: CGRect(x: -210, y: -70, width: 420, height: 140), cornerRadius: 24))
+            for x in stride(from: CGFloat(-180), through: 180, by: 60) {
+                draw(UIColor(red: 0.93, green: 0.82, blue: 0.6, alpha: 1), circle(x, x.truncatingRemainder(dividingBy: 120) / 2, 17))
+            }
+            context.cgContext.restoreGState()
+            draw(.white, circle(985, 240, 165))
+            draw(UIColor(red: 0.45, green: 0.3, blue: 0.2, alpha: 1), circle(985, 240, 130))
         }
     }
 }

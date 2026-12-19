@@ -65,11 +65,56 @@ final class ConnectTests: XCTestCase {
         checkTheBarInAppleHealth([])
     }
 
+    func test4PhotoOfAMeal() {
+        // The simulator has no camera and no Apple Intelligence, so this says what they would have seen
+        app.launchEnvironment["SMIDGEN_MEAL"] = """
+            {"title": "An oat bar and coffee", "foods": [
+                {"name": "oat and almond bar", "amount": 1, "unit": "piece", "grams": 90},
+                {"name": "coffee with milk", "amount": 1, "unit": "cup", "grams": 240}]}
+            """
+        openDiary()
+        page.buttons["Add food"].firstMatch.tap()
+        waitFor(page.buttons["Take a photo of a meal"])
+        page.buttons["Take a photo of a meal"].tap()
+        waitFor(app.staticTexts["Looking at your meal…"])
+        picture("10 looking")
+        waitFor(heading)
+        picture("11 photo")
+        let add = page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add to'")).firstMatch
+        scroll(to: add)
+        picture("12 amounts")
+        add.tap()
+        waitFor(text(startingWith: "Added 2 foods to"))
+        waitFor(loggedBar)
+        delete()
+
+        // What Siri and the Action button do, away from home. Nobody has the second address.
+        app.terminate()
+        app.launchArguments = ["--log-meal", "-server", "http://127.0.0.1:9"]
+        app.launch()
+        waitFor(text(startingWith: "Your meal is saved on this iPhone"), timeout: 90)
+        picture("13 away")
+        // And back home, where it opens by itself
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        waitFor(heading, timeout: 90)
+        let discard = page.buttons["Discard this photo"]
+        scroll(to: discard)
+        discard.tap()
+        waitFor(page.buttons["Discard"])
+        page.buttons["Discard"].tap()
+        waitFor(page.staticTexts["Breakfast"])
+    }
+
     // MARK: - Steps
+
+    /// On the page for checking what was on a photo
+    private var heading: XCUIElement { page.staticTexts["Check your meal"] }
 
     /// From the first screen to the diary, when that isn't what's being tested
     private func openDiary() {
-        app.launchEnvironment = ["SMIDGEN_BARCODE": "0012345678905"]
+        app.launchEnvironment["SMIDGEN_BARCODE"] = "0012345678905"
         app.launch()
         let address = app.textFields["Server address"]
         waitFor(address)
@@ -114,15 +159,20 @@ final class ConnectTests: XCTestCase {
         let start = Date.now
         waitFor(loggedBar, timeout: 240)
         print("Asking for the diary again took \(Int(Date.now.timeIntervalSince(start))) seconds")
-        // Dinner is at the bottom, behind the links to the other pages
-        for _ in 1...5 where loggedBar.frame.maxY > page.links["Foods"].firstMatch.frame.minY {
-            page.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-        }
+        scroll(to: loggedBar)
         loggedBar.tap()
         waitFor(page.buttons["Delete"])
         page.buttons["Delete"].tap()
         waitFor(page.staticTexts["Deleted \(bar)"])
+    }
+
+    /// Things at the bottom of a page are behind the links to the other pages
+    private func scroll(to element: XCUIElement) {
+        waitFor(element)
+        for _ in 1...8 where element.frame.maxY > page.links["Foods"].firstMatch.frame.minY {
+            page.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+        }
     }
 
     private func fillAppleHealth() {

@@ -13,7 +13,9 @@ struct ServerPage: View {
             .ignoresSafeArea(.keyboard)
             .overlay {
                 if let problem = page.problem {
-                    ProblemView(server: page.server, problem: problem, retry: page.load)
+                    ProblemView(
+                        server: page.server, problem: problem, photos: MealPhotos.shared.waiting.count, retry: page.load
+                    )
                 } else if page.isLoading {
                     ProgressView().controlSize(.large)
                 }
@@ -38,12 +40,18 @@ private struct WebView: UIViewRepresentable {
 private struct ProblemView: View {
     let server: Server
     let problem: String
+    /// Photos of meals that can't be added until the server is back
+    let photos: Int
     let retry: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Rule(height: 9)
             Text("Can’t open your server").font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
+            if photos > 0 {
+                Text(photos == 1 ? "Your meal is saved on this iPhone. You can add it to your diary when the server is back."
+                    : "\(photos) meals are saved on this iPhone. You can add them to your diary when the server is back.").bold()
+            }
             Text(problem)
             Text(server.url.absoluteString).font(.footnote).foregroundStyle(.secondary)
             HStack(spacing: 8) {
@@ -109,14 +117,26 @@ final class PageController: NSObject {
         #if DEBUG
         webView.isInspectable = true
         #endif
-        AppleHealth.shared.onNews = { [weak self] in self?.tellHealthNews() }
+        AppleHealth.shared.onNews = { [weak self] in self?.tell("health") }
+        MealPhotos.shared.onNews = { [weak self] in self?.tell("photos") }
         load()
     }
 
     func load() {
         problem = nil
         isLoading = true
-        webView.load(URLRequest(url: server.url))
+        askForPage()
+    }
+
+    /// Tries again when someone comes back to the app, which may be at home by now
+    func wake() {
+        // The problem stays on screen until it's gone
+        if problem != nil { askForPage() }
+    }
+
+    private func askForPage() {
+        // Away from home, nothing answers at all, and the usual 60 seconds are a long time to look at nothing
+        webView.load(URLRequest(url: server.url, timeoutInterval: 15))
     }
 
     /// For when another server takes its place. Without this, the page would go on running where nobody sees it.
@@ -138,9 +158,9 @@ final class PageController: NSObject {
         scan = nil
     }
 
-    /// Lets the website show what Apple Health sent. It listens for this in frontend/src/api.ts.
-    private func tellHealthNews() {
-        webView.evaluateJavaScript("window.dispatchEvent(new Event('smidgen:health'))")
+    /// Lets the website know that there's something new to show. It listens for this in frontend/src/api.ts.
+    private func tell(_ news: String) {
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('smidgen:\(news)'))")
     }
 }
 
