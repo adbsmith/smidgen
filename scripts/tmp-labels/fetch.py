@@ -33,10 +33,10 @@ def photo_of(product):
 
 found, shown = {}, False
 for wanted, query in [
-    (110, {"countries_tags_en": "united-states", "states_tags_en": "nutrition-photo-selected"}),
+    (70, {"countries_tags_en": "united-states", "states_tags_en": "nutrition-photo-selected"}),
     (70, {"countries_tags_en": "united-states", "categories_tags_en": "dietary-supplements"}),
-    (40, {"countries_tags_en": "canada", "states_tags_en": "nutrition-photo-selected"}),
-    (25, {"countries_tags_en": "united-kingdom", "states_tags_en": "nutrition-photo-selected"}),
+    (40, {"countries_tags_en": "united-states", "categories_tags_en": "vitamins"}),
+    (40, {"countries_tags_en": "united-states", "categories_tags_en": "food-supplements"}),
 ]:
     count = 0
     for page in (1, 2, 3, 4, 5):
