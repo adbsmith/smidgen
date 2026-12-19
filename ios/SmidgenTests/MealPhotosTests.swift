@@ -71,23 +71,10 @@ struct MealPhotosTests {
         // This alone fails if one of the limits in it doesn't go with what it limits
         let form = String(decoding: try JSONEncoder().encode(Plate.generationSchema), as: UTF8.self)
         #expect(["title", "foods", "grams", "tablespoon"].allSatisfy { form.contains($0) })
-        print("SCHEMA", form)
         let plate = try Plate(GeneratedContent(json: """
             {"title": "Rice", "foods": [{"name": "cooked white rice", "unit": "cup", "amount": 1.5, "grams": 240}]}
             """))
         #expect(MealReader.Seen(plate).foods == [.init(name: "cooked white rice", amount: 1.5, unit: "cup", grams: 240)])
-    }
-
-    @Test func temporary() async {
-        guard #available(iOS 27, *) else { return }
-        print("SEEN ability", MealReader.ability, SystemLanguageModel.default.availability)
-        let reader = MealReader()
-        reader.prepare()
-        do {
-            print("SEEN", try await reader.look(at: MadeUpMeal.photo.cgImage!))
-        } catch {
-            print("SEEN error", error, "SAYS", error.localizedDescription)
-        }
     }
     #endif
 

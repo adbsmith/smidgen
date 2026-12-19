@@ -69,12 +69,15 @@ final class MealReader {
             let session = self.session as? LanguageModelSession ?? LanguageModelSession(instructions: Question.role)
             // The next photo starts over, or the model would still have this one in mind
             self.session = nil
-            // A low temperature keeps it to what's likely, and still gives trying again a point
-            let plate = try await session.respond(generating: Plate.self, options: GenerationOptions(temperature: 0.2)) {
-                Question.text
-                Attachment(photo, orientation: .up)
-            }.content
-            return Seen(plate)
+            do {
+                // A low temperature keeps it to what's likely, and still gives trying again a point
+                return Seen(try await session.respond(generating: Plate.self, options: GenerationOptions(temperature: 0.2)) {
+                    Question.text
+                    Attachment(photo, orientation: .up)
+                }.content)
+            } catch {
+                throw Problem("Apple Intelligence couldn’t look at this photo.", reason: error.localizedDescription)
+            }
         }
         #endif
         throw Problem("This iPhone can’t recognize food.")

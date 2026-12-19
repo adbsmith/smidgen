@@ -21,7 +21,8 @@ struct MealPhotoView: View {
             }
         case .failed(let problem, let shot):
             PhotoFrame(photo: shot?.image, close: { photos.finish() }) {
-                Text(problem).font(.title3.weight(.heavy))
+                Text(problem.errorDescription ?? "").font(.title3.weight(.heavy))
+                if let reason = problem.failureReason { Text(reason) }
                 if let shot {
                     HStack(spacing: 8) {
                         Button { photos.look(at: shot) } label: { Text("Try again").bold().frame(minHeight: 44) }
@@ -166,7 +167,7 @@ private struct Library: UIViewControllerRepresentable {
                     if let shot = data.flatMap({ Shot($0) }) {
                         photos.look(at: shot)
                     } else {
-                        photos.fail("This photo couldn’t be opened. If it’s in iCloud, the iPhone has to be online.")
+                        photos.fail(Problem("This photo couldn’t be opened. If it’s in iCloud, the iPhone has to be online."))
                     }
                 }
             }

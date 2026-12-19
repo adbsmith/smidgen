@@ -31,7 +31,7 @@ final class MealPhotos {
         case taking(Source)
         case looking(Shot)
         /// What went wrong, with the photo if there is one already
-        case failed(String, Shot?)
+        case failed(Problem, Shot?)
     }
 
     /// The photos that aren't in the diary yet, newest first
@@ -98,7 +98,7 @@ final class MealPhotos {
     /// Opens the camera, or looks at a photo that's there already
     func log(_ photo: Data? = nil) {
         guard let photo else { return start(.taking(.camera)) }
-        start(Shot(photo).map(Step.looking) ?? .failed("That isn’t a photo this app can open.", nil))
+        start(Shot(photo).map(Step.looking) ?? .failed(Problem("That isn’t a photo this app can open."), nil))
     }
 
     /// Goes on with a photo that the app was closed on
@@ -121,9 +121,9 @@ final class MealPhotos {
         case .ready:
             if let shot { look(at: shot) } else { show(first) }
         case .blocked(let reason):
-            step = .failed(reason, shot)
+            step = .failed(Problem(reason), shot)
         case .missing:
-            step = .failed("This iPhone can’t recognize food. That takes an iPhone 15 Pro or later, with iOS 27.", nil)
+            step = .failed(Problem("This iPhone can’t recognize food. That takes an iPhone 15 Pro or later, with iOS 27."), nil)
         }
     }
 
@@ -153,12 +153,12 @@ final class MealPhotos {
                 if seen.foods.isEmpty { throw Problem("No food was found on this photo.") }
                 finish(add(seen, from: shot))
             } catch {
-                if !Task.isCancelled { step = .failed(Problem.explain(error), shot) }
+                if !Task.isCancelled { step = .failed(error as? Problem ?? Problem(error.localizedDescription), shot) }
             }
         }
     }
 
-    func fail(_ problem: String) {
+    func fail(_ problem: Problem) {
         step = .failed(problem, nil)
     }
 

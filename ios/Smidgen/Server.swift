@@ -78,9 +78,12 @@ struct Server: Codable, Hashable {
 /// Something that went wrong, in words for people
 struct Problem: LocalizedError {
     let errorDescription: String?
+    /// What iOS says about it, where that could help someone find the cause
+    let failureReason: String?
 
-    init(_ text: String) {
+    init(_ text: String, reason: String? = nil) {
         errorDescription = text
+        failureReason = reason
     }
 
     /// What an error means for whoever is holding the phone

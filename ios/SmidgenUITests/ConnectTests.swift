@@ -105,6 +105,20 @@ final class ConnectTests: XCTestCase {
         waitFor(page.buttons["Discard"])
         page.buttons["Discard"].tap()
         waitFor(page.staticTexts["Breakfast"])
+
+        // A photo without any food on it
+        app.terminate()
+        app.launchArguments = ["-server", server, "--log-meal"]
+        app.launchEnvironment["SMIDGEN_MEAL"] = #"{"title": "", "foods": []}"#
+        app.launch()
+        let nothing = app.staticTexts["No food was found on this photo."]
+        waitFor(nothing, timeout: 90)
+        picture("14 nothing")
+        app.buttons["Use another photo"].tap()
+        waitFor(app.staticTexts["Looking at your meal…"])
+        waitFor(nothing)
+        app.buttons["Close"].tap()
+        waitFor(page.staticTexts["Breakfast"])
     }
 
     // MARK: - Steps

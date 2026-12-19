@@ -79,20 +79,3 @@ jobs:
             sips --resampleWidth 600 --setProperty format jpeg --setProperty formatOptions 70 "$file" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
           done
-      # And this, for the same reason: whether it also builds for people, and what Siri gets to know
-      - name: Look at a release
-        if: always()
-        run: |
-          xcodebuild build -project ios/Smidgen.xcodeproj -scheme Smidgen -configuration Release CODE_SIGNING_ALLOWED=NO \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/release > /tmp/release.log 2>&1 || true
-          grep -E "SEEN|SCHEMA" ios/build/xcodebuild.log | cut -c1-3000 | head -20
-          grep -E "error:|warning:|BUILD" /tmp/release.log | sort -u | head -20
-          find /tmp/release/Build/Products -path '*.appintents*' | head
-          python3 - <<'PY'
-          import glob, json
-          for path in glob.glob("/tmp/release/Build/Products/**/extract.actionsdata", recursive=True):
-              data = json.load(open(path))
-              print("SIRI", path.rpartition("Products/")[2], list(data))
-              print("SIRI", json.dumps(data.get("autoShortcuts"))[:3000])
-              print("SIRI", json.dumps(data.get("actions"))[:3000])
-          PY
