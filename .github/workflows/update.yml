@@ -1,0 +1,107 @@
+# Temporary: updates a server that has the USDA's real foods and a diary
+name: Try the update (temporary)
+
+on:
+  push:
+    branches: [iphone-app]
+    paths: [.github/workflows/update.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build both versions
+        run: |
+          git worktree add --quiet /tmp/old 788ae01
+          docker build --quiet -t smidgen-old /tmp/old; docker build --quiet -t smidgen-new .
+      - name: Update
+        run: |
+          cat > /tmp/ask.py <<'PY'
+          import json, sys, time, urllib.request, urllib.error, http.cookiejar, os
+          jar = http.cookiejar.LWPCookieJar("/tmp/cookies")
+          if os.path.exists("/tmp/cookies"): jar.load(ignore_discard=True)
+          web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          def ask(path, body=None, method=None):
+              data = json.dumps(body).encode() if body is not None else None
+              request = urllib.request.Request("http://127.0.0.1:8082/api" + path, data, {"X-Requested-With": "x", "Content-Type": "application/json"}, method=method)
+              try: answer = web.open(request, timeout=60).read()
+              except urllib.error.HTTPError as e: raise SystemExit(f"{path}: {e.code} {e.read()[:400]}")
+              jar.save(ignore_discard=True); return json.loads(answer) if answer else None
+          def find(word): return ask("/foods/search?q=" + word.replace(" ", "+"))[0]
+          DAYS = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
+          FOODS = ["salmon", "walnuts", "oatmeal", "banana", "burrito", "toast", "coffee", "chicken breast", "white rice", "canola oil", "chia seeds", "soda", "potato chips", "tuna", "eggs"]
+          PY
+          cat > /tmp/before.py <<'PY'
+          import sys; sys.path.insert(0, "/tmp"); from ask import *
+          for _ in range(60):
+              try: ask("/session"); break
+              except Exception: time.sleep(1)
+          ask("/setup", {"username": "sam", "password": "only-for-this-test"})
+          ask("/profile", {"sex": "male", "birth_date": "1988-05-04", "height_cm": 180, "weight_kg": 82, "activity": "light", "goal": "keep", "timezone": "America/Detroit"}, "PUT")
+          start = time.time()
+          while ask("/session")["foods"]["status"] != "ready": time.sleep(1)
+          print(f"the old version was ready after {time.time() - start:.0f} s", ask("/session")["foods"])
+          kept = {}
+          for word in FOODS: food = find(word); kept[word] = [food["id"], food["name"], food["units"][0]["label"]]
+          own = ask("/foods", {"name": "Fish oil, one number", "base_unit": "serving", "servings": [{"label": "softgel", "grams": 1}], "nutrients": {"omega_3": 64, "fat": 100}})
+          recipe = ask("/recipes", {"name": "Salmon with walnuts", "servings": 2, "ingredients": [{"food_id": kept["salmon"][0], "amount": 300, "unit": "g"}, {"food_id": kept["walnuts"][0], "amount": 60, "unit": "g"}]})
+          for i, day in enumerate(DAYS):
+              for word in FOODS[i % 3::3] + ["white rice", "eggs"]: ask(f"/diary/{day}/entries", {"meal": "lunch", "food_id": kept[word][0], "amount": 2, "unit": kept[word][2]})
+              ask(f"/diary/{day}/entries", {"meal": "breakfast", "food_id": own["id"], "amount": 2, "unit": "softgel"})
+              ask(f"/diary/{day}/entries", {"meal": "dinner", "food_id": recipe["id"], "amount": 1, "unit": "serving"})
+          json.dump({"kept": kept, "own": own["id"], "recipe": recipe["id"], "days": {day: ask(f"/diary/{day}") for day in DAYS}}, open("/tmp/kept.json", "w")); print(kept)
+          PY
+          cat > /tmp/after.py <<'PY'
+          import sys, threading; sys.path.insert(0, "/tmp"); from ask import *
+          start = time.time(); before = json.load(open("/tmp/kept.json")); kept = before["kept"]
+          while True:
+              try: ask("/session"); break
+              except BaseException: time.sleep(0.2)
+          print(f"answers after {time.time() - start:.1f} s", ask("/session")["foods"])
+          slow = {"search": 0, "diary": 0, "log": 0}; problems = 0; extra = 0
+          while "ala" not in ask(f"/foods/{kept['walnuts'][0]}")["nutrients"] and time.time() - start < 300:
+              for what, path, body in (("search", "/foods/search?q=rice", None), ("diary", "/diary/2026-12-18", None), ("log", "/diary/2026-12-19/entries", {"meal": "lunch", "food_id": kept["banana"][0], "amount": 1, "unit": "g"})):
+                  t = time.time()
+                  try: ask(path, body)
+                  except BaseException as e: problems += 1; print(what, e)
+                  slow[what] = max(slow[what], time.time() - t)
+                  extra += what == "log"
+              time.sleep(0.2)
+          print(f"has the new numbers after {time.time() - start:.0f} s; slowest answer meanwhile:", {k: round(v, 2) for k, v in slow.items()}, "problems:", problems, "logged:", extra, "there:", len(ask("/diary/2026-12-19")["meals"]["lunch"]))
+          print(ask("/session")["foods"])
+          new = {"ala", "epa_dha"}; same = True
+          for day, old in before["days"].items():
+              now = ask(f"/diary/{day}")
+              for meal, entries in old["meals"].items():
+                  for a, b in zip(entries, now["meals"][meal], strict=True):
+                      off = [k for k in a["nutrients"] if k not in new and a["nutrients"][k] != b["nutrients"].get(k)] + [k for k in b["nutrients"] if k not in new and k not in a["nutrients"]]
+                      off += [k for k in a if k not in ("nutrients", "incomplete") and a[k] != b.get(k)]
+                      if off and same: print("CHANGED", a["name"], [(k, a.get(k, a["nutrients"].get(k)), b.get(k, b["nutrients"].get(k))) for k in off][:5])
+                      same = same and not off
+              if day == DAYS[-1] or day == DAYS[0]:
+                  for entries in now["meals"].values():
+                      for e in entries: print("  ", day, e["name"][:60], {k: round(e["nutrients"][k], 3) for k in ("omega_3", "ala", "epa_dha") if k in e["nutrients"]})
+              t = now["totals"]; print(day, "total", {k: round(t[k], 3) for k in ("omega_3", "ala", "epa_dha")}, "no data for", {k: len(now["missing"].get(k, [])) for k in ("omega_3", "ala", "epa_dha")})
+          print("what was logged before is the same:", same)
+          r = ask(f"/foods/{before['recipe']}"); print("recipe", {k: round(r["nutrients"][k], 3) for k in ("omega_3", "ala", "epa_dha") if k in r["nutrients"]}, r.get("incomplete"))
+          print("\n--- short on"); s = ask("/shortages?today=2026-12-19")
+          print({k: s[k] for k in ("days", "left_out", "unclear")})
+          for x in s["short"]: print("  ", x["nutrient"], round(x["average"], 2), "of", x["target"], "known", x["known"])
+          for x in s["foods"]: print("   >", x["name"], x["amount"], x["unit"], round(x["calories"]), x["why"], {k: round(v, 2) for k, v in x["adds"].items()})
+          for key in ("iron", "calcium", "vitamin_d", "ala", "fiber", "potassium", "magnesium", "vitamin_e", "choline", "vitamin_k", "iodine", "zinc", "folate", "vitamin_a", "vitamin_c", "vitamin_b12", "protein", "selenium", "epa_dha"):
+              try: print(f"\n{key}:", "; ".join(f"{x['name']} ({x['amount']} {x['unit']}, {round(x['calories'])} kcal): {x['adds'].get(key, 0):.3g}" for x in ask(f"/shortages/{key}?today=2026-12-19")))
+              except BaseException as e: print(key, e)
+          PY
+          docker volume create data > /dev/null
+          docker run -d --name smidgen -v data:/data -p 8082:8000 smidgen-old > /dev/null; python3 /tmp/before.py; docker rm -f smidgen > /dev/null
+          docker run -d --name smidgen -v data:/data -p 8082:8000 smidgen-new > /dev/null; python3 /tmp/after.py
+          docker stats --no-stream --format '{{.MemUsage}}' smidgen; docker exec smidgen sh -c 'grep VmHWM /proc/1/status'; docker logs smidgen 2>&1 | grep -v "GET /\|POST /" | tail -20
+          echo "--- check"; docker exec smidgen python -m app.sources.usda check && echo "all there"
+          echo "--- the next start"; docker restart smidgen > /dev/null; sleep 6; docker logs --since 10s smidgen 2>&1 | grep -v "GET /\|POST /" | tail
