@@ -25,6 +25,10 @@ final class SpokenMeal {
 
     /// Finds the foods, and what's in them
     func find() async -> Answer {
+        if Self.isNothing(words) {
+            meals.remove(id)
+            return .kept("OK.")
+        }
         foods = await MealReader().foods(in: words)
         guard let signIn = SignIn.current else {
             return .kept(keep("Sign in to Smidgen first."))
@@ -62,6 +66,12 @@ final class SpokenMeal {
     /// For when someone says no, probably because something in it is wrong
     func leave(_ reason: String = "OK.") -> String {
         keep(reason)
+    }
+
+    /// For someone who changed their mind when Siri asked what they had
+    static func isNothing(_ words: String) -> Bool {
+        let said = words.lowercased().filter { $0.isLetter || $0 == " " }.trimmingCharacters(in: .whitespaces)
+        return ["", "nothing", "never mind", "nevermind", "cancel", "stop", "no"].contains(said)
     }
 
     private func keep(_ reason: String) -> String {

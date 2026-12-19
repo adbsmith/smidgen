@@ -68,6 +68,14 @@ struct SpokenMealTests {
         #expect(MealTime(at: date).rawValue == meal)
     }
 
+    @Test func noticesWhenSomeoneChangedTheirMind() async {
+        #expect(SpokenMeal.isNothing("Never mind.") && SpokenMeal.isNothing(" ") && !SpokenMeal.isNothing("no-bake cookies"))
+        let meals = Meals(folder: .temporaryDirectory.appending(path: UUID().uuidString))
+        let meal = SpokenMeal("Nothing", meals: meals)
+        guard case .kept("OK.") = await meal.find() else { Issue.record("It looked for food"); return }
+        #expect(meals.waiting.isEmpty)
+    }
+
     @Test func aSignInIsOnlyForItsOwnServer() throws {
         let home = try #require(Server("http://192.168.1.20:8082")), other = try #require(Server("http://192.168.1.21:8082"))
         let (server, signIn) = (Settings.shared.server, SignIn.current)

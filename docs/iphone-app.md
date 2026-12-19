@@ -290,6 +290,9 @@ so update the server first: run `git pull`, and then `docker compose up -d
 **Siri doesn't know what to do.** Open the app once after you install it, and
 say its name: "Tell Smidgen what I ate".
 
+**Siri wants to send a message.** "Tell" can sound like that. Say "Log what I ate
+in Smidgen" instead.
+
 **Siri says you have to sign in.** Open the app, and sign in there. Siri uses the
 same sign-in.
 

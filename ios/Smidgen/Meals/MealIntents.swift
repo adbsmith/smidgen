@@ -77,7 +77,8 @@ nonisolated struct SmidgenShortcuts: AppShortcutsProvider {
             phrases: [
                 "Tell \(.applicationName) what I ate",
                 "Tell \(.applicationName) what I had",
-                "Tell \(.applicationName) about my meal",
+                "Log what I ate in \(.applicationName)",
+                "Add what I ate to \(.applicationName)",
                 "Describe my meal to \(.applicationName)",
             ],
             shortTitle: "Say What You Ate",
