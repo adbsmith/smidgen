@@ -1,0 +1,43 @@
+# Only while the survey foods are being added: shows what's in the USDA's newest file
+name: Look at the survey foods
+
+on:
+  push:
+    branches: [iphone-app]
+    paths: [.github/workflows/look.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          curl --silent --show-error --fail --retry 4 --output survey.zip \
+            https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_json_2024-10-31.zip
+          ls -l survey.zip; unzip -l survey.zip
+          python3 - <<'PY'
+          import json, zipfile
+          from collections import Counter
+          with zipfile.ZipFile("survey.zip") as z:
+              name = next(n for n in z.namelist() if n.endswith(".json"))
+              text = z.read(name).decode("utf-8-sig")
+          print("START", repr(text[:200]))
+          print("LINES", text.count("\n"), "SIZE", len(text))
+          foods = json.loads(text)
+          print("TOP", list(foods))
+          foods = next(iter(foods.values()))
+          first = next(f for f in foods if f["description"].startswith("Pad Thai"))
+          print("KEYS", list(first))
+          print("FOOD", json.dumps({**first, "foodNutrients": first["foodNutrients"][:3], "inputFoods": first.get("inputFoods", [])[:1]})[:4000])
+          print("NUTRIENTS", sorted((n["nutrient"]["number"], n["nutrient"]["name"], n["nutrient"]["unitName"]) for n in first["foodNutrients"]))
+          print("ATTRIBUTES", Counter(a.get("name") for f in foods for a in f.get("foodAttributes", [])).most_common(10))
+          for f in foods:
+              cat = f.get("wweiaFoodCategory") or {}
+              kcal = next((n.get("amount") for n in f["foodNutrients"] if n["nutrient"]["number"] == "208"), None)
+              also = [a.get("value") for a in f.get("foodAttributes", []) if a.get("name") == "Additional Description" or (a.get("foodAttributeType") or {}).get("name") == "Additional Description"]
+              portions = ["%s=%s" % (p.get("portionDescription"), p.get("gramWeight")) for p in sorted(f.get("foodPortions", []), key=lambda p: p.get("sequenceNumber") or 0)]
+              print("F", f.get("foodCode"), f["description"], cat.get("wweiaFoodCategoryCode"), cat.get("wweiaFoodCategoryDescription"), kcal, " ; ".join(portions), " / ".join(map(str, also)), sep="|")
+          PY
