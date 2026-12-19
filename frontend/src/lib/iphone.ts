@@ -2,9 +2,10 @@
  * The iPhone app, when this page is open in it.
  *
  * The app shows these same pages, and adds what a website can't do: read
- * barcodes with the phone's own camera, tell what's on a photo of a meal, and
- * exchange data with Apple Health. A page asks for something by name and gets
- * an answer. The other side of this is ios/Smidgen/Bridge.swift.
+ * barcodes with the phone's own camera, tell what's in a meal from a photo or
+ * from words, and exchange data with Apple Health. A page asks for something
+ * by name and gets an answer. The other side of this is
+ * ios/Smidgen/Bridge.swift.
  */
 
 export interface AppleHealth {
@@ -24,41 +25,49 @@ export interface AppleHealth {
   problem: string | null;
 }
 
-/** A food on a photo. Both the name and the amount are the phone's guess. */
+/** A food in a meal, the way the phone makes it out */
 export interface SeenFood {
   name: string;
   amount: number;
   /** Such as "cup", "slice", or "piece" */
   unit: string;
-  /** What all of it weighs together */
+  /** What all of it weighs together, which is always a guess */
   grams: number;
 }
 
-/** A photo of a meal that isn't in the diary yet. The photo stays on the phone, and only shows here. */
-export interface MealPhoto {
+/**
+ * A meal that isn't in the diary yet, from a photo or from what someone told
+ * Siri. It stays on the phone until it is, and only shows here.
+ */
+export interface WaitingMeal {
   id: string;
-  /** When it was taken, in UTC */
+  /** When it was, in UTC */
   at: string;
-  /** What's on it, in a few words */
+  /** What's in it, in a few words */
   title: string;
+  /** Empty if the phone couldn't make sense of the words */
   foods: SeenFood[];
-  /** A small copy, as a data: address */
-  picture: string;
+  /** A small copy of the photo, as a data: address */
+  picture?: string | null;
+  /** What someone said */
+  words?: string | null;
   /** Just taken, with Siri or the Action button, and never opened here */
   fresh: boolean;
 }
 
-export interface MealPhotos {
+export interface WaitingMeals {
   /** Whether this iPhone can tell foods on a photo apart */
   ready: boolean;
   /** Why it can't right now, if someone can do something about that */
   problem: string | null;
-  waiting: MealPhoto[];
+  waiting: WaitingMeal[];
 }
 
+// Apps that are on people's phones already call meals "photos", so that's what these are called here
 type Question =
   | { ask: 'scan' | 'photos' | 'health' | 'sync' | 'disconnect' | 'food-changed' | 'change-server' }
   | { ask: 'photograph'; from: 'camera' | 'library' }
+  | { ask: 'describe'; words: string }
   | { ask: 'photo-done'; id: string }
   | { ask: 'connect'; token: string; token_id: number; person: string };
 
@@ -75,12 +84,15 @@ const ask = <Answer>(question: Question) => handler()!.postMessage(question) as 
 const app = {
   /** Opens the camera. Null if it was closed without reading anything. */
   scan: async () => (await ask<string | null | undefined>({ ask: 'scan' })) || null,
-  photos: () => ask<MealPhotos>({ ask: 'photos' }),
+  waitingMeals: () => ask<WaitingMeals>({ ask: 'photos' }),
   /** Takes or picks a photo of a meal. Gives its ID, or null if it was closed without one. */
   photograph: async (from: 'camera' | 'library') =>
     (await ask<string | null | undefined>({ ask: 'photograph', from })) || null,
-  /** The photo is in the diary or isn't wanted, so the phone can forget it */
-  photoDone: (id: string) => void ask({ ask: 'photo-done', id }).catch(() => {}),
+  /** The foods in what someone typed. Null if this phone can't tell, or the app is older than this. */
+  describe: async (words: string) =>
+    (await ask<SeenFood[] | null | undefined>({ ask: 'describe', words }).catch(() => null)) ?? null,
+  /** The meal is in the diary or isn't wanted, so the phone can forget it */
+  mealDone: (id: string) => void ask({ ask: 'photo-done', id }).catch(() => {}),
   health: () => ask<AppleHealth>({ ask: 'health' }),
   connect: (token: string, tokenId: number, person: string) =>
     ask<AppleHealth>({ ask: 'connect', token, token_id: tokenId, person }),
@@ -105,5 +117,8 @@ export const iphoneApp = () => (handler() ? app : null);
 /** What the app calls out when something from Apple Health has arrived */
 export const HEALTH_NEWS = 'smidgen:health';
 
-/** What the app calls out when there's another photo, or one less */
-export const PHOTO_NEWS = 'smidgen:photos';
+/** What the app calls out when there's another meal to check, or one less */
+export const MEAL_NEWS = 'smidgen:photos';
+
+/** What the app calls out when Siri has put something in the diary */
+export const DIARY_NEWS = 'smidgen:diary';

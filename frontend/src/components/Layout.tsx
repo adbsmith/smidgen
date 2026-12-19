@@ -2,7 +2,7 @@ import { BookOpen, ChartColumn, ChefHat, Salad, Settings as Gear } from 'lucide-
 import { useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 
-import { useAppleHealthNews, useLoadFoods, useMealPhotos, usePhotoNews, useSession } from '../api';
+import { useAppleHealthNews, useLoadFoods, useMealNews, useSession, useWaitingMeals } from '../api';
 import { cx } from './ui';
 
 const PAGES = [
@@ -16,7 +16,7 @@ const PAGES = [
 export function Layout() {
   const { pathname } = useLocation();
   useAppleHealthNews();
-  useNewPhoto();
+  useNewMeal();
   // A day's page is part of the diary, though its address doesn't start the same way
   const isCurrent = (to: string) => (to === '/' ? pathname === '/' || pathname.startsWith('/day/') : pathname.startsWith(to));
 
@@ -65,13 +65,13 @@ export function Layout() {
   );
 }
 
-/** Opens a photo that was just taken with Siri or the Action button */
-function useNewPhoto() {
+/** Opens a meal that someone just photographed or described, with Siri or the Action button */
+function useNewMeal() {
   const navigate = useNavigate();
-  usePhotoNews();
-  const id = useMealPhotos().data?.waiting.find((photo) => photo.fresh)?.id;
+  useMealNews();
+  const id = useWaitingMeals().data?.waiting.find((meal) => meal.fresh)?.id;
   useEffect(() => {
-    if (id) void navigate(`/photo/${id}`);
+    if (id) void navigate(`/meal/${id}`);
   }, [id, navigate]);
 }
 

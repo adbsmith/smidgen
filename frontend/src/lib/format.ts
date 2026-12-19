@@ -102,3 +102,11 @@ export function bodyWeightText(kg: number, units: UnitSystem): string {
 export function distanceText(meters: number, units: UnitSystem): string {
   return units === 'us' ? `${short(meters / 1609.344)} mi` : `${short(meters / 1000)} km`;
 }
+
+/** Whether something typed is more than the name of a food: several of them, or one with an amount */
+export function soundsLikeMeal(text: string): boolean {
+  const words = text.trim().split(/\s+/).length;
+  const several = /[,;]\s*\S|\s(?:and|with|plus|&|\+)\s+\S/i.test(text);
+  const amount = /^(?:\d|½|¼|¾|(?:an?|one|two|three|four|five|six|half|some|i|i’ve|i've|for)\s)/i.test(text);
+  return words > 5 || (words > 1 && (several || amount));
+}

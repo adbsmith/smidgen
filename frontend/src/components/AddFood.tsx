@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router';
 
 import {
-  scanBarcode, useAddEntry, useAddQuickEntry, useDeleteEntry, useFood, useMealPhotos, useRecentFoods,
+  scanBarcode, useAddEntry, useAddQuickEntry, useDeleteEntry, useFood, useRecentFoods, useWaitingMeals,
 } from '../api';
 import { count, parseAmount, usualServing } from '../lib/format';
 import { iphoneApp } from '../lib/iphone';
 import { useOverlay } from '../lib/overlay';
+import type { MealState } from '../pages/CheckMeal';
 import { MEALS, type BarcodeResult, type Entry, type Food, type Meal, type Nutrients, type RecentFood } from '../types';
 import { AmountForm, type Amount } from './AmountForm';
 import { BarcodeScanner } from './BarcodeScanner';
@@ -72,11 +73,17 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
   added: number[];
   keepTrack: (entry: Entry) => void;
 }) {
-  const { open, swap, close } = useOverlay();
+  const { open, swap, close, depth } = useOverlay();
+  const navigate = useNavigate();
   const createFood = useCreateFood(day, meal);
   const add = useAddEntry();
   const showError = useShowError();
-  const photos = useMealPhotos().data;
+  const photos = useWaitingMeals().data;
+
+  function check(words: string) {
+    const state: MealState = { words, back: depth && depth + 1 };
+    void navigate(`/meal?${new URLSearchParams({ day, meal })}`, { state, replace: !depth });
+  }
 
   const repeat = (food: RecentFood) =>
     add.mutate(
@@ -106,8 +113,13 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
       )}
     >
       <FoodSearch
-        onPick={(food) => open({ food: String(food.id) })} initialQuery={query} onSearch={setQuery}
-        idle={<RecentFoods meal={meal} added={added} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />}
+        onPick={(food) => open({ food: String(food.id) })} initialQuery={query} onSearch={setQuery} onMeal={check}
+        idle={(
+          <>
+            <p className="pb-3 text-sm text-quiet">Or say it all at once, such as “two eggs, toast with butter, and a coffee”.</p>
+            <RecentFoods meal={meal} added={added} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />
+          </>
+        )}
         beside={(
           <>
             {(photos?.ready || photos?.problem) && (
@@ -230,7 +242,7 @@ function Scan({ day, meal }: Step) {
 function FromPhoto({ day, meal }: Step) {
   const { back, close, depth } = useOverlay();
   const navigate = useNavigate();
-  const { data: photos } = useMealPhotos();
+  const { data: photos } = useWaitingMeals();
   const problem = photos === null ? 'This takes the iPhone app.' : photos?.problem;
   const [error, setError] = useState<unknown>(null);
 
@@ -238,7 +250,8 @@ function FromPhoto({ day, meal }: Step) {
     setError(null);
     try {
       const id = await iphoneApp()!.photograph(from);
-      if (id) void navigate(`/photo/${id}?${new URLSearchParams({ day, meal })}`, { replace: true, state: { back: depth } });
+      const state: MealState = { back: depth };
+      if (id) void navigate(`/meal/${id}?${new URLSearchParams({ day, meal })}`, { replace: true, state });
     } catch (reason) {
       setError(reason);
     }

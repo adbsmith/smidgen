@@ -195,6 +195,13 @@ export interface MealieIngredient {
   check: ('food' | 'weight' | 'amount')[];
 }
 
+/** The foods in a meal, with when it was if someone said so */
+export interface MatchedMeal {
+  meal: Meal | null;
+  yesterday: boolean;
+  foods: MealieIngredient[];
+}
+
 export interface MealieDraft {
   mealie_id: string;
   slug: string;

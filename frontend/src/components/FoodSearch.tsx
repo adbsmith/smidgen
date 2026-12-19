@@ -1,8 +1,8 @@
-import { Check, Plus, Search } from 'lucide-react';
+import { Check, ListChecks, Plus, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { useFoodSearch, useRecentFoods } from '../api';
-import { round, servingText, usualServing } from '../lib/format';
+import { round, servingText, soundsLikeMeal, usualServing } from '../lib/format';
 import { useDebounced } from '../lib/useDebounced';
 import type { FoodSummary, Meal, RecentFood } from '../types';
 import { ErrorNote, IconButton, Loading, focusFirst } from './ui';
@@ -45,13 +45,15 @@ export function UsualFoodRow({ food, onPick }: { food: FoodSummary; onPick: () =
 }
 
 /** Finds a food by name */
-export function FoodSearch({ onPick, cooking = false, initialQuery = '', onSearch, beside, idle, children }: {
+export function FoodSearch({ onPick, cooking = false, initialQuery = '', onSearch, onMeal, beside, idle, children }: {
   onPick: (food: FoodSummary) => void;
   /** For recipes: "rice" means uncooked rice */
   cooking?: boolean;
   initialQuery?: string;
   /** Told what's being typed, for putting it back later */
   onSearch?: (text: string) => void;
+  /** Takes what's typed as a whole meal, such as "two eggs and toast", rather than the name of one food */
+  onMeal?: (words: string) => void;
   /** Shown next to the search box */
   beside?: ReactNode;
   /** Shown until something is typed */
@@ -63,27 +65,43 @@ export function FoodSearch({ onPick, cooking = false, initialQuery = '', onSearc
   const typed = text.trim();
   const query = useDebounced(typed, 150);
   const results = useFoodSearch(query, cooking);
+  const isMeal = !!onMeal && soundsLikeMeal(typed);
 
   return (
     <div>
-      <div className="flex gap-2">
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (isMeal) onMeal(typed);
+        }}
+      >
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-quiet" aria-hidden />
           <input
             type="search" aria-label="Search foods" placeholder="Search foods" {...focusFirst()} autoComplete="off"
             enterKeyHint="search" value={text} onChange={(event) => { setText(event.target.value); onSearch?.(event.target.value); }}
-            onFocus={(event) => event.target.select()} className="field pl-10"
+            onFocus={(event) => event.target.select()} className="field pl-10" maxLength={1000}
           />
         </div>
         {beside}
-      </div>
+      </form>
 
       <div className="mt-3">
         {!typed ? idle : (
           <>
+            {isMeal && (
+              <button
+                type="button" onClick={() => onMeal(typed)}
+                className="mb-2 flex min-h-14 w-full items-center gap-3 bg-wash px-3 py-2 text-left text-berry hover:underline"
+              >
+                <ListChecks className="size-5 shrink-0" aria-hidden />
+                <span className="min-w-0 leading-snug"><b>Find each food in this</b><span className="block text-sm text-ink">“{typed}”</span></span>
+              </button>
+            )}
             <ErrorNote error={results.error} retry={() => void results.refetch()} />
             {!results.data && !results.error && <Loading what="Searching" />}
-            {results.data?.length === 0 && query === typed && (
+            {results.data?.length === 0 && query === typed && !isMeal && (
               <p className="py-4">No food matches “{query}”. Try fewer words, or add it yourself.</p>
             )}
             <ul aria-label="Search results">

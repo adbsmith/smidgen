@@ -8,10 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeQueryClient } from '../api';
 import { routes } from '../App';
 import { ToastProvider } from '../components/Toast';
-import { today } from '../lib/dates';
+import { addDays, today } from '../lib/dates';
 import { food, nutrientList } from '../test-data';
-import { PHOTO_NEWS, type AppleHealth, type MealPhoto } from '../lib/iphone';
-import type { Day, Entry, MealieDraft, MealieIngredient, Profile, Session } from '../types';
+import { DIARY_NEWS, MEAL_NEWS, type AppleHealth, type WaitingMeal } from '../lib/iphone';
+import type { Day, Entry, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session } from '../types';
 
 type Answer = unknown | ((body: never) => unknown);
 
@@ -86,6 +86,49 @@ describe('the diary', () => {
     }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(router.state.location.pathname + router.state.location.search).toBe('/');
+  });
+
+  it('finds each food in a whole meal, and goes back to the diary', async () => {
+    const user = userEvent.setup();
+    const egg = food({ id: 12, name: 'Egg, boiled' });
+    const meal = 'two eggs and zxcvbn';
+    answers[`GET /diary/${today()}`] = emptyDay(today());
+    answers['GET /foods/search'] = [];
+    answers['GET /foods/12'] = egg;
+    answers['POST /foods/match'] = {
+      meal: null, yesterday: false, foods: [
+        { name: 'eggs', text: 'Eggs, 2', amount: 2, unit: 'cup', unit_grams: null, food: egg, check: [] },
+        { name: 'zxcvbn', text: 'Zxcvbn', amount: 1, unit: 'serving', unit_grams: null, food: null, check: ['food'] },
+      ],
+    } satisfies MatchedMeal;
+    answers[`POST /diary/${today()}/meal`] = [entry({ id: 31, name: egg.name })];
+    const router = open('/');
+    await user.click((await screen.findAllByRole('button', { name: 'Add to lunch' }))[0]!);
+    const search = screen.getByRole('searchbox', { name: 'Search foods' });
+    await user.type(search, 'eggs');
+    expect(screen.queryByRole('button', { name: /Find each food/ })).toBeNull();
+    await user.clear(search);
+    await user.type(search, `${meal}{Enter}`);
+
+    expect(await screen.findByText(`“${meal}”`)).toBeVisible();
+    expect(await screen.findByText('1 food left out')).toBeVisible();
+    expect(sent).toEqual([{ request: 'POST /foods/match', body: { foods: [], words: meal } }]);
+    // A dialog on top doesn't make it forget the words
+    await user.click(screen.getByRole('button', { name: 'Pick a food' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Add to lunch' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Added 1 food to lunch');
+    expect(sent.at(-1)).toEqual({
+      request: `POST /diary/${today()}/meal`, body: { meal: 'lunch', foods: [{ food_id: 12, amount: 2, unit: 'cup' }] },
+    });
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/'));
+  });
+
+  it('says so if there’s no meal to check', async () => {
+    open('/meal');
+    expect(await screen.findByRole('heading', { name: 'There’s no meal to check here' })).toBeVisible();
   });
 
   it('adds several foods without starting over', async () => {
@@ -327,30 +370,34 @@ describe('in the iPhone app', () => {
     expect(sent).toEqual([]);
   });
 
-  describe('with a photo of a meal', () => {
+  describe('with a meal to check', () => {
     const rice = food({ id: 12, name: 'Rice, white, cooked' });
     const found = (changes: Partial<MealieIngredient> = {}): MealieIngredient => ({
       name: 'cooked white rice', text: 'Cooked white rice, 1 cup', amount: 1, unit: 'cup', unit_grams: null, food: rice, check: [],
       ...changes,
     });
-    const photo = (changes: Partial<MealPhoto> = {}): MealPhoto => ({
+    const photo = (changes: Partial<WaitingMeal> = {}): WaitingMeal => ({
       id: 'A1', at: new Date().toISOString(), title: 'Rice with curry', picture: 'data:image/jpeg;base64,AAAA', fresh: false,
       foods: [{ name: 'cooked white rice', amount: 1, unit: 'cup', grams: 160 }, { name: 'curry', amount: 1, unit: 'cup', grams: 200 }],
       ...changes,
     });
-    /** The app keeps a photo until it's told that it's done */
-    let waiting: MealPhoto[];
+    const matched = (changes: Partial<MatchedMeal> = {}): MatchedMeal => ({
+      meal: null, yesterday: false, foods: [found(), found({ name: 'curry', text: 'Curry, 1 cup', food: null, check: ['food'] })],
+      ...changes,
+    });
+    /** The app keeps a meal until it's told that it's done */
+    let waiting: WaitingMeal[];
 
     beforeEach(() => {
       waiting = [];
       replies.photos = () => ({ ready: true, problem: null, waiting: [...waiting] });
       answers[`GET /diary/${today()}`] = emptyDay(today());
-      answers['POST /foods/match'] = [found(), found({ name: 'curry', text: 'Curry, 1 cup', food: null, check: ['food'] })];
+      answers['POST /foods/match'] = matched();
       answers[`POST /diary/${today()}/meal`] = [entry({ id: 31, name: rice.name, meal: 'breakfast' })];
       answers['DELETE /diary/entries/31'] = entry({ id: 31 });
     });
 
-    it('takes one, has it checked, and logs what’s on it', async () => {
+    it('takes a photo, has it checked, and logs what’s on it', async () => {
       const user = userEvent.setup();
       replies.photograph = () => { waiting = [photo()]; return 'A1'; };
       const router = open('/');
@@ -359,7 +406,7 @@ describe('in the iPhone app', () => {
 
       expect(await screen.findByRole('heading', { name: 'Check your meal' })).toBeVisible();
       expect(asked.filter(({ ask }) => ask === 'photograph')).toEqual([{ ask: 'photograph', from: 'camera' }]);
-      expect(sent).toEqual([{ request: 'POST /foods/match', body: { foods: photo().foods } }]);
+      expect(sent).toEqual([{ request: 'POST /foods/match', body: { foods: photo().foods, words: '' } }]);
       expect(await screen.findByText('1 food left out')).toBeVisible();
       const amount = screen.getByRole('textbox', { name: 'Amount of Rice, white, cooked' });
       await user.clear(amount);
@@ -376,15 +423,54 @@ describe('in the iPhone app', () => {
       await waitFor(() => expect(sent.at(-1)?.request).toBe('DELETE /diary/entries/31'));
     });
 
-    it('opens the one Siri just took, and puts it in the meal of that time', async () => {
+    it('opens a photo that was just taken, and puts it in the meal of that time', async () => {
       const router = open('/trends');
       await waitFor(() => expect(asked).toContainEqual({ ask: 'photos' }));
       const noon = new Date();
       noon.setHours(12, 10);
       waiting = [photo({ fresh: true, at: noon.toISOString() })];
-      act(() => { window.dispatchEvent(new Event(PHOTO_NEWS)); });
+      act(() => { window.dispatchEvent(new Event(MEAL_NEWS)); });
       expect(await screen.findByRole('button', { name: 'Add to lunch' })).toBeVisible();
-      expect(router.state.location.pathname).toBe('/photo/A1');
+      expect(router.state.location.pathname).toBe('/meal/A1');
+    });
+
+    it('lets someone correct what Siri heard, and keeps the meal and day they said', async () => {
+      const user = userEvent.setup();
+      const yesterday = addDays(today(), -1);
+      waiting = [photo({ title: 'Meal', picture: null, words: 'last night I had right and curry' })];
+      answers['POST /foods/match'] = matched({ meal: 'dinner', yesterday: true });
+      answers[`GET /diary/${yesterday}`] = emptyDay(yesterday);
+      answers[`POST /diary/${yesterday}/meal`] = [entry({ id: 31, meal: 'dinner' })];
+      // The app understands the new words
+      replies.describe = photo().foods.slice(0, 1);
+      const router = open('/');
+      await user.click(await screen.findByRole('button', { name: /right and curry/ }));
+      await user.click(await screen.findByRole('button', { name: 'Change this' }));
+      const box = screen.getByRole('textbox', { name: 'What did you have?' });
+      await user.clear(box);
+      await user.type(box, 'last night I had rice');
+      await user.click(screen.getByRole('button', { name: 'Find the foods' }));
+
+      expect(await screen.findByText('“last night I had rice”')).toBeVisible();
+      expect(asked.filter(({ ask }) => ask === 'describe')).toEqual([{ ask: 'describe', words: 'last night I had rice' }]);
+      expect(sent.map(({ body }) => body)).toEqual([
+        { foods: photo().foods, words: 'last night I had right and curry' },
+        { foods: photo().foods.slice(0, 1), words: 'last night I had rice' },
+      ]);
+      await user.click(await screen.findByRole('button', { name: 'Add to dinner' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/day/${yesterday}`));
+      expect(sent.at(-1)?.request).toBe(`POST /diary/${yesterday}/meal`);
+      expect(asked).toContainEqual({ ask: 'photo-done', id: 'A1' });
+    });
+
+    it('shows what Siri put in the diary', async () => {
+      open('/');
+      expect((await screen.findAllByText('Nothing yet')).length).toBeGreaterThan(0);
+      answers[`GET /diary/${today()}`] = {
+        ...emptyDay(today()), meals: { breakfast: [], lunch: [entry()], dinner: [], snacks: [] },
+      };
+      act(() => { window.dispatchEvent(new Event(DIARY_NEWS)); });
+      expect(await screen.findByText('Lentil soup')).toBeVisible();
     });
 
     it('keeps the ones nobody has checked in the diary until they’re discarded', async () => {
