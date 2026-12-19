@@ -113,17 +113,26 @@ class FoodChange(FoodIn):
 
 
 class SeenFood(Body):
-    """One food on a photo of a meal, as an iPhone describes it"""
+    """One food in a meal, as an iPhone makes it out from a photo or from what someone says"""
     name: Name
     amount: Amount
-    # Such as "cup", "slice", or "piece"
-    unit: ShortText
-    # What all of it weighs together
-    grams: Grams
+    # Such as "cup", "slice", or "piece". Empty if nobody said.
+    unit: str = Field("", max_length=50)
+    # What all of it weighs together, if the phone has an idea
+    grams: Optional[Grams] = None
 
 
-class SeenFoods(Body):
-    foods: list[SeenFood] = Field(min_length=1, max_length=50)
+class MealToMatch(Body):
+    """What an iPhone made out, what someone said, or both"""
+    foods: list[SeenFood] = Field([], max_length=50)
+    # With these, the amounts in "foods" are what someone said rather than what a camera saw
+    words: str = Field("", max_length=1000)
+
+    @model_validator(mode="after")
+    def has_something(self):
+        if not self.foods and not self.words.strip():
+            raise ValueError("say what was in the meal")
+        return self
 
 
 class IngredientIn(Body):

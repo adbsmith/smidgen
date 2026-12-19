@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 from ..barcodes import normalize_barcode
 from ..db import get_db
 from ..foods import describe, get_food, require_editable, set_servings, update_past_entries, update_recipes_using
-from ..meals import match
+from ..meals import match_meal
 from ..models import DiaryEntry, Food, User
 from ..nutrients import clean
-from ..schemas import FoodChange, FoodIn, SeenFoods
+from ..schemas import FoodChange, FoodIn, MealToMatch
 from ..search import search_foods
 from ..security import current_user
 from ..sources.barcode_lookup import look_up
@@ -32,11 +32,11 @@ def search(
 
 
 @router.post("/foods/match")
-def match_meal(
-    body: SeenFoods, user: User = Depends(current_user), db: Session = Depends(get_db)
-) -> list[dict[str, Any]]:
-    """A food and an amount for each thing an iPhone saw on a photo, or heard someone say, for that person to check."""
-    return [match(db, user, seen) for seen in body.foods]
+def match_foods(
+    body: MealToMatch, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """A food and an amount for each thing an iPhone saw on a photo, or someone said they had, for them to check."""
+    return match_meal(db, user, body)
 
 
 @router.get("/foods/recent")

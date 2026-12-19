@@ -36,8 +36,8 @@ jobs:
           from app import db
           from app.models import Food, User
           from app.nutrients import NUTRIENTS
-          from app.meals import match
-          from app.schemas import SeenFood
+          from app.meals import match, match_meal
+          from app.schemas import MealToMatch, SeenFood
           s = db.SessionLocal()
           foods = s.scalars(select(Food).where(Food.source == "usda", Food.hidden.is_(False))).all()
           print(Counter(f.source_ref.split(":")[0] for f in foods))
@@ -55,5 +55,9 @@ jobs:
               r = match(s, user, SeenFood(name=name, amount=float(amount), unit=unit, grams=float(grams))); f = r["food"]
               each = next((u["grams"] for u in f["units"] if u["label"] == r["unit"]), 0) if f else 0
               print("D", "?" if r["check"] else " ", f"{r['text'][:34]:34} {float(grams):4.0f}g  {r['amount']:g} {r['unit'][:26]:26} {each * r['amount']:5.0f}g {(f['calories'] or 0) * each * r['amount'] / 100 if f else 0:5.0f} kcal  {f['name'][:78] if f else '-'}")
+          for line in """two eggs, toast with butter, and a large coffee|I had a chicken burrito bowl with guacamole and a Diet Coke|For breakfast I had two slices of toast with peanut butter and a banana|a cup and a half of rice and 6 ounces of grilled salmon|one and a half cups of cereal with half a cup of milk|8 oz steak, baked potato, side salad and a glass of red wine|Big Mac, large fries and a medium Coke|half a turkey sandwich and a bag of chips|last night I ate three slices of pepperoni pizza and two beers|mac and cheese and a side of broccoli|I had a ham and cheese sandwich for lunch and an apple|a couple of tacos, chips and salsa, and a margarita|a dozen wings with ranch|10 piece chicken nuggets and fries|an 8-ounce sirloin, medium rare, with mashed potatoes|breakfast burrito|lunch was a caesar salad with chicken|a bowl of oatmeal with blueberries and 1 tbsp honey|200 grams of chicken breast and 150g rice|7up|2% milk|a quarter pounder with cheese|a handful of almonds|1½ cups of soup|1/2 avocado|a burger without the bun and a coke, no ice|three quarters of a cup of yogurt|glass noodles with beef|a can of tuna|two large eggs scrambled|I'd like to log a protein shake|just a coffee|pad thai|orange juice|hello|a 12 oz coke|2 scoops of vanilla ice cream|a venti caramel latte|eggs on toast|spaghetti with meatballs and garlic bread|some grapes|a half dozen oysters|I had a Chipotle chicken burrito with a side of guac and chips for dinner|Two eggs|a pint of beer|two glasses of wine|a 6 inch turkey sub|yesterday for lunch I had a poke bowl|a cup of cream of mushroom soup""".split("|"):
+              meal = match_meal(s, user, MealToMatch(words=line)); print("W", line, "|", meal["meal"], meal["yesterday"])
+              for r in meal["foods"]:
+                  f = r["food"]; each = next((u["grams"] for u in f["units"] if u["label"] == r["unit"]), 0) if f else 0
+                  print("W   ", "?" if r["check"] else " ", f"{r['text'][:34]:34} {r['amount']:g} {r['unit'][:26]:26} {each * r['amount']:5.0f}g {(f['calories'] or 0) * each * r['amount'] / 100 if f else 0:5.0f} kcal  {f['name'][:78] if f else '-'}")
           PY
-# again 2
