@@ -36,11 +36,8 @@ struct FoodAnswer: Decodable {
     let add: [Food]
 }
 
-/// The two things this app asks a server by itself. Everything else goes through the website.
+/// The two things about Apple Health that this app asks a server by itself
 struct HealthServer {
-    enum Refused: Error { case key }
-    private struct Explanation: Decodable { let detail: String }
-
     let server: Server
     let key: String
 
@@ -62,16 +59,32 @@ struct HealthServer {
     }
 
     private func post<Answer: Decodable>(_ path: String, _ body: some Encodable) async throws -> Answer {
-        var request = URLRequest(url: server.url.appending(path: path), timeoutInterval: 30)
+        try await server.post(path, Self.encode(body), headers: ["Authorization": "Bearer \(key)"], timeout: 30)
+    }
+}
+
+extension Server {
+    /// The server doesn't take the key or the sign-in that came along
+    struct Refused: Error {}
+
+    /// Sends something to the server's API. The website has everything that's here as well: see frontend/src/api.ts.
+    func post<Answer: Decodable>(
+        _ path: String, _ body: Data, headers: [String: String], timeout: TimeInterval
+    ) async throws -> Answer {
+        struct Explanation: Decodable { let detail: String }
+
+        var request = URLRequest(url: url.appending(path: path), timeoutInterval: timeout)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try Self.encode(body)
+        request.httpBody = body
+        request.httpShouldHandleCookies = false
+        for (name, value) in headers.merging(["Content-Type": "application/json"], uniquingKeysWith: { $1 }) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
 
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401 { throw Refused.key }
-        guard status == 200 else {
+        if status == 401 { throw Refused() }
+        guard (200..<300).contains(status) else {
             let explanation = try? JSONDecoder().decode(Explanation.self, from: data)
             throw Problem(explanation?.detail ?? "The server answered with an error (\(status)).")
         }

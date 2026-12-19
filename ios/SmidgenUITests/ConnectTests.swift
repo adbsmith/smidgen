@@ -121,9 +121,65 @@ final class ConnectTests: XCTestCase {
         waitFor(page.staticTexts["Breakfast"])
     }
 
+    func test5MealInWords() throws {
+        openDiary()
+        page.buttons["Add food"].firstMatch.tap()
+        let search = page.searchFields["Search foods"]
+        waitFor(search)
+        search.tap()
+        // The server takes this apart: there's no Apple Intelligence in the simulator
+        search.typeText("an oat and almond bar with a coffee with milk")
+        waitFor(page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Find each food in this'")).firstMatch)
+        picture("15 words")
+        search.typeText("\n")
+        waitFor(heading, timeout: 90)
+        picture("16 found")
+        let add = page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add to'")).firstMatch
+        scroll(to: add)
+        add.tap()
+        waitFor(text(startingWith: "Added 2 foods to"))
+        delete()
+
+        // Siri adds it without the website, with the website's sign-in
+        tellSiri("Yesterday for lunch I had two oat and almond bars")
+        waitFor(app.staticTexts["oat and almond bars, 2 bars. That’s about 824 calories. Add it to yesterday’s lunch?"], timeout: 60)
+        picture("17 siri")
+        app.buttons["Yes"].tap()
+        waitFor(app.staticTexts["Added to yesterday’s lunch."])
+        let lunch = try XCTUnwrap((diary(daysAgo: 1)["meals"] as? [String: [[String: Any]]])?["lunch"])
+        XCTAssertEqual(lunch.map { $0["name"] as? String }, [bar])
+        XCTAssertEqual(lunch.first?["amount"] as? Double, 2)
+
+        // After a no, it waits in the app, where it opens by itself
+        tellSiri("an oat and almond bar")
+        waitFor(app.buttons["No"], timeout: 60)
+        app.buttons["No"].tap()
+        waitFor(text(startingWith: "OK. Your meal is in the Smidgen app"))
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        waitFor(page.staticTexts["“an oat and almond bar”"], timeout: 90)
+        picture("18 no")
+        let discard = page.buttons["Discard this meal"]
+        scroll(to: discard)
+        discard.tap()
+        waitFor(page.buttons["Discard"])
+        page.buttons["Discard"].tap()
+        waitFor(page.staticTexts["Breakfast"])
+    }
+
     // MARK: - Steps
 
-    /// On the page for checking what was on a photo
+    /// Says something to what takes Siri's place in a test
+    private func tellSiri(_ words: String) {
+        app.terminate()
+        app.launchArguments = ["--testing"]
+        app.launchEnvironment["SMIDGEN_WORDS"] = words
+        app.launch()
+        app.buttons["Tell Siri"].tap()
+    }
+
+    /// On the page for checking what was in a meal
     private var heading: XCUIElement { page.staticTexts["Check your meal"] }
 
     /// From the first screen to the diary, when that isn't what's being tested
@@ -211,9 +267,7 @@ final class ConnectTests: XCTestCase {
 
     private func checkTheDiaryHasTheActivity() throws {
         func getActivity(daysAgo: Int) throws -> [String: Any] {
-            let date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
-            let day = date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-            return try XCTUnwrap(ask("diary/\(day)")["activity"] as? [String: Any])
+            try XCTUnwrap(diary(daysAgo: daysAgo)["activity"] as? [String: Any])
         }
         // With iOS 27, only the last 30 days were shared
         let before = try getActivity(daysAgo: 60)["steps"] as? Double
@@ -293,6 +347,11 @@ final class ConnectTests: XCTestCase {
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
+    }
+
+    private func diary(daysAgo: Int) throws -> [String: Any] {
+        let date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
+        return try ask("diary/\(date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()))")
     }
 
     /// Asks the server something, signed in as the person in the app

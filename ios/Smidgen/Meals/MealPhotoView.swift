@@ -5,14 +5,14 @@ import UniformTypeIdentifiers
 
 /// Takes a photo of a meal, and shows it while the iPhone looks at it
 struct MealPhotoView: View {
-    let photos: MealPhotos
+    let meals: Meals
 
     var body: some View {
-        switch photos.step {
+        switch meals.step {
         case .taking(let source):
-            TakingView(photos: photos, source: source).id(source)
+            TakingView(meals: meals, source: source).id(source)
         case .looking(let shot):
-            PhotoFrame(photo: shot.image, close: { photos.finish() }) {
+            PhotoFrame(photo: shot.image, close: { meals.finish() }) {
                 HStack(spacing: 12) {
                     ProgressView()
                     Text("Looking at your meal…").font(.title3.weight(.heavy))
@@ -20,14 +20,14 @@ struct MealPhotoView: View {
                 Text("This happens on your iPhone, and can take a moment.")
             }
         case .failed(let problem, let shot):
-            PhotoFrame(photo: shot?.image, close: { photos.finish() }) {
+            PhotoFrame(photo: shot?.image, close: { meals.finish() }) {
                 Text(problem.errorDescription ?? "").font(.title3.weight(.heavy))
                 if let reason = problem.failureReason { Text(reason) }
                 if let shot {
                     HStack(spacing: 8) {
-                        Button { photos.look(at: shot) } label: { Text("Try again").bold().frame(minHeight: 44) }
+                        Button { meals.look(at: shot) } label: { Text("Try again").bold().frame(minHeight: 44) }
                             .buttonStyle(.berry)
-                        Button { photos.takeAnother() } label: {
+                        Button { meals.takeAnother() } label: {
                             Text("Use another photo").bold().frame(minHeight: 44).padding(.horizontal, 8)
                         }
                         .tint(.white)
@@ -62,23 +62,23 @@ private struct PhotoFrame<Content: View>: View {
 }
 
 private struct TakingView: View {
-    let photos: MealPhotos
-    let source: MealPhotos.Source
+    let meals: Meals
+    let source: Meals.Source
     @State private var camera: CameraAccess = .asking
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if source == .library {
-                Library(photos: photos).ignoresSafeArea()
+                Library(meals: meals).ignoresSafeArea()
             } else {
                 switch camera {
                 case .asking:
                     EmptyView()
                 case .ready:
-                    Camera(photos: photos).ignoresSafeArea()
+                    Camera(meals: meals).ignoresSafeArea()
                 case .refused, .missing:
-                    PhotoFrame(photo: nil, close: { photos.finish() }) {
+                    PhotoFrame(photo: nil, close: { meals.finish() }) {
                         if camera == .refused { CameraRefused("You can change that in Settings.") }
                         else { Text("The camera isn’t there right now.").font(.title3.weight(.heavy)) }
                     }
@@ -92,7 +92,7 @@ private struct TakingView: View {
         #if DEBUG
         if MadeUpMeal.seen != nil {
             try? await Task.sleep(for: .seconds(1))
-            return photos.look(at: Shot(MadeUpMeal.photo))
+            return meals.look(at: Shot(MadeUpMeal.photo))
         }
         #endif
         guard source == .camera else { return }
@@ -102,9 +102,9 @@ private struct TakingView: View {
 
 /// The same camera as in the Camera app, with a moment to look at the photo before it's used
 private struct Camera: UIViewControllerRepresentable {
-    let photos: MealPhotos
+    let meals: Meals
 
-    func makeCoordinator() -> Coordinator { Coordinator(photos: photos) }
+    func makeCoordinator() -> Coordinator { Coordinator(meals: meals) }
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let camera = UIImagePickerController()
@@ -116,30 +116,30 @@ private struct Camera: UIViewControllerRepresentable {
     func updateUIViewController(_ camera: UIImagePickerController, context: Context) {}
 
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        private let photos: MealPhotos
+        private let meals: Meals
 
-        init(photos: MealPhotos) {
-            self.photos = photos
+        init(meals: Meals) {
+            self.meals = meals
         }
 
         func imagePickerController(
             _ camera: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
-            guard let photo = info[.originalImage] as? UIImage else { return photos.finish() }
-            photos.look(at: Shot(photo))
+            guard let photo = info[.originalImage] as? UIImage else { return meals.finish() }
+            meals.look(at: Shot(photo))
         }
 
         func imagePickerControllerDidCancel(_ camera: UIImagePickerController) {
-            photos.finish()
+            meals.finish()
         }
     }
 }
 
 /// The photo library. The app only gets the photo that's picked, so iOS doesn't ask for permission.
 private struct Library: UIViewControllerRepresentable {
-    let photos: MealPhotos
+    let meals: Meals
 
-    func makeCoordinator() -> Coordinator { Coordinator(photos: photos) }
+    func makeCoordinator() -> Coordinator { Coordinator(meals: meals) }
 
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var configuration = PHPickerConfiguration()
@@ -154,20 +154,20 @@ private struct Library: UIViewControllerRepresentable {
     func updateUIViewController(_ library: PHPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, PHPickerViewControllerDelegate {
-        private let photos: MealPhotos
+        private let meals: Meals
 
-        init(photos: MealPhotos) {
-            self.photos = photos
+        init(meals: Meals) {
+            self.meals = meals
         }
 
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-            guard let photo = results.first?.itemProvider else { return photos.finish() }
-            photo.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { @Sendable [photos] data, _ in
+            guard let photo = results.first?.itemProvider else { return meals.finish() }
+            photo.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { @Sendable [meals] data, _ in
                 Task { @MainActor in
                     if let shot = data.flatMap({ Shot($0) }) {
-                        photos.look(at: shot)
+                        meals.look(at: shot)
                     } else {
-                        photos.fail(Problem("This photo couldn’t be opened. If it’s in iCloud, the iPhone has to be online."))
+                        meals.fail(Problem("This photo couldn’t be opened. If it’s in iCloud, the iPhone has to be online."))
                     }
                 }
             }

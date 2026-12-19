@@ -2,19 +2,23 @@
 import HealthKit
 import SwiftUI
 
-/// For the tests in SmidgenUITests: fills Apple Health in the simulator, which starts out empty, and lists the
-/// food that's in it. Shown instead of the app when it's started with --testing. Not part of a release.
+/// For the tests in SmidgenUITests: fills Apple Health in the simulator, which starts out empty, lists the food
+/// that's in it, and takes Siri's place. Shown instead of the app when it's started with --testing. Not part of a
+/// release.
 struct TestingView: View {
     @State private var status = "Ready"
     @State private var foods: [String] = []
+    @State private var meal: SpokenMeal?
+    @State private var proposal: Proposal?
     private let store = HKHealthStore()
 
     /// Forgets everything, as if the app had just been installed
     static func startOver() {
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
         try? FileManager.default.removeItem(at: AppleHealth.file)
-        MealPhotos.files(in: .applicationSupportDirectory).forEach { try? FileManager.default.removeItem(at: $0) }
+        Meals.files(in: .applicationSupportDirectory).forEach { try? FileManager.default.removeItem(at: $0) }
         Keychain.key = nil
+        Keychain.signIn = nil
     }
 
     var body: some View {
@@ -24,6 +28,24 @@ struct TestingView: View {
             Button("Fill Apple Health") { run("Filled", fill) }.disabled(status == "Working")
             Button("List food") { run("Listed", list) }
             ForEach(foods, id: \.self) { Text($0).accessibilityIdentifier("food") }
+            Button("Tell Siri") { Task { await tell() } }
+            if let meal, let proposal {
+                MealCard(words: "", proposal: proposal)
+                Button("Yes") { Task { (status, self.proposal) = (await meal.add(proposal), nil) } }
+                Button("No") { (status, self.proposal) = (meal.decline(), nil) }
+            }
+        }
+        // Siri shows buttons one at a time as well
+        .buttonStyle(.borderless)
+    }
+
+    /// What Siri would do with the words that a test gives
+    private func tell() async {
+        let meal = SpokenMeal(ProcessInfo.processInfo.environment["SMIDGEN_WORDS"] ?? "")
+        status = "Working"
+        switch await meal.find() {
+        case .kept(let reason): status = reason
+        case .found(let found): (self.meal, proposal, status) = (meal, found, found.longQuestion)
         }
     }
 

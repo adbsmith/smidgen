@@ -21,19 +21,24 @@ extension PageController: WKScriptMessageHandlerWithReply {
     }
 
     private func answer(_ question: String, _ details: [String: Any]) async throws -> Any? {
-        let health = AppleHealth.shared, photos = MealPhotos.shared
+        let health = AppleHealth.shared, meals = Meals.shared
         switch question {
         case "scan":
             return await readBarcode()
         case "photos":
-            return try photos.status()
+            // Every page asks this first, also right after someone signed in
+            await keepSignIn()
+            return try meals.status()
         case "photograph":
-            guard let source = (details["from"] as? String).flatMap(MealPhotos.Source.init) else {
+            guard let source = (details["from"] as? String).flatMap(Meals.Source.init) else {
                 throw Problem("The website left something out.")
             }
-            return await photos.take(from: source)
+            return await meals.take(from: source)
+        case "describe":
+            let foods = await MealReader().foods(in: details["words"] as? String ?? "")
+            return try JSONSerialization.jsonObject(with: JSONEncoder().encode(foods))
         case "photo-done":
-            photos.remove(details["id"] as? String)
+            meals.remove(details["id"] as? String)
             return nil
         case "health":
             return await health.status()

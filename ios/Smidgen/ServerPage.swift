@@ -14,7 +14,7 @@ struct ServerPage: View {
             .overlay {
                 if let problem = page.problem {
                     ProblemView(
-                        server: page.server, problem: problem, photos: MealPhotos.shared.waiting.count, retry: page.load
+                        server: page.server, problem: problem, meals: Meals.shared.waiting.count, retry: page.load
                     )
                 } else if page.isLoading {
                     ProgressView().controlSize(.large)
@@ -40,17 +40,17 @@ private struct WebView: UIViewRepresentable {
 private struct ProblemView: View {
     let server: Server
     let problem: String
-    /// Photos of meals that can't be added until the server is back
-    let photos: Int
+    /// How many can't be added until the server is back
+    let meals: Int
     let retry: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Rule(height: 9)
             Text("Can’t open your server").font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
-            if photos > 0 {
-                Text(photos == 1 ? "Your meal is saved on this iPhone. You can add it to your diary when the server is back."
-                    : "\(photos) meals are saved on this iPhone. You can add them to your diary when the server is back.").bold()
+            if meals > 0 {
+                Text(meals == 1 ? "Your meal is saved on this iPhone. You can add it to your diary when the server is back."
+                    : "\(meals) meals are saved on this iPhone. You can add them to your diary when the server is back.").bold()
             }
             Text(problem)
             Text(server.url.absoluteString).font(.footnote).foregroundStyle(.secondary)
@@ -118,7 +118,8 @@ final class PageController: NSObject {
         webView.isInspectable = true
         #endif
         AppleHealth.shared.onNews = { [weak self] in self?.tell("health") }
-        MealPhotos.shared.onNews = { [weak self] in self?.tell("photos") }
+        Meals.shared.onNews = { [weak self] in self?.tell("photos") }
+        Meals.shared.onLogged = { [weak self] in self?.tell("diary") }
         load()
     }
 
@@ -156,6 +157,13 @@ final class PageController: NSObject {
         isScanning = false
         scan?.resume(returning: code)
         scan = nil
+    }
+
+    /// Remembers who is signed in to the website, for Siri, or that nobody is
+    func keepSignIn() async {
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        let session = cookies.first { $0.name == SignIn.cookie && $0.domain == server.url.host() }?.value
+        SignIn.current = session.map { SignIn(server: server, session: $0) }
     }
 
     /// Lets the website know that there's something new to show. It listens for this in frontend/src/api.ts.
@@ -196,6 +204,10 @@ extension PageController: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         isLoading = false
         problem = nil
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { await keepSignIn() }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {

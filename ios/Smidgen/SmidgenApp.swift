@@ -2,8 +2,8 @@ import BackgroundTasks
 import SwiftUI
 
 /// Shows someone's own Smidgen server, and does what a website can't: read
-/// barcodes with the phone's camera, tell what's on a photo of a meal, and
-/// exchange data with Apple Health.
+/// barcodes with the phone's camera, tell what's in a meal from a photo or
+/// through Siri, and exchange data with Apple Health.
 @main
 struct SmidgenApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
@@ -92,7 +92,7 @@ final class BackgroundTime {
 struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var settings = Settings.shared
-    @State private var photos = MealPhotos.shared
+    @State private var meals = Meals.shared
     @State private var page: PageController?
 
     var body: some View {
@@ -114,13 +114,13 @@ struct RootView: View {
             if phase == .active { page?.wake() }
         }
         // Here rather than on the page, because taking a photo of a meal works without the server
-        .fullScreenCover(isPresented: $photos.isOpen) { MealPhotoView(photos: photos) }
-        .onChange(of: photos.isOpen) {
+        .fullScreenCover(isPresented: $meals.isOpen) { MealPhotoView(meals: meals) }
+        .onChange(of: meals.isOpen) {
             // Only one of the two can be open, and Siri doesn't know about the other
-            if photos.isOpen { page?.finishScan(nil) }
+            if meals.isOpen { page?.finishScan(nil) }
         }
         .task {
-            photos.resume()
+            meals.resume()
             #if DEBUG
             if CommandLine.arguments.contains("--log-meal") { _ = try? await LogMeal().perform() }
             #endif

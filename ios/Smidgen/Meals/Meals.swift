@@ -1,22 +1,24 @@
 import ImageIO
 import UIKit
 
-/// Takes photos of meals, has them looked at, and keeps them until they're in the diary.
+/// Takes in meals, from photos or from what someone says, and keeps them until they're in the diary.
 ///
 /// All of that happens on the iPhone, so it also works where the server can't be reached. The website shows
 /// what's waiting as soon as it can, and has someone check it. See Bridge.swift.
 @Observable
-final class MealPhotos {
-    static let shared = MealPhotos(folder: .applicationSupportDirectory)
+final class Meals {
+    static let shared = Meals(folder: .applicationSupportDirectory)
 
-    /// A photo and what's on it, in the shape of MealPhoto in frontend/src/lib/iphone.ts
+    /// What's known about a meal, in the shape of WaitingMeal in frontend/src/lib/iphone.ts
     struct Meal: Codable, Identifiable {
         let id: String
         let at: Date
         let title: String
-        let foods: [Food]
-        /// A small copy, as a data: address
-        let picture: String
+        var foods: [Food]
+        /// A small copy of the photo, as a data: address
+        var picture: String?
+        /// What someone said, if there's no photo
+        var words: String?
         /// Whether the website should open it by itself, because nobody there asked for it
         var fresh: Bool
     }
@@ -34,19 +36,23 @@ final class MealPhotos {
         case failed(Problem, Shot?)
     }
 
-    /// The photos that aren't in the diary yet, newest first
+    /// The meals that aren't in the diary yet, newest first
     private(set) var waiting: [Meal]
     /// Whether the camera, or what comes after it, is on screen
     var isOpen = false
     private(set) var step = Step.taking(.camera)
 
-    /// Called when there's another photo that nobody on the website is waiting for, or one less
+    /// Called when there's another meal that nobody on the website is waiting for, or one less
     @ObservationIgnored var onNews: (() -> Void)?
+    /// Called when a meal went into the diary without the website
+    @ObservationIgnored var onLogged: (() -> Void)?
 
     private let file: URL
     /// The photo that's being looked at, in case the app is closed in the middle of it
     private let unfinished: URL
     private let reader = MealReader()
+    /// The meals that Siri is still asking someone about, which the website would otherwise open underneath
+    @ObservationIgnored private var asking: Set<String> = []
     @ObservationIgnored private var source = Source.camera
     @ObservationIgnored private var looking: Task<Void, Never>?
     @ObservationIgnored private var answer: CheckedContinuation<String?, Never>?
@@ -65,14 +71,15 @@ final class MealPhotos {
 
     // MARK: - For the website
 
-    /// What the website shows, in the shape of MealPhotos in frontend/src/lib/iphone.ts
+    /// What the website shows, in the shape of WaitingMeals in frontend/src/lib/iphone.ts
     func status() throws -> [String: Any] {
-        let meals = try JSONSerialization.jsonObject(with: Self.encoder.encode(waiting))
+        let shown = waiting.filter { !asking.contains($0.id) }
+        let meals = try JSONSerialization.jsonObject(with: Self.encoder.encode(shown))
         // Each one opens by itself only once
-        if waiting.contains(where: \.fresh) {
+        if shown.contains(where: \.fresh) {
             keep(waiting.map { meal in
                 var meal = meal
-                meal.fresh = false
+                meal.fresh = meal.fresh && asking.contains(meal.id)
                 return meal
             })
         }
@@ -87,13 +94,33 @@ final class MealPhotos {
         return await withCheckedContinuation { answer = $0 }
     }
 
-    /// For when a photo is in the diary, or nobody wants it
+    /// For when a meal is in the diary, or nobody wants it
     func remove(_ id: String?) {
+        if let id { asking.remove(id) }
         keep(waiting.filter { $0.id != id })
         onNews?()
     }
 
     // MARK: - For Siri, the Action button, and shortcuts
+
+    /// Keeps what someone said from the start, so it's still there if Siri is closed or the app is stopped
+    func hear(_ words: String, at: Date = .now) -> String {
+        let meal = Meal(id: UUID().uuidString, at: at, title: "Meal", foods: [], words: words, fresh: true)
+        asking.insert(meal.id)
+        keep([meal] + waiting)
+        return meal.id
+    }
+
+    /// Leaves a meal for someone to check on the website, when Siri couldn't add it or wasn't allowed to
+    func leave(_ id: String, with foods: [Food]) {
+        asking.remove(id)
+        keep(waiting.map { meal in
+            var meal = meal
+            if meal.id == id { meal.foods = foods }
+            return meal
+        })
+        onNews?()
+    }
 
     /// Opens the camera, or looks at a photo that's there already
     func log(_ photo: Data? = nil) {

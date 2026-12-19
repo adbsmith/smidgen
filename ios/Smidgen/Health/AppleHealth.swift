@@ -174,7 +174,7 @@ final class AppleHealth {
             let added = try await FoodWriter(store: store).update(from: server, for: &connection)
             connection.last = .init(at: .now, sent: sent, added: added)
             problem = nil
-        } catch HealthServer.Refused.key {
+        } catch is Server.Refused {
             disconnect()
             problem = "This iPhone was disconnected on the server. Connect it again to go on syncing."
             return

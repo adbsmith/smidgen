@@ -7,11 +7,11 @@ on:
     paths: &paths
       - ios/**
       - backend/app/apple_health.py
-      - backend/app/photos.py
+      - backend/app/meals.py
       - backend/app/routes/phone.py
       - backend/app/sources/phone_health.py
       - frontend/src/lib/iphone.ts
-      - frontend/src/pages/CheckPhoto.tsx
+      - frontend/src/pages/CheckMeal.tsx
       - .github/workflows/iphone.yml
   pull_request:
     branches: [main]

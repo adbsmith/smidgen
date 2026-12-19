@@ -1,0 +1,29 @@
+# Only while Siri's part is being written: builds the app and runs its own tests, which takes less time than everything
+name: Try the app
+
+on:
+  push:
+    branches: [iphone-app]
+    paths: [.github/workflows/try.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [xcode-27, macos-26]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild build-for-testing -project Smidgen.xcodeproj -scheme Smidgen -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/derived > build.log 2>&1 || status=$?
+          grep -E "error:|warning: |BUILD|TEST BUILD" build.log | grep -v "Metadata extraction" | sort -u | cut -c1-400
+          exit ${status:-0}
