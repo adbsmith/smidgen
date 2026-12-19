@@ -104,7 +104,7 @@ jobs:
           docker run -d --name smidgen -v data:/data -p 8082:8000 smidgen-new > /dev/null; python3 /tmp/after.py
           docker stats --no-stream --format '{{.MemUsage}}' smidgen; docker exec smidgen sh -c 'grep VmHWM /proc/1/status'; docker logs smidgen 2>&1 | grep -v "GET /\|POST /" | tail -20
           echo "--- check"; docker exec smidgen python -m app.sources.usda check && echo "all there"
-          docker exec smidgen python - <<'PY'
+          docker exec -i smidgen python - <<'PY'
           import sqlite3
           from collections import Counter
           from app.shortages import _TREATS
