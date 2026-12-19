@@ -355,8 +355,17 @@ def test_check_finds_what_is_missing(session, dishes, tmp_path, monkeypatch, cap
         {"names": ["banana"], "ref": "sr:9040"}, {"names": ["pepper"], "ref": "sr:1", "cooking": "sr:11944"},
     ]))
     monkeypatch.setattr(usda, "COMMON_FOODS", names)
+    helpful = tmp_path / "helpful.json"
+    helpful.write_text(json.dumps([
+        {"name": "bananas", "ref": "sr:9040", "amount": 1, "unit": "medium"},
+        {"name": "cheese", "ref": "sr:1009", "amount": 1, "unit": "slice"},
+        {"name": "kale", "ref": "sr:11234", "amount": 1, "unit": "cup"},
+    ]))
+    monkeypatch.setattr(usda, "HELPFUL_FOODS", helpful)
     assert usda.find_problems(session) == [
-        "“pepper” leads to sr:1, which isn't there. Search finds: Pepper, banana, raw (sr:11944)"
+        "“pepper” leads to sr:1, which isn't there. Search finds: Pepper, banana, raw (sr:11944)",
+        "“cheese” is suggested as sr:1009, which has no slice, but cup, diced, cup, melted, cup, shredded",
+        "“kale” is suggested as sr:11234, which isn't there",
     ]
     assert usda.main(["check"]) == 1
     assert "leads to sr:1" in capsys.readouterr().out

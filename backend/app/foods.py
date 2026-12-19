@@ -49,6 +49,13 @@ def unit_options(food: Food) -> list[dict[str, Any]]:
     ]
 
 
+def find_unit(food: Food, start: str) -> Optional[dict[str, Any]]:
+    """The food's unit by this name, or the first that starts with it: "cup" also finds "cup, chopped"."""
+    units = unit_options(food)
+    exact = (unit for unit in units if unit["label"] == start)
+    return next(exact, None) or next((unit for unit in units if unit["label"].startswith(start)), None)
+
+
 def recipe_unit(label: str, grams: Optional[float]) -> dict[str, Any]:
     """
     A unit that's in a recipe but isn't one of the food's own.

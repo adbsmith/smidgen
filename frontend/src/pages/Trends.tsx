@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { useSession, useTrends } from '../api';
 import { Chart } from '../components/Chart';
 import { FactsLabel } from '../components/FactsLabel';
+import { ShortLately } from '../components/Helpful';
 import { ButtonLink, Choices, Empty, ErrorNote, Loading, PageHeader, cx } from '../components/ui';
 import { averageOf, rangeEnding, toPoints } from '../lib/chart';
 import { today } from '../lib/dates';
@@ -46,6 +47,7 @@ export function Trends() {
   return (
     <>
       <PageHeader title="Trends" />
+      <ShortLately />
       <Choices
         label="Time range" value={range} onChange={(value: Range) => change({ days: value })} options={RANGES}
         className="mb-6 max-w-md max-sm:text-sm"

@@ -11,7 +11,9 @@ import { ToastProvider } from '../components/Toast';
 import { addDays, today } from '../lib/dates';
 import { food, nutrientList } from '../test-data';
 import { DIARY_NEWS, MEAL_NEWS, type AppleHealth, type WaitingMeal } from '../lib/iphone';
-import type { Day, Entry, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session } from '../types';
+import type {
+  Day, Entry, HelpfulFood, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session, Shortages,
+} from '../types';
 
 type Answer = unknown | ((body: never) => unknown);
 
@@ -271,6 +273,73 @@ describe('the diary', () => {
     const { id, day, ...rest } = soup;
     expect(sent.at(-1)).toEqual({ request: `POST /diary/${today()}/restore`, body: rest });
     expect([id, day]).toEqual([7, today()]);
+  });
+});
+
+describe('what someone is short on', () => {
+  const almonds = food({ id: 41, name: 'Nuts, almonds' });
+  const helpful: HelpfulFood = {
+    food: almonds, name: 'Almonds', amount: 2, unit: 'oz', calories: 328, why: 'eaten', last: '2026-12-14', adds: { iron: 2.1, fat: 28 },
+  };
+  const review: Shortages = {
+    start: '2026-12-05', end: '2026-12-18', days: 12, days_needed: 3, left_out: 1,
+    short: [
+      { nutrient: 'iron', average: 3.2, supplements: 0, target: 8, known: 0.7 },
+      { nutrient: 'fat', average: 40, supplements: 0, target: 78, known: 1 },
+    ],
+    unclear: ['sodium'], covered: [{ nutrient: 'protein', average: 60, supplements: 30, target: 50, known: 1 }], foods: [helpful],
+  };
+
+  it('shows what would help, and logs it in the portion that was suggested', async () => {
+    const user = userEvent.setup();
+    answers['GET /shortages'] = review;
+    answers['GET /foods/41'] = almonds;
+    answers[`POST /diary/${today()}/entries`] = entry({ name: almonds.name });
+    const router = open('/trends/short');
+    const iron = await screen.findByRole('button', { name: /^Iron/ });
+    expect(iron).toHaveTextContent('Iron 3.2 mg of 8 mg30% of what you ate has no data for this40%');
+    expect(screen.getByText(/12 days from Dec 5 to Dec 18/)).toHaveTextContent('A day with less than half of your calories logged is left out.');
+    expect(screen.getByText(/without them/)).toHaveTextContent('You’d be short on this without them: protein, where food alone is 60%.');
+    expect(screen.getByRole('region', { name: 'Can’t tell' })).toHaveTextContent('no data for sodium.');
+
+    const suggestion = screen.getByRole('button', { name: /^Almonds/ });
+    expect(suggestion).toHaveTextContent('Almonds2 oz, you had this Dec 1436% of your total fat and 26% of your iron328 kcal');
+    await user.click(suggestion);
+    expect(await screen.findByRole('textbox', { name: 'Amount' })).toHaveValue('2');
+    expect(screen.getByRole('combobox', { name: 'Unit' })).toHaveValue('oz');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent[0]!.body).toMatchObject({ food_id: 41, amount: 2, unit: 'oz' });
+    expect(router.state.location.pathname).toBe('/trends/short');
+  });
+
+  it('lists good sources of one of them', async () => {
+    const user = userEvent.setup();
+    answers['GET /shortages'] = review;
+    answers['GET /shortages/iron'] = [{ ...helpful, why: 'idea', last: null, adds: { iron: 2.1 } }];
+    open('/trends/short');
+    await user.click(await screen.findByRole('button', { name: /^Iron/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Iron' });
+    expect(await within(dialog).findByRole('button', { name: /^Almonds/ })).toHaveTextContent('Almonds2 oz26% of your iron328 kcal');
+  });
+
+  it('waits for enough days', async () => {
+    answers['GET /shortages'] = { ...review, days: 1, short: [], foods: [], covered: [], unclear: [] };
+    open('/trends/short');
+    expect(await screen.findByText(/It takes 3 days/)).toHaveTextContent('So far, there is 1.');
+  });
+
+  it('helps with today, next to where a nutrient came from', async () => {
+    answers['GET /shortages'] = review;
+    answers['GET /shortages/iron'] = [helpful];
+    answers[`GET /diary/${today()}`] = {
+      ...emptyDay(today()), meals: { ...emptyDay('').meals, lunch: [entry()] }, totals: { energy: 159, iron: 3.2 },
+    };
+    open('/?nutrient=iron');
+    const dialog = await screen.findByRole('dialog', { name: 'Iron' });
+    expect(await within(dialog).findByRole('heading', { name: 'What would help' })).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: /^Almonds/ })).toBeVisible();
+    expect((await screen.findAllByRole('link', { name: 'Short lately: iron and total fat', hidden: true })).length).toBe(1);
   });
 });
 

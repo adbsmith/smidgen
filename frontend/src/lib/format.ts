@@ -61,12 +61,12 @@ const PLURALS: Record<string, string> = {
   scoop: 'scoops', packet: 'packets',
 };
 
-/** An amount with its unit: "2 slices", "1.5 cup, chopped" */
+/** An amount with its unit: "2 slices", "1.5 cups, chopped" */
 export function servingText(amount: number, unit: string): string {
   // Some units are an amount already, and "1 3 oz" would look like 13
   if (/^\d/.test(unit)) return amount === 1 ? unit : `${amountText(amount)} × ${unit}`;
-  // Most units are phrases, so only simple ones get a plural
-  return `${amountText(amount)} ${amount > 1 ? (PLURALS[unit] ?? unit) : unit}`;
+  // "Cup, chopped" turns into "cups, chopped". Most others are fine as they are.
+  return `${amountText(amount)} ${amount > 1 ? unit.replace(/^[a-z]+/, (word) => PLURALS[word] ?? word) : unit}`;
 }
 
 /** How the calories compare with the target. Only a day that isn't over has any left. */
@@ -74,6 +74,20 @@ export function caloriesLeft(calories: number, target: number, over = false): st
   const left = Math.round(target) - Math.round(calories);
   if (left < 0) return `${round(-left)} more than ${round(target)}`;
   return over ? `${round(left)} less than ${round(target)}` : `${round(left)} left of ${round(target)}`;
+}
+
+/** "iron", "iron and zinc", or "iron, zinc, and fiber" */
+export function listText(items: string[], between = ',', last = 'and'): string {
+  if (items.length < 3 && between === ',') return items.join(` ${last} `);
+  return items.map((item, index) => (index && index === items.length - 1 ? `${last} ${item}` : item)).join(`${between} `);
+}
+
+/** A nutrient's name inside a sentence: "vitamin A", "folate", or "omega-3 (ALA)" */
+export function nutrientInText(name: string): string {
+  const [, acid] = /^(.*) \(.*omega-3\)$/.exec(name) ?? [];
+  if (acid) return `omega-3 (${acid})`;
+  const short = name.replace(/ \(.*\)$/, '');
+  return short[0]!.toLowerCase() + short.slice(1);
 }
 
 export const mealName = (meal: Meal) => meal[0]!.toUpperCase() + meal.slice(1);

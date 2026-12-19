@@ -279,6 +279,47 @@ export interface Trends {
   targets: Record<string, Pick<Target, 'target' | 'limit' | 'supplement_limit'>>;
 }
 
+/** How someone's average of a nutrient compares with their target */
+export interface Shortage {
+  nutrient: string;
+  average: number;
+  /** How much of the average came from supplements */
+  supplements: number;
+  target: number;
+  /** How much of what they ate has data for it, from 0 to 1 */
+  known: number;
+}
+
+/** A portion of a food that has something they're short on */
+export interface HelpfulFood {
+  food: FoodSummary;
+  name: string;
+  amount: number;
+  unit: string;
+  calories: number;
+  why: 'eaten' | 'recipe' | 'idea';
+  /** The day they last had it */
+  last: string | null;
+  /** How much it has of each nutrient they're short on */
+  adds: Nutrients;
+}
+
+export interface Shortages {
+  start: string;
+  end: string;
+  /** How many days there are to go by, and how many it takes */
+  days: number;
+  days_needed: number;
+  /** Days with so little logged that a meal must be missing */
+  left_out: number;
+  short: Shortage[];
+  /** Nutrients with too little data to tell */
+  unclear: string[];
+  /** Nutrients they'd be short on without supplements */
+  covered: Shortage[];
+  foods: HelpfulFood[];
+}
+
 export interface PhoneToken {
   id: number;
   name: string;

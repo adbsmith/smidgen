@@ -18,11 +18,15 @@ import { FoodSearch, RecentFoods } from './FoodSearch';
 import { useShowError, useToast } from './Toast';
 import { Button, ErrorNote, IconButton, Loading, TextField } from './ui';
 
+/** Picks a food, and forgets the amount that came with another one */
+const picked = (food: { id: number }) => ({ food: String(food.id), amount: null, unit: null });
+
 /**
  * Adds a food to a meal: find it, then say how much.
  *
  * Which step it's on is in the address: ?add=lunch, then &food=12, or
- * &with=scan, &with=photo, or &with=calories.
+ * &with=scan, &with=photo, or &with=calories. A suggestion also has the
+ * &amount= and &unit= to start from.
  */
 export function AddFood({ day, meal }: { day: string; meal: Meal }) {
   const { params, back, close } = useOverlay();
@@ -114,14 +118,14 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
       )}
     >
       <FoodSearch
-        onPick={(food) => open({ food: String(food.id) })} initialQuery={query} onSearch={setQuery}
+        onPick={(food) => open(picked(food))} initialQuery={query} onSearch={setQuery}
         onMeal={isMeal ? check : undefined}
         idle={(
           <>
             {isMeal && (
               <p className="pb-3 text-sm text-quiet">Or say it all at once, such as “two eggs, toast with butter, and a coffee”.</p>
             )}
-            <RecentFoods meal={meal} added={added} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />
+            <RecentFoods meal={meal} added={added} onPick={(food) => open(picked(food))} onRepeat={repeat} />
           </>
         )}
         beside={(
@@ -153,12 +157,13 @@ function HowMuch({ day, meal, foodId, done, more }: Step & {
   done: (entry: Entry) => void;
   more: (entry: Entry) => void;
 }) {
-  const { back, close } = useOverlay();
+  const { params, back, close } = useOverlay();
   const food = useFood(foodId);
   // If it's been logged before, start from that amount
   const recent = useRecentFoods(meal);
   const add = useAddEntry();
-  const goBack = () => back({ food: null });
+  const goBack = () => back({ food: null, amount: null, unit: null });
+  const suggested = { amount: Number(params.get('amount')), unit: params.get('unit') };
 
   const submit = (value: Amount, button?: string) =>
     add.mutate({ day, food_id: foodId, ...value }, { onSuccess: button === 'more' ? more : done });
@@ -181,7 +186,7 @@ function HowMuch({ day, meal, foodId, done, more }: Step & {
         <AmountForm
           formId="how-much" units={food.data.units} nutrients={food.data.nutrients} onSubmit={submit}
           start={{
-            ...firstAmount(food.data, recent.data?.find((item) => item.id === foodId)),
+            ...firstAmount(food.data, recent.data?.find((item) => item.id === foodId)?.last, suggested),
             meal: food.data.supplement ? 'supplements' : meal,
           }}
         />
@@ -190,9 +195,10 @@ function HowMuch({ day, meal, foodId, done, more }: Step & {
   );
 }
 
-function firstAmount(food: Food, recent: RecentFood | undefined) {
-  if (recent && food.units.some((unit) => unit.label === recent.last.unit)) {
-    return { amount: recent.last.amount, unit: recent.last.unit };
+/** What was suggested, what it was the last time, or else the food's usual serving */
+function firstAmount(food: Food, last: RecentFood['last'] | undefined, suggested: { amount: number; unit: string | null }) {
+  for (const { amount, unit } of [suggested, ...(last ? [last] : [])]) {
+    if (unit && amount > 0 && food.units.some(({ label }) => label === unit)) return { amount, unit };
   }
   const { amount, unit } = usualServing(food);
   return { amount, unit: unit.label };
@@ -211,7 +217,7 @@ function Scan({ day, meal }: Step) {
     setMissing(null);
     try {
       const result = await scanBarcode(code);
-      if (result.food) open({ food: String(result.food.id), with: null });
+      if (result.food) open({ ...picked(result.food), with: null });
       else setMissing(result);
     } catch (problem) {
       setError(problem);

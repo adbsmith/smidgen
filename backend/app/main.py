@@ -12,7 +12,7 @@ from . import __version__, db
 from .config import settings
 from .models import User
 from .nutrients import GROUPS, NUTRIENTS
-from .routes import accounts, diary, foods, mealie, phone, profile, recipes, trends
+from .routes import accounts, diary, foods, mealie, phone, profile, recipes, shortages, trends
 from .security import current_admin, current_user
 from .sources import usda
 
@@ -87,7 +87,7 @@ async def explain_invalid_request(_request: Request, error: RequestValidationErr
     return JSONResponse({"detail": text.rstrip(".") + ".", "field": field}, status_code=422)
 
 
-for module in (accounts, profile, foods, recipes, diary, trends, phone, mealie):
+for module in (accounts, profile, foods, recipes, diary, trends, shortages, phone, mealie):
     app.include_router(module.router)
 
 

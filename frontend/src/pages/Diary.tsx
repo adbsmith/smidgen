@@ -6,6 +6,7 @@ import { useCopyMeals, useDay, useSession, useWaitingMeals } from '../api';
 import { AddFood } from '../components/AddFood';
 import { EntryDialog } from '../components/EntryDialog';
 import { FactsLabel, FillRule } from '../components/FactsLabel';
+import { ShortLately } from '../components/Helpful';
 import { NutrientDetail } from '../components/NutrientDetail';
 import { useShowError, useToast } from '../components/Toast';
 import { Button, Choices, ErrorNote, IconButton, Loading, cx } from '../components/ui';
@@ -57,6 +58,7 @@ export function Diary() {
             </div>
           </div>
           <div className={cx('lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto', view !== 'nutrients' && 'max-lg:hidden')}>
+            {day === today() && <ShortLately />}
             <FactsLabel
               amounts={data.totals} supplements={data.supplements} targets={data.targets} incomplete={(key) => key in data.missing}
               per="Amount per day" over={day < today()} onPick={(key) => open({ nutrient: key })}

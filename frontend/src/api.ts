@@ -1,11 +1,12 @@
 import { QueryClient, useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
+import { today } from './lib/dates';
 import { DIARY_NEWS, HEALTH_NEWS, MEAL_NEWS, iphoneApp, keyHere, type WaitingMeal } from './lib/iphone';
 import type {
-  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, MatchedMeal, Meal, MealieDraft, MealiePage, NutrientList,
-  Nutrients, PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput, RecipeSummary, Session,
-  TargetSetting, Trends, UnitOption, User, IngredientInput,
+  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, HelpfulFood, MatchedMeal, Meal, MealieDraft, MealiePage,
+  NutrientList, Nutrients, PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput,
+  RecipeSummary, Session, Shortages, TargetSetting, Trends, UnitOption, User, IngredientInput,
 } from './types';
 
 /** Something went wrong, with a message that can be shown to the person using the app. */
@@ -154,6 +155,18 @@ export const useTrends = (start: string, end: string, nutrients: string[]) =>
     placeholderData: keepPreviousData,
   });
 
+/** What someone has been short on in the two weeks before today */
+export const useShortages = () =>
+  useQuery({ queryKey: ['shortages', today()], queryFn: () => api<Shortages>(withQuery('/shortages', { today: today() })) });
+
+/** Foods with a lot of one nutrient, in portions someone would have */
+export const useHelpfulFoods = (nutrient: string, enabled = true) =>
+  useQuery({
+    queryKey: ['shortages', today(), nutrient],
+    queryFn: () => api<HelpfulFood[]>(withQuery(`/shortages/${nutrient}`, { today: today() })),
+    enabled,
+  });
+
 export const useProfile = () => useQuery({ queryKey: ['profile'], queryFn: () => api<Profile>('/profile') });
 
 export const useProfilePreview = (profile: ProfileInput | null) =>
@@ -226,7 +239,7 @@ function useChange<Input, Result = void>(send: (input: Input) => Promise<Result>
 }
 
 // What logging something changes
-const DIARY = ['day', 'recent', 'trends'];
+const DIARY = ['day', 'recent', 'trends', 'shortages'];
 // What changing a food changes: recipes are made of foods, and the diary may be corrected too
 const FOODS = ['food', 'library', 'search', 'recipes', 'recipe', ...DIARY];
 
@@ -318,17 +331,17 @@ export const useImportMealieLabel = (slug: string) =>
   );
 
 export const useSaveProfile = () =>
-  useChange((body: ProfileInput) => api<Profile>('/profile', 'PUT', body), 'profile', 'session', 'targets', 'day', 'trends');
+  useChange((body: ProfileInput) => api<Profile>('/profile', 'PUT', body), 'profile', 'session', 'targets', 'day', 'trends', 'shortages');
 
 export const useSetTarget = () =>
   useChange(
     ({ nutrient, ...body }: { nutrient: string; target: number | null; limit: number | null }) =>
       api(`/targets/${nutrient}`, 'PUT', body),
-    'targets', 'day', 'trends',
+    'targets', 'day', 'trends', 'shortages',
   );
 
 export const useResetTarget = () =>
-  useChange((nutrient: string) => api(`/targets/${nutrient}`, 'DELETE'), 'targets', 'day', 'trends');
+  useChange((nutrient: string) => api(`/targets/${nutrient}`, 'DELETE'), 'targets', 'day', 'trends', 'shortages');
 
 export const useAddToken = () =>
   useChange((name: string) => api<PhoneToken>('/health/tokens', 'POST', { name }), 'tokens');

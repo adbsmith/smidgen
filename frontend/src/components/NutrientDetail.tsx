@@ -1,8 +1,12 @@
+import { useHelpfulFoods } from '../api';
+import { currentMeal, today } from '../lib/dates';
 import { nutrientText, originText, round, servingText } from '../lib/format';
 import { standing, useNutrientIndex } from '../lib/nutrients';
+import { useOverlay } from '../lib/overlay';
 import type { Day, Entry } from '../types';
 import { Dialog } from './Dialog';
 import { FillRule } from './FactsLabel';
+import { HelpfulFoods, toLog } from './Helpful';
 import { ButtonLink } from './ui';
 
 const BASIS: Record<string, string> = {
@@ -64,6 +68,10 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
         {sources.map((entry) => <Source key={entry.id} entry={entry} nutrient={key} total={total} amount={amount} />)}
       </ul>
 
+      {day.day === today() && of === 'target' && state === 'below' && key !== 'energy' && (
+        <WouldHelp nutrient={key} target={target!.target!} />
+      )}
+
       {unknown.length > 0 && (
         <>
           <h3 className="rule-medium mt-6 pt-2 text-lg">No data</h3>
@@ -77,6 +85,19 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
       )}
       <ButtonLink to="/settings/targets" look="quiet" className="mt-4 -ml-4">Change targets</ButtonLink>
     </Dialog>
+  );
+}
+
+/** Foods with a lot of it, for what's left of the day */
+function WouldHelp({ nutrient, target }: { nutrient: string; target: number }) {
+  const { data } = useHelpfulFoods(nutrient);
+  const { open } = useOverlay();
+  if (!data?.length) return null;
+  return (
+    <>
+      <h3 className="rule-medium mt-6 pt-2 pb-1 text-lg">What would help</h3>
+      <HelpfulFoods foods={data.slice(0, 5)} targets={{ [nutrient]: target }} onPick={(item) => open(toLog(item, currentMeal()))} />
+    </>
   );
 }
 

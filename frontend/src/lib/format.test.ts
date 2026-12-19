@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { caloriesLeft, distanceText, parseAmount, servingText, short, toFeet, fromFeet } from './format';
+import {
+  caloriesLeft, distanceText, fromFeet, listText, nutrientInText, originText, parseAmount, servingText, short, toFeet,
+} from './format';
 
 describe('reading amounts', () => {
   it.each([
@@ -16,10 +18,10 @@ describe('writing amounts', () => {
     expect([1432.4, 48.4, 9.52, 0.824, 0].map(short)).toEqual(['1,432', '48', '9.5', '0.82', '0']);
   });
 
-  it('puts a unit in the plural only if it’s a simple one', () => {
+  it('puts what’s counted in the plural', () => {
     expect(servingText(1, 'slice')).toBe('1 slice');
     expect(servingText(2, 'slice')).toBe('2 slices');
-    expect(servingText(1.5, 'cup, chopped')).toBe('1.5 cup, chopped');
+    expect(servingText(1.5, 'cup, chopped')).toBe('1.5 cups, chopped');
   });
 
   it('keeps an amount apart from a unit that starts with a number', () => {
@@ -39,5 +41,21 @@ describe('writing amounts', () => {
     expect(fromFeet(5, 11)).toBeCloseTo(180.34);
     expect(distanceText(5000, 'us')).toBe('3.1 mi');
     expect(distanceText(5000, 'metric')).toBe('5 km');
+  });
+});
+
+describe('writing about nutrients', () => {
+  it('says where an amount came from', () => {
+    expect(originText(55, 50, 'µg')).toBe('5 µg from food, 50 µg from supplements');
+    expect(originText(50, 50, 'µg')).toBe('All from supplements');
+  });
+
+  it('fits names into a sentence', () => {
+    expect(['Vitamin A', 'Folate (B9)', 'ALA (plant omega-3)', 'EPA and DHA (fish omega-3)', 'Iron'].map(nutrientInText))
+      .toEqual(['vitamin A', 'folate', 'omega-3 (ALA)', 'omega-3 (EPA and DHA)', 'iron']);
+    expect(listText(['iron'])).toBe('iron');
+    expect(listText(['iron', 'zinc'])).toBe('iron and zinc');
+    expect(listText(['iron', 'zinc', 'fiber'], ',', 'or')).toBe('iron, zinc, or fiber');
+    expect(listText(['iron, 5%', 'zinc, 6%'], ';')).toBe('iron, 5%; and zinc, 6%');
   });
 });

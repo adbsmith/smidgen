@@ -20,6 +20,7 @@ import { Phone } from './pages/settings/Phone';
 import { ProfileSettings } from './pages/settings/Profile';
 import { Settings } from './pages/settings/Settings';
 import { Targets } from './pages/settings/Targets';
+import { Shortages } from './pages/Shortages';
 import { SetUp, SignIn } from './pages/SignIn';
 import { Trends } from './pages/Trends';
 import { Welcome } from './pages/Welcome';
@@ -83,6 +84,7 @@ export const routes: RouteObject[] = [
       { path: '/foods/new', element: <FoodEditor key="new" /> },
       { path: '/foods/:id/edit', element: <FoodEditor /> },
       { path: '/trends', element: <Trends /> },
+      { path: '/trends/short', element: <Shortages /> },
       { path: '/settings', element: <Settings /> },
       { path: '/settings/profile', element: <ProfileSettings /> },
       { path: '/settings/targets', element: <Targets /> },

@@ -34,7 +34,7 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.orm import Session
 
 from .. import __version__, db
-from ..foods import bring_up_to_date
+from ..foods import bring_up_to_date, find_unit
 from ..models import AppState, Food, Serving
 from ..nutrients import EPA_AND_DHA, NUTRIENTS, OMEGA_3, OMEGA_6, clean, convert_mass
 from ..search import COMMON_FOODS, normalize, rank_foods, words
@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 DATA = Path(__file__).parent.parent / "data"
 BUNDLE = DATA / "usda_foods.json.gz"
 ALIASES = DATA / "food_aliases.json"
+HELPFUL_FOODS = DATA / "helpful_foods.json"
 
 BASE_URL = "https://fdc.nal.usda.gov/fdc-datasets/"
 DOWNLOADS = (
@@ -483,7 +484,7 @@ def ensure_loaded_in_background() -> threading.Thread:
 
 
 def find_problems(session: Session) -> list[str]:
-    """What's missing from the USDA foods: a whole dataset, or the food an everyday name leads to."""
+    """What's missing from the USDA foods: a whole dataset, or a food that the app counts on."""
     refs = set(session.scalars(select(Food.source_ref).where(Food.source == "usda", Food.hidden.is_(False))))
     counts = Counter(ref.split(":")[0] for ref in refs)
     problems = [f"There are no foods from {name}" for name, key in DATASETS.items() if not counts[key]]
@@ -497,6 +498,11 @@ def find_problems(session: Session) -> list[str]:
                 problems.append(f"“{name}” leads to {ref}, which isn't there. Search finds: " + (
                     "; ".join(f"{food.name} ({food.source_ref})" for food in instead) or "nothing"
                 ))
+    for item in json.loads(HELPFUL_FOODS.read_text()):
+        food = session.scalar(select(Food).where(Food.source_ref == item["ref"], Food.hidden.is_(False)))
+        if food is None or not find_unit(food, item["unit"]):
+            what = f"has no {item['unit']}, but {', '.join(s.label for s in food.servings)}" if food else "isn't there"
+            problems.append(f"“{item['name']}” is suggested as {item['ref']}, which {what}")
     return problems
 
 
