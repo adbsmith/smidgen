@@ -56,3 +56,4 @@ jobs:
               each = next((u["grams"] for u in f["units"] if u["label"] == r["unit"]), 0) if f else 0
               print("D", "?" if r["check"] else " ", f"{r['text'][:34]:34} {float(grams):4.0f}g  {r['amount']:g} {r['unit'][:26]:26} {each * r['amount']:5.0f}g {(f['calories'] or 0) * each * r['amount'] / 100 if f else 0:5.0f} kcal  {f['name'][:78] if f else '-'}")
           PY
+# again

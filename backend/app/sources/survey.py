@@ -28,12 +28,14 @@ _VAGUE = re.compile(r"\b(?:any|all|NFS|NS|excluding|including|homemade|home reci
 def read_foods(file: IO[bytes]) -> Iterator[dict[str, Any]]:
     """The foods, with "amounts" of nutrients by USDA's numbers."""
     names = set()
+    decoder = json.JSONDecoder()
     for line in io.TextIOWrapper(file, "utf-8-sig"):
         # Each food has a line of its own. All of them at once would take up half a gigabyte of memory.
-        text = line.strip().rstrip(",")
-        if not (text.startswith("{") and text.endswith("}")):
+        try:
+            food = _food(decoder.raw_decode(line.strip())[0])
+        except (ValueError, LookupError, TypeError):
+            # The start of the list. Its end comes after the last food, on the same line.
             continue
-        food = _food(json.loads(text))
         if food and food["name"].lower() not in names:
             names.add(food["name"].lower())
             yield food

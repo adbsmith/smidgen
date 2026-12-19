@@ -222,7 +222,7 @@ def make_survey_zip(path, foods=SURVEY_FOODS):
         ],
     }) for code, name, category, calories, portions, names in foods]
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("surveyDownload.json", '{"SurveyFoods": [\n' + ",\n".join(items) + "\n]}")
+        archive.writestr("surveyDownload.json", '{"SurveyFoods": [\n' + ",\n".join(items) + "]}\n")
     return path
 
 
