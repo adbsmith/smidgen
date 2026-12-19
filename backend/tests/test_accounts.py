@@ -181,8 +181,8 @@ def test_targets_set_by_hand(client):
     assert (iron()["target"], iron()["basis"]) == (8, "rda")
     assert client.put("/api/targets/iron", json={"target": 15}).status_code == 204
     assert iron() | {"note": None} == {
-        "nutrient": "iron", "target": 15, "limit": None, "basis": "custom", "note": None,
-        "calculated": {"target": 8, "limit": 45},
+        "nutrient": "iron", "target": 15, "limit": None, "supplement_limit": None, "basis": "custom", "note": None,
+        "calculated": {"target": 8, "limit": 45, "supplement_limit": None},
     }
     assert client.delete("/api/targets/iron").status_code == 204
     assert iron()["target"] == 8

@@ -56,10 +56,17 @@ describe('a food typed in from its label', () => {
 });
 
 it('reads percentages of the Daily Value', () => {
-  expect(parseNutrient('25%', { daily_value: 1300 })).toBe(325);
-  expect(parseNutrient('25 %', { daily_value: 1300 })).toBe(325);
-  expect(parseNutrient('25%', { daily_value: null })).toBeNull();
-  expect(parseNutrient('12', { daily_value: null })).toBe(12);
+  expect(parseNutrient('25%', { key: 'calcium', daily_value: 1300 })).toBe(325);
+  expect(parseNutrient('25 %', { key: 'calcium', daily_value: 1300 })).toBe(325);
+  expect(parseNutrient('25%', { key: 'omega_3', daily_value: null })).toBeNull();
+  expect(parseNutrient('12', { key: 'omega_3', daily_value: null })).toBe(12);
+});
+
+it('reads the units that vitamin bottles still have', () => {
+  expect(parseNutrient('2,000 IU', { key: 'vitamin_d', daily_value: 20 })).toBe(50);
+  expect(parseNutrient('5000iu', { key: 'vitamin_a', daily_value: 900 })).toBe(1500);
+  // How much this comes to depends on what it's made of
+  expect(parseNutrient('400 IU', { key: 'vitamin_e', daily_value: 15 })).toBeNull();
 });
 
 it('notices calories that don’t fit the rest', () => {

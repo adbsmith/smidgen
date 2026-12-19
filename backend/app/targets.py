@@ -32,7 +32,7 @@ _RECOMMENDED: dict[str, tuple[str, tuple[float, ...]]] = {
     # nutrient: (kind, one amount per column, in the nutrient's unit)
     "water":            ("ai",  (3300, 3700, 3700, 3700, 3700,  2300, 2700, 2700, 2700, 2700,  3000, 3000,  3800, 3800)),
     "fiber":            ("ai",  (38, 38, 38, 30, 30,            26, 25, 25, 21, 21,            28, 28,      29, 29)),
-    "omega_3":          ("ai",  (1.6, 1.6, 1.6, 1.6, 1.6,       1.1, 1.1, 1.1, 1.1, 1.1,       1.4, 1.4,    1.3, 1.3)),
+    "ala":              ("ai",  (1.6, 1.6, 1.6, 1.6, 1.6,       1.1, 1.1, 1.1, 1.1, 1.1,       1.4, 1.4,    1.3, 1.3)),
     "omega_6":          ("ai",  (16, 17, 17, 14, 14,            11, 12, 12, 11, 11,            13, 13,      13, 13)),
 
     "vitamin_a":        ("rda", (900, 900, 900, 900, 900,       700, 700, 700, 700, 700,       770, 770,    1300, 1300)),
@@ -65,9 +65,8 @@ _RECOMMENDED: dict[str, tuple[str, tuple[float, ...]]] = {
 }
 
 # Tolerable Upper Intake Levels that count everything you eat. Sodium's is the
-# Chronic Disease Risk Reduction intake. Upper levels that only count
-# supplements or fortified foods are in _NOTES instead: the app can't tell
-# those apart in a day's total, so a warning would often be wrong.
+# Chronic Disease Risk Reduction intake. Vitamin A's is in _NOTES instead: it
+# doesn't count the kind in plants, which the app can't tell apart.
 _UPPER: dict[str, tuple[float, ...]] = {
     "vitamin_b6":       (80, 100, 100, 100, 100,                80, 100, 100, 100, 100,        100, 100,    100, 100),
     "choline":          (3000, 3500, 3500, 3500, 3500,          3000, 3500, 3500, 3500, 3500,  3500, 3500,  3500, 3500),
@@ -85,6 +84,17 @@ _UPPER: dict[str, tuple[float, ...]] = {
     "zinc":             (34, 40, 40, 40, 40,                    34, 40, 40, 40, 40,            40, 40,      40, 40),
 }
 
+# Upper levels that don't count what's naturally in food. Some count fortified
+# foods as well, but nothing says how much of a food's vitamins was added.
+# Folate's is for folic acid, 1,000 µg of which are 1,700 µg the way labels
+# and the app count folate.
+_UPPER_SUPPLEMENTS: dict[str, tuple[float, ...]] = {
+    "vitamin_e":        (800, 1000, 1000, 1000, 1000,           800, 1000, 1000, 1000, 1000,  1000, 1000,  1000, 1000),
+    "niacin":           (30, 35, 35, 35, 35,                    30, 35, 35, 35, 35,            35, 35,      35, 35),
+    "folate":           (1360, 1700, 1700, 1700, 1700,          1360, 1700, 1700, 1700, 1700,  1700, 1700,  1700, 1700),
+    "magnesium":        (350, 350, 350, 350, 350,               350, 350, 350, 350, 350,       350, 350,    350, 350),
+}
+
 # fmt: on
 
 # Essential amino acids for adults, in mg per kg of body weight per day. From
@@ -98,13 +108,13 @@ _AMINO_ACIDS = {
 _NOTES = {
     "vitamin_a": "The upper limit (3,000 µg) only counts vitamin A from animal foods and supplements, "
                  "so it isn't shown here.",
-    "vitamin_e": "The upper limit (1,000 mg) only counts supplements and fortified foods, so it isn't shown here.",
-    "niacin": "The upper limit (35 mg) only counts supplements and fortified foods, so it isn't shown here.",
-    "folate": "The upper limit (1,000 µg) only counts folic acid from supplements and fortified foods, "
-              "so it isn't shown here.",
-    "magnesium": "The upper limit (350 mg) only counts supplements and medicines, so it isn't shown here.",
+    "vitamin_e": "The limit doesn't count what's naturally in food.",
+    "niacin": "The limit doesn't count what's naturally in food.",
+    "folate": "The limit is for folic acid, the kind that's added to supplements and fortified foods.",
+    "magnesium": "The limit doesn't count what's in food, but medicines such as antacids and laxatives do count.",
     "water": "This counts all water, including the water in food.",
-    "omega_3": "The target is for ALA, the omega-3 fat found in plants.",
+    "omega_3": "This adds up every kind. The recommended amount only counts ALA, the kind in plants.",
+    "epa_dha": "These are in fish and other seafood. The body makes some from ALA, but only very small amounts.",
     "omega_6": "The target is for linoleic acid, the main omega-6 fat.",
     "saturated_fat": "The limit is 10% of your calories.",
     "added_sugars": "The limit is 10% of your calories.",
@@ -161,6 +171,7 @@ class Target:
     nutrient: str
     target: Optional[float] = None       # aim for at least this
     limit: Optional[float] = None        # stay under this
+    supplement_limit: Optional[float] = None  # stay under this with supplements alone
     basis: str = "none"                  # rda, ai, calories, weight, guideline, daily_value, custom
     note: Optional[str] = None
 
@@ -288,8 +299,11 @@ def calculate_targets(
         for t in _macro_targets(calories, profile.macros or DEFAULT_MACROS) + _limits_from_calories(calories):
             targets[t.nutrient] = t
         for key, (basis, amounts) in _RECOMMENDED.items():
-            upper = _UPPER.get(key)
-            targets[key] = Target(key, target=amounts[index], limit=upper[index] if upper else None, basis=basis)
+            upper, from_supplements = _UPPER.get(key), _UPPER_SUPPLEMENTS.get(key)
+            targets[key] = Target(
+                key, target=amounts[index], limit=upper[index] if upper else None,
+                supplement_limit=from_supplements[index] if from_supplements else None, basis=basis,
+            )
         targets["sodium"] = Target("sodium", limit=_UPPER["sodium"][index], basis="guideline")
         if column[0] in "mf" and not column.endswith("14"):
             for key, mg_per_kg in _AMINO_ACIDS.items():

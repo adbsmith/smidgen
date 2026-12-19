@@ -6,7 +6,7 @@ import httpx2
 import pytest
 from sqlalchemy import select
 
-from app.models import Food
+from app.models import DiaryEntry, Food
 from app.sources import usda
 
 from .conftest import FOUNDATION_FOODS, SR_FOODS, make_survey_zip, make_usda_zip
@@ -51,6 +51,13 @@ def test_omega_3_adds_up_the_most_specific_fats(by_name):
     assert by_name["Fish, salmon, Atlantic, farmed, raw"]["nutrients"]["omega_3"] == pytest.approx(2.114)
     # Only the broader measurement is there
     assert by_name["Oil, olive, salad or cooking"]["nutrients"]["omega_3"] == pytest.approx(0.761)
+
+
+def test_the_kinds_of_omega_3_are_apart(by_name):
+    salmon = by_name["Fish, salmon, Atlantic, farmed, raw"]["nutrients"]
+    assert (salmon["ala"], salmon["epa_dha"]) == (0.148, 1966), "in g and mg"
+    oil = by_name["Oil, olive, salad or cooking"]["nutrients"]
+    assert oil["ala"] == 0.761 and "epa_dha" not in oil, "nobody measured it, which isn't the same as none"
 
 
 @pytest.mark.parametrize("name, servings", [
@@ -261,6 +268,42 @@ def test_an_update_adds_the_foods_that_came_with_it(session, usda_site, files, m
     session.expire_all()
     assert count_foods(session, "survey")
     assert session.scalar(select(Food.id).where(Food.source_ref == "sr:9040")) == banana
+
+
+def test_an_update_adds_nutrients_to_what_is_already_logged(client, session, usda_site, files, monkeypatch):
+    sr, foundation, _, survey = files
+    usda_site |= {name: [(200, file)] for name, file in zip(usda.DOWNLOADS, (sr, foundation, survey), strict=True)}
+    real = usda.to_nutrients
+    with monkeypatch.context() as earlier:
+        # As it was when the app only knew the total
+        earlier.setattr(usda, "EDITION", 1)
+        earlier.setattr(usda, "to_nutrients", lambda amounts: {
+            key: amount for key, amount in real(amounts).items() if key not in ("ala", "epa_dha")
+        })
+        usda.ensure_loaded()
+    salmon = session.scalar(select(Food.id).where(Food.source_ref == "sr:15236"))
+    recipe = client.post("/api/recipes", json={
+        "name": "Salmon for two", "servings": 2, "ingredients": [{"food_id": salmon, "amount": 300, "unit": "g"}],
+    }).json()
+    day = "/api/diary/2026-12-18"
+    client.post(f"{day}/entries", json={"meal": "lunch", "food_id": salmon, "amount": 200, "unit": "g"})
+    client.post(f"{day}/entries", json={"meal": "dinner", "food_id": recipe["id"], "amount": 1, "unit": "serving"})
+    client.post(f"{day}/quick-entries", json={"meal": "snacks", "nutrients": {"energy": 100}})
+    before = client.get(day).json()["totals"]
+    logged = dict(session.execute(select(DiaryEntry.id, DiaryEntry.updated_at)).all())
+    assert before["omega_3"] == pytest.approx(7.399) and "ala" not in before
+
+    usda.ensure_loaded()
+    after = client.get(day).json()["totals"]
+    assert (after["ala"], after["epa_dha"]) == (pytest.approx(0.518), pytest.approx(6881))
+    assert {key: after[key] for key in before} == before, "nothing else changes"
+    session.expire_all()
+    assert dict(session.execute(select(DiaryEntry.id, DiaryEntry.updated_at)).all()) == logged, (
+        "or everything would go to Apple Health again"
+    )
+    # Once is enough
+    usda_site.clear()
+    usda.ensure_loaded()
 
 
 def test_a_release_that_was_taken_down_does_not_take_foods_away(session, usda_site, files, monkeypatch):

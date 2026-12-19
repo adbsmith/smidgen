@@ -34,8 +34,9 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.orm import Session
 
 from .. import __version__, db
+from ..foods import bring_up_to_date
 from ..models import AppState, Food, Serving
-from ..nutrients import NUTRIENTS, OMEGA_3, OMEGA_6, clean
+from ..nutrients import EPA_AND_DHA, NUTRIENTS, OMEGA_3, OMEGA_6, clean, convert_mass
 from ..search import COMMON_FOODS, normalize, rank_foods, words
 from . import survey
 
@@ -52,6 +53,9 @@ DOWNLOADS = (
     # As CSV, this one is 200 MB, with most of FoodData Central's other files in it
     "FoodData_Central_survey_food_json_2024-10-31.zip",
 )
+
+# Goes up when the app starts to read more from the same files. Servers that have them then load them again.
+EDITION = 2
 
 DATASETS = {"sr_legacy_food": "sr", "foundation_food": "foundation", "survey_fndds_food": "survey"}
 # The files that link each food to its NDB number, which stays the same from
@@ -108,6 +112,8 @@ def to_nutrients(amounts: dict[str, float]) -> dict[str, float]:
         # Only with the main acid (ALA or linoleic), or the total would be far too low
         if first(acids[0]) is not None:
             result[key] = sum(first(numbers) or 0 for numbers in acids)
+    if all(number in amounts for number in EPA_AND_DHA):
+        result["epa_dha"] = convert_mass(sum(amounts[number] for number in EPA_AND_DHA), "g", "mg")
     return clean(result)
 
 
@@ -358,7 +364,8 @@ def load_foods(session: Session, foods: list[dict[str, Any]], version: str) -> i
     Add or update USDA foods, and hide ones that are no longer in the data.
 
     Foods keep their database ID, so recipes and diaries that use them stay
-    linked, and diaries keep the amounts they were logged with.
+    linked. Diaries keep the amounts they were logged with, and only get what
+    the app didn't read from USDA's files before.
     """
     aliases = _aliases()
     existing = dict(session.execute(select(Food.source_ref, Food.id).where(Food.source == "usda")).all())
@@ -405,8 +412,10 @@ def load_foods(session: Session, foods: list[dict[str, Any]], version: str) -> i
     ]
     if servings:
         session.execute(insert(Serving), servings)
+    session.expire_all()
+    bring_up_to_date(session)
 
-    set_state(session, "usda_foods", {"status": "ready", "version": version, "count": len(foods)})
+    set_state(session, "usda_foods", {"status": "ready", "version": version, "edition": EDITION, "count": len(foods)})
     session.commit()
     return len(foods)
 
@@ -427,19 +436,24 @@ def foods_state(session: Session) -> dict[str, Any]:
 
 def ensure_loaded() -> None:
     """Load the foods if this database doesn't have them, or has others than this version of the app uses."""
+    def has(version: str) -> bool:
+        return (state.get("status"), state.get("version"), state.get("edition", 1)) == ("ready", version, EDITION)
+
     with db.SessionLocal() as session:
         state = foods_state(session)
         try:
             if BUNDLE.exists():
                 bundle = read_bundle()
-                if state.get("status") == "ready" and state.get("version") == bundle["version"]:
+                if has(bundle["version"]):
                     return
                 foods, version = bundle["foods"], bundle["version"]
             else:
                 if state.get("status") != "ready":
                     set_state(session, "usda_foods", {"status": "loading"})
                     session.commit()
-                elif state.get("by_hand") or state["version"] == version_of(DOWNLOADS):
+                elif has(version_of(DOWNLOADS)) or state.get("by_hand"):
+                    if state.get("edition", 1) < EDITION:
+                        logger.info("This version reads more from the USDA's files. Load yours again to have it.")
                     return
                 logger.info("Downloading the USDA food data")
                 with tempfile.TemporaryDirectory() as folder:

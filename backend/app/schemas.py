@@ -11,7 +11,7 @@ ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2
 Username = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 Amount = Annotated[float, Field(gt=0, le=100_000)]
 Grams = Annotated[float, Field(gt=0, le=1_000_000)]
-Meal = Literal["breakfast", "lunch", "dinner", "snacks"]
+Meal = Literal["breakfast", "lunch", "dinner", "snacks", "supplements"]
 
 
 class Body(BaseModel):
@@ -100,6 +100,7 @@ class FoodIn(Body):
     barcode: Optional[str] = Field(None, max_length=20)
     # "serving" is for foods nobody knows the weight of
     base_unit: Literal["g", "ml", "serving"] = "g"
+    supplement: bool = False
     # Per 100 of the base unit
     nutrients: dict[str, float]
     servings: list[ServingIn] = Field(default_factory=list, max_length=30)
@@ -220,6 +221,8 @@ class DeletedEntry(Body):
 class CopyMeals(Body):
     from_day: date
     meal: Optional[Meal] = None
+    # Leave out what's on the new day already
+    only_missing: bool = False
 
 
 # --- Phones ---

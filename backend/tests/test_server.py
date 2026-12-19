@@ -77,7 +77,7 @@ def test_nutrient_list(anonymous):
     for nutrient in NUTRIENTS:
         assert nutrient.group in dict(GROUPS)
         assert nutrient.parent is None or BY_KEY[nutrient.parent].group == nutrient.group
-        assert nutrient.usda or nutrient.key in ("omega_3", "omega_6")
+        assert nutrient.usda or nutrient.key in ("omega_3", "epa_dha", "omega_6")
 
 
 def test_migrations_match_the_models():

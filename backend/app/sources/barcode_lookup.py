@@ -97,6 +97,9 @@ def off_nutrients(product: dict[str, Any]) -> dict[str, float]:
         result["sodium"] = salt / 2.5 * 1000
     if "folate" not in result and (folates := per_100("folates")) is not None:
         result["folate"] = folates * 1e6
+    fish = [per_100("eicosapentaenoic-acid"), per_100("docosahexaenoic-acid")]
+    if None not in fish:
+        result["epa_dha"] = sum(fish) * 1000
     # Given as a percentage by volume
     if "alcohol" in result:
         result["alcohol"] *= ALCOHOL_DENSITY

@@ -56,6 +56,9 @@ NUTRIENTS: list[Nutrient] = [
     Nutrient("polyunsaturated_fat", "Polyunsaturated fat", "g", "fats", ("646",), "polyunsaturated-fat", None, "fat"),
     # Added up from individual fatty acids; see OMEGA_3 and OMEGA_6
     Nutrient("omega_3", "Omega-3", "g", "fats", (), "omega-3-fat", None, "polyunsaturated_fat"),
+    # Its two kinds, because the recommended amount only counts the first. Fish oil comes in mg.
+    Nutrient("ala", "ALA (plant omega-3)", "g", "fats", ("851", "619"), "alpha-linolenic-acid", None, "omega_3"),
+    Nutrient("epa_dha", "EPA and DHA (fish omega-3)", "mg", "fats", (), None, None, "omega_3"),
     Nutrient("omega_6", "Omega-6", "g", "fats", (), "omega-6-fat", None, "polyunsaturated_fat"),
     Nutrient("cholesterol", "Cholesterol", "mg", "fats", ("601",), "cholesterol", 300),
 
@@ -124,6 +127,7 @@ OMEGA_6: tuple[tuple[str, ...], ...] = (
     ("672",),        # 20:2 n-6
     ("853",),        # 20:3 n-6
 )
+EPA_AND_DHA = ("629", "621")
 
 GRAMS_PER_UNIT = {"g": 1.0, "mg": 1e-3, "µg": 1e-6}
 

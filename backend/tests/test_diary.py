@@ -30,9 +30,9 @@ def test_totals_say_what_they_are_missing(client, log):
 
 def test_every_day_has_targets_and_meals(client):
     today = day(client)
-    assert list(today["meals"]) == ["breakfast", "lunch", "dinner", "snacks"]
+    assert list(today["meals"]) == ["breakfast", "lunch", "dinner", "snacks", "supplements"]
     assert today["targets"]["energy"]["target"] == 2000
-    assert today["totals"] == {}
+    assert (today["totals"], today["supplements"], today["missing"], today["usual_supplements"]) == ({}, {}, {}, None)
     assert today["activity"] == {"steps": None, "active_kcal": None, "weight_kg": None, "workouts": []}
 
 
@@ -128,7 +128,8 @@ def test_trends_only_average_days_with_food(client, log):
     assert result["days_logged"] == 2
     assert result["averages"]["energy"] == pytest.approx(178)
     assert [d["nutrients"].get("energy") for d in result["days"]] == [None, None, 89, None, 267, None, None]
-    assert result["incomplete"] == []
+    assert not {"energy", "potassium"} & set(result["incomplete"])
+    assert "iron" in result["incomplete"], "none of the food says anything about iron"
     assert client.get("/api/trends", params={"start": "2026-01-01", "end": "2027-12-18"}).status_code == 422
     assert client.get("/api/trends", params={"start": "2026-12-18", "end": "2026-12-01"}).status_code == 422
 
@@ -139,6 +140,84 @@ def test_trends_say_which_averages_are_missing_something(client, log):
     result = client.get("/api/trends", params={"start": "2026-12-18", "end": "2026-12-18"}).json()
     assert "energy" not in result["incomplete"]
     assert "potassium" in result["incomplete"], "the quick entry says nothing about potassium"
+
+
+# --- Supplements ---
+
+@pytest.fixture
+def take(client):
+    """Logs a supplement, and returns the entry."""
+    foods = {}
+
+    def add(name, day="2026-12-18", amount=1, **nutrients):
+        if name not in foods:
+            foods[name] = client.post("/api/foods", json={
+                "name": name, "base_unit": "serving", "supplement": True, "servings": [{"label": "pill", "grams": 1}],
+                "nutrients": {"energy": 0, **{key: value * 100 for key, value in nutrients.items()}},
+            }).json()["id"]
+        return client.post(f"/api/diary/{day}/entries", json={
+            "food_id": foods[name], "amount": amount, "unit": "pill", "meal": "supplements",
+        }).json()
+
+    return add
+
+
+def test_supplements_count_but_can_be_told_apart(client, log, take):
+    banana = log("Bananas", 100, "g")
+    pill = take("Vitamin C", amount=2, vitamin_c=250)
+    today = day(client)
+    assert today["meals"]["supplements"] == [pill]
+    assert today["totals"]["vitamin_c"] == pytest.approx(508.7)
+    assert today["supplements"] == {"vitamin_c": 500}, "nothing about its 0 calories"
+    # The pill has no potassium, rather than no data for it
+    assert "potassium" not in today["missing"] and today["missing"]["iron"] == [banana["id"]]
+
+
+def test_taking_the_usual_supplements(client, take):
+    for name in ("Vitamin C", "Magnesium", "Fish oil"):
+        take(name, day="2026-12-15", magnesium=100)
+    assert day(client)["usual_supplements"] == {"day": "2026-12-15", "names": ["Vitamin C", "Magnesium", "Fish oil"]}
+
+    take("Magnesium")
+    assert day(client)["usual_supplements"]["names"] == ["Vitamin C", "Fish oil"]
+    copy = {"from_day": "2026-12-15", "meal": "supplements", "only_missing": True}
+    assert client.post("/api/diary/2026-12-18/copy", json=copy).json() == {"copied": 2}
+    today = day(client)
+    assert [e["name"] for e in today["meals"]["supplements"]] == ["Magnesium", "Vitamin C", "Fish oil"]
+    assert today["usual_supplements"] is None
+    assert day(client, "2027-02-18")["usual_supplements"] is None, "someone who stopped taking them isn't reminded"
+
+
+def test_supplements_stay_out_of_what_was_eaten_lately(client, log, take):
+    log("Bananas", 1, "g", meal="snacks")
+    take("Vitamin C", vitamin_c=250)
+
+    def recent(meal):
+        return [food["name"] for food in client.get("/api/foods/recent", params={"meal": meal}).json()]
+
+    assert recent("supplements") == ["Vitamin C"]
+    assert recent("breakfast") == ["Bananas, raw"]
+
+
+def test_supplements_in_a_meal_go_to_their_own_section(client, foods, take):
+    pill = take("Vitamin C", day="2026-12-01", vitamin_c=250)
+    meal = [{"food_id": foods("Bananas"), "amount": 1, "unit": "g"}, {"food_id": pill["food_id"], "amount": 1, "unit": "pill"}]
+    entries = client.post("/api/diary/2026-12-18/meal", json={"meal": "breakfast", "foods": meal}).json()
+    assert [entry["meal"] for entry in entries] == ["breakfast", "supplements"]
+
+
+def test_averages_tell_supplements_apart(client, log, take):
+    log("Bananas", 100, "g", day="2026-12-16")
+    take("Vitamin C", day="2026-12-16", vitamin_c=250)
+    log("Bananas", 100, "g", day="2026-12-17")
+    # A day with nothing but a pill on it is one that someone didn't log
+    take("Vitamin C", day="2026-12-18", vitamin_c=250)
+    result = client.get("/api/trends", params={"start": "2026-12-16", "end": "2026-12-18"}).json()
+    assert result["days_logged"] == 2 and [d["logged"] for d in result["days"]] == [True, True, False]
+    assert result["averages"]["vitamin_c"] == pytest.approx(133.7)
+    assert result["supplements"]["vitamin_c"] == 125
+    assert [d["supplements"].get("energy") for d in result["days"]] == [0, 0, None]
+    assert "potassium" not in result["incomplete"], "the pill has none, rather than no data"
 
 
 def test_downloading_the_diary(client, log, foods):

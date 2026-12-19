@@ -8,6 +8,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base, utcnow
 
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
+# These have a section of their own in the diary, so that it can tell what came from food
+SUPPLEMENTS = "supplements"
+SECTIONS = (*MEALS, SUPPLEMENTS)
 
 
 class User(Base):
@@ -110,6 +113,8 @@ class Food(Base):
     # Recipes only: nutrients that some ingredients have no data for, so the
     # amount is at least this much
     incomplete: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # A vitamin pill or a powder, say, which goes under Supplements in the diary
+    supplement: Mapped[bool] = mapped_column(default=False)
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     hidden: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -195,6 +200,7 @@ class DiaryEntry(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     day: Mapped[date]
+    # One of SECTIONS
     meal: Mapped[str]
     position: Mapped[int] = mapped_column(default=0)
     food_id: Mapped[Optional[int]] = mapped_column(ForeignKey("foods.id", ondelete="SET NULL"), index=True)

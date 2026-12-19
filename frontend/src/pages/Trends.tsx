@@ -7,7 +7,7 @@ import { FactsLabel } from '../components/FactsLabel';
 import { ButtonLink, Choices, Empty, ErrorNote, Loading, PageHeader, cx } from '../components/ui';
 import { averageOf, rangeEnding, toPoints } from '../lib/chart';
 import { today } from '../lib/dates';
-import { bodyWeightText, count, nutrientText, round, toPounds } from '../lib/format';
+import { bodyWeightText, count, nutrientText, originText, round, toPounds } from '../lib/format';
 import { LABEL_SECTIONS, useNutrientIndex } from '../lib/nutrients';
 
 const RANGES = [
@@ -84,10 +84,13 @@ export function Trends() {
                       </select>
                     </label>
                     <Chart
-                      title={picked.name} kind="bars" points={toPoints(days, (day) => day.nutrients[key], 'logged')}
+                      title={picked.name} kind="bars" points={toPoints(days, (day) => day.nutrients[key], 'logged', (day) => day.supplements[key])}
                       format={(value) => nutrientText(value, picked.unit)} target={targetLine(key)}
                     >
                       {average(data.averages[key] ?? null, (value) => nutrientText(value, picked.unit))}
+                      {!!data.supplements[key] && (
+                        <p className="text-quiet">{originText(data.averages[key]!, data.supplements[key], picked.unit)}</p>
+                      )}
                     </Chart>
                   </div>
                 )}
@@ -110,7 +113,8 @@ export function Trends() {
           {data.days_logged > 0 && (
             <div className="max-lg:mt-10 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto">
               <FactsLabel
-                amounts={data.averages} targets={data.targets} incomplete={(item) => data.incomplete.includes(item)} per="Amount per average day" over
+                amounts={data.averages} supplements={data.supplements} targets={data.targets}
+                incomplete={(item) => data.incomplete.includes(item)} per="Amount per average day" over
                 serving={`Average of ${count(data.days_logged, 'day')} with food logged`}
               />
             </div>

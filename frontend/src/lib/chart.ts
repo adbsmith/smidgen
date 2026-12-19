@@ -7,6 +7,8 @@ export interface Point {
   /** Short, for under the axis */
   tick: string;
   value: number | null;
+  /** How much of it came from food, if the rest is from supplements */
+  food?: number;
   /** More for the tooltip: "5 days logged" */
   note?: string;
 }
@@ -27,7 +29,14 @@ export function niceTicks(low: number, high: number, count = 4): number[] {
  * One point for each day, or each week when there are too many days to tell
  * apart. A week's value is the average of the days that have one.
  */
-export function toPoints(days: TrendDay[], valueOf: (day: TrendDay) => number | null | undefined, noun?: string): Point[] {
+export function toPoints(
+  days: TrendDay[], valueOf: (day: TrendDay) => number | null | undefined, noun?: string,
+  supplementsOf: (day: TrendDay) => number | undefined = () => undefined,
+): Point[] {
+  const foodOf = (logged: TrendDay[]) => {
+    const supplements = averageOf(logged.filter((day) => day.logged).map((day) => supplementsOf(day) ?? 0));
+    return supplements ? averageOf(logged.map(valueOf))! - supplements : undefined;
+  };
   if (days.length <= 31) {
     return days.map((day) => ({
       label: new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).format(toDate(day.day)),
@@ -35,6 +44,7 @@ export function toPoints(days: TrendDay[], valueOf: (day: TrendDay) => number | 
         ? new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(toDate(day.day))
         : shortDay(day.day),
       value: valueOf(day) ?? null,
+      food: foodOf([day]),
     }));
   }
   const weeks: Point[] = [];
@@ -45,7 +55,8 @@ export function toPoints(days: TrendDay[], valueOf: (day: TrendDay) => number | 
     weeks.unshift({
       label: `${shortDay(week[0]!.day)} to ${shortDay(week.at(-1)!.day)}`,
       tick: shortDay(week[0]!.day),
-      value: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
+      value: averageOf(values),
+      food: foodOf(week),
       note: noun && values.length ? `Average of ${values.length} ${values.length === 1 ? 'day' : 'days'} ${noun}` : undefined,
     });
   }

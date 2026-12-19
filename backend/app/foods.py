@@ -2,7 +2,7 @@
 from typing import Any, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .models import DiaryEntry, Food, Recipe, RecipeIngredient, Serving, User
@@ -12,6 +12,10 @@ from .units import canonical, weight_units
 # An ingredient this small doesn't make a recipe's total noticeably wrong when
 # it has no data for a nutrient: the vitamins in a pinch of salt, for example
 NEGLIGIBLE_SHARE = 0.02
+
+# What the app didn't know about a food in its first versions: how much of its
+# omega-3 is ALA, and how much is EPA and DHA
+ADDED_LATER = ("ala", "epa_dha")
 
 
 def get_food(db: Session, food_id: int) -> Food:
@@ -77,6 +81,7 @@ def describe(food: Food, user: Optional[User] = None, detail: bool = True) -> di
         "calories": food.nutrients.get("energy"),
         "units": unit_options(food),
         "hidden": food.hidden,
+        "supplement": food.supplement,
     }
     if detail:
         result |= {
@@ -153,6 +158,25 @@ def update_recipes_using(db: Session, food_id: int) -> None:
     db.flush()
 
 
+def update_all_recipes(db: Session) -> None:
+    """Work out every recipe again, after a change to many foods at once."""
+    done: set[int] = set()
+
+    def visit(recipe: Recipe) -> None:
+        if recipe.food_id in done:
+            return
+        done.add(recipe.food_id)
+        for ingredient in recipe.ingredients:
+            # The ones it's made with go first
+            if ingredient.food.recipe:
+                visit(ingredient.food.recipe)
+        work_out_recipe(recipe)
+
+    for recipe in db.scalars(select(Recipe)):
+        visit(recipe)
+    db.flush()
+
+
 def contains(db: Session, recipe_id: int, food_id: int) -> bool:
     """Whether a recipe is, or is made with, a certain food."""
     waiting, seen = [recipe_id], set()
@@ -196,3 +220,31 @@ def update_past_entries(db: Session, food: Food) -> int:
         entry.nutrients = scale(food.nutrients, entry.grams / 100)
         entry.incomplete = food.incomplete
     return len(entries)
+
+
+def bring_up_to_date(db: Session) -> None:
+    """
+    Pass on what's new in the USDA foods to recipes, and to what's already logged.
+
+    Diaries only get nutrients that the app didn't know about at the time. What
+    they were logged with stays the same.
+    """
+    update_all_recipes(db)
+    changes = []
+    for entry, food in db.execute(select(DiaryEntry, Food).join(Food, Food.id == DiaryEntry.food_id)):
+        new = [key for key in ADDED_LATER if key in food.nutrients and key not in entry.nutrients]
+        if not new:
+            continue
+        share = entry.grams / 100
+        if entry.nutrients.get("omega_3") and food.nutrients.get("omega_3"):
+            # Divided the way the food's is, in case that has been corrected since
+            share = entry.nutrients["omega_3"] / food.nutrients["omega_3"]
+        changes.append({
+            "id": entry.id,
+            "nutrients": entry.nutrients | clean({key: food.nutrients[key] * share for key in new}),
+            "incomplete": sorted({*entry.incomplete, *(key for key in new if key in food.incomplete)}),
+            # Apple Health has no place for these, so nothing has to be sent there again
+            "updated_at": entry.updated_at,
+        })
+    if changes:
+        db.execute(update(DiaryEntry), changes)

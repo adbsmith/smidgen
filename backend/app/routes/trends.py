@@ -1,7 +1,10 @@
 """Totals over time, and downloads of the diary."""
 import csv
 import io
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, timedelta
+from itertools import groupby
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import DiaryEntry, HealthSample, User
-from ..nutrients import NUTRIENTS
+from ..models import SUPPLEMENTS, DiaryEntry, HealthSample, User
+from ..nutrients import BY_KEY, NUTRIENTS
 from ..profiles import daily_totals, targets_for
 from ..security import current_user
 
@@ -20,21 +23,39 @@ router = APIRouter(prefix="/api", tags=["trends"])
 MAX_DAYS = 366
 
 
-def totals_by_day(db: Session, user: User, start: date, end: date) -> tuple[dict[date, dict[str, float]], set[str]]:
+@dataclass
+class DayTotals:
+    nutrients: dict[str, float]
+    # How much of them came from supplements
+    supplements: dict[str, float]
+    has_food: bool = False
+
+
+def add_up(parts: Iterable[dict[str, float]]) -> dict[str, float]:
+    totals: dict[str, float] = {}
+    for part in parts:
+        for key, amount in part.items():
+            totals[key] = totals.get(key, 0) + amount
+    return totals
+
+
+def totals_by_day(db: Session, user: User, start: date, end: date) -> tuple[dict[date, DayTotals], set[str]]:
     """Each day's totals, and the nutrients that some of the foods have no data for."""
     rows = db.execute(
-        select(DiaryEntry.day, DiaryEntry.nutrients, DiaryEntry.incomplete)
+        select(DiaryEntry.day, DiaryEntry.meal, DiaryEntry.nutrients, DiaryEntry.incomplete)
         .where(DiaryEntry.user_id == user.id, DiaryEntry.day.between(start, end)).order_by(DiaryEntry.day)
     ).all()
-    days: dict[date, dict[str, float]] = {}
-    for day, nutrients, _ in rows:
-        totals = days.setdefault(day, {})
-        for key, amount in nutrients.items():
-            totals[key] = totals.get(key, 0) + amount
-    logged = {key for totals in days.values() for key in totals}
+    days = {}
     incomplete: set[str] = set()
-    for _, nutrients, unsure in rows:
-        incomplete |= (logged - nutrients.keys()) | (logged & set(unsure))
+    for day, entries in groupby(rows, key=lambda row: row.day):
+        logged = list(entries)
+        foods = [entry for entry in logged if entry.meal != SUPPLEMENTS]
+        days[day] = DayTotals(
+            add_up(entry.nutrients for entry in logged),
+            add_up(entry.nutrients for entry in logged if entry.meal == SUPPLEMENTS), bool(foods),
+        )
+        for entry in foods:
+            incomplete |= (BY_KEY.keys() - entry.nutrients.keys()) | set(entry.incomplete)
     return days, incomplete
 
 
@@ -47,8 +68,8 @@ def trends(
     """
     Each day's total of some nutrients, and the average of all of them.
 
-    Averages only count days with something logged, so a day someone forgot
-    doesn't pull them down.
+    Averages only count days with food logged, so a day someone forgot doesn't
+    pull them down.
     """
     if not 0 <= (end - start).days < MAX_DAYS:
         raise HTTPException(422, f"Pick a range of up to {MAX_DAYS} days.")
@@ -62,14 +83,19 @@ def trends(
         .order_by(HealthSample.start_at)
     ).all())
 
-    logged = list(totals.values())
+    logged = {day: total for day, total in totals.items() if total.has_food}
+
+    def average(parts: Iterable[dict[str, float]]) -> dict[str, float]:
+        return {key: amount / len(logged) for key, amount in add_up(parts).items()}
+
     days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
     result = {
         "days": [
             {
                 "day": day,
-                "logged": day in totals,
-                "nutrients": {key: totals[day].get(key, 0) for key in nutrient} if day in totals else {},
+                "logged": day in logged,
+                "nutrients": {key: logged[day].nutrients.get(key, 0) for key in nutrient} if day in logged else {},
+                "supplements": {key: logged[day].supplements.get(key, 0) for key in nutrient} if day in logged else {},
                 "steps": steps.get(day),
                 "active_kcal": active.get(day),
                 "weight_kg": weights.get(day),
@@ -77,14 +103,14 @@ def trends(
             for day in days
         ],
         "days_logged": len(logged),
-        "averages": {
-            n.key: sum(t.get(n.key, 0) for t in logged) / len(logged)
-            for n in NUTRIENTS if any(n.key in t for t in logged)
-        },
+        "averages": average(total.nutrients for total in logged.values()),
+        # How much of each average came from supplements
+        "supplements": average(total.supplements for total in logged.values()),
         # Averages of these are probably too low
         "incomplete": sorted(incomplete),
         "targets": {
-            key: {"target": t.target, "limit": t.limit} for key, t in targets_for(db, user, end, active_kcal=0).items()
+            key: {"target": t.target, "limit": t.limit, "supplement_limit": t.supplement_limit}
+            for key, t in targets_for(db, user, end, active_kcal=0).items()
         },
     }
     db.commit()
@@ -134,5 +160,5 @@ def export_days(user: User = Depends(current_user), db: Session = Depends(get_db
     """Each day's totals."""
     totals, _ = totals_by_day(db, user, date.min, date.max)
     rows: list[list[Any]] = [["Day", *NUTRIENT_COLUMNS]]
-    rows += [[day.isoformat(), *nutrient_cells(nutrients)] for day, nutrients in totals.items()]
+    rows += [[day.isoformat(), *nutrient_cells(total.nutrients)] for day, total in totals.items()]
     return csv_response(rows, "days.csv")

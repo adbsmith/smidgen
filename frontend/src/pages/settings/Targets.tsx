@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
 import { Button, ErrorNote, Loading, TextField } from '../../components/ui';
 import { amountText, nutrientText, parseAmount, round } from '../../lib/format';
-import { LABEL_SECTIONS, useNutrientIndex } from '../../lib/nutrients';
+import { INDENT, LABEL_SECTIONS, useNutrientIndex } from '../../lib/nutrients';
 import { useOverlay } from '../../lib/overlay';
 import type { Nutrient, TargetSetting } from '../../types';
 import { SubPage } from './SubPage';
@@ -46,13 +46,14 @@ export function Targets() {
                   return (
                     <li key={key} className="rule-thin">
                       <button type="button" onClick={() => open({ nutrient: key })} className="flex min-h-11 w-full items-center py-1.5 text-left hover:bg-wash">
-                        <span className={`flex-1 ${nutrient.depth ? 'pl-4' : ''}`}>
+                        <span className={`flex-1 ${INDENT[nutrient.depth]}`}>
                           {nutrient.name}
                           {target.basis === 'custom' && <span className="ml-2 text-sm font-bold text-berry">Set by you</span>}
                         </span>
-                        {[target.target, target.limit].map((value, index) => (
+                        {[target.target, target.limit ?? target.supplement_limit].map((value, index) => (
                           <span key={index} className="w-24 text-right sm:w-32">
                             {value ? amount(value, nutrient.unit) : <span className="text-quiet" aria-label="None">–</span>}
+                            {index === 1 && !target.limit && value && <span className="block text-sm leading-tight text-quiet">supplements</span>}
                           </span>
                         ))}
                       </button>
@@ -63,9 +64,10 @@ export function Targets() {
             </section>
           ))}
           <p className="text-sm text-quiet">
-            Vitamins and minerals come from the Dietary Reference Intakes of the US National Academies. Some of their
-            limits only count supplements and fortified foods. Those aren’t shown, because the app can’t tell those
-            apart from the rest of what you eat.
+            Vitamins and minerals come from the Dietary Reference Intakes of the US National Academies. Limits that say
+            “supplements” don’t count what’s naturally in food, so they’re only compared with what you log under
+            Supplements. Vitamin A has a limit that isn’t shown, because it leaves out the kind that’s in plants, which
+            the app can’t tell apart.
           </p>
         </div>
       )}
@@ -83,6 +85,7 @@ function EditTarget({ target, nutrient, onClose }: { target: TargetSetting; nutr
   const recommended = [
     target.calculated.target && `at least ${amount(target.calculated.target, nutrient.unit)}`,
     target.calculated.limit && `at most ${amount(target.calculated.limit, nutrient.unit)}`,
+    target.calculated.supplement_limit && `at most ${amount(target.calculated.supplement_limit, nutrient.unit)} from supplements`,
   ].filter(Boolean).join(' and ');
 
   function submit(event: FormEvent<HTMLFormElement>) {

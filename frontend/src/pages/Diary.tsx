@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Copy, Footprints, Plus, Scale, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
 import { useCopyMeals, useDay, useSession, useWaitingMeals } from '../api';
@@ -13,9 +13,9 @@ import { addDays, currentMeal, dayName, isDay, longDay, momentText, today } from
 import { bodyWeightText, caloriesLeft, count, distanceText, mealName, round, servingText, short } from '../lib/format';
 import { standing } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
-import { MEALS, type Day, type Entry, type Meal } from '../types';
+import { SECTIONS, type Day, type Entry, type Meal } from '../types';
 
-const isMeal = (text: string | null): text is Meal => MEALS.includes(text as Meal);
+const isMeal = (text: string | null): text is Meal => SECTIONS.includes(text as Meal);
 
 export function Diary() {
   const { date } = useParams();
@@ -44,11 +44,13 @@ export function Diary() {
             <div className={cx('max-lg:pb-12', view !== 'meals' && 'max-lg:hidden')}>
               <Summary data={data} over={day < today()} />
               {day === today() && <ToCheck />}
-              {MEALS.map((meal) => (
+              {SECTIONS.map((meal) => (
                 <MealSection
                   key={meal} meal={meal} entries={data.meals[meal]} onAdd={() => open({ add: meal })}
                   onOpen={(item) => open({ entry: String(item.id) })}
-                />
+                >
+                  {meal === 'supplements' && data.usual_supplements && <SupplementsAgain day={day} last={data.usual_supplements} />}
+                </MealSection>
               ))}
               <CopyDay day={day} data={data} />
               <Activity data={data} />
@@ -56,7 +58,7 @@ export function Diary() {
           </div>
           <div className={cx('lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto', view !== 'nutrients' && 'max-lg:hidden')}>
             <FactsLabel
-              amounts={data.totals} targets={data.targets} incomplete={(key) => key in data.missing}
+              amounts={data.totals} supplements={data.supplements} targets={data.targets} incomplete={(key) => key in data.missing}
               per="Amount per day" over={day < today()} onPick={(key) => open({ nutrient: key })}
               serving={(
                 <span className="flex justify-between">
@@ -162,21 +164,25 @@ function ToCheck() {
   );
 }
 
-function MealSection({ meal, entries, onAdd, onOpen }: {
+function MealSection({ meal, entries, onAdd, onOpen, children }: {
   meal: Meal;
   entries: Entry[];
   onAdd: () => void;
   onOpen: (entry: Entry) => void;
+  /** Shown at the end of the list */
+  children?: ReactNode;
 }) {
   const calories = entries.reduce((sum, entry) => sum + (entry.nutrients.energy ?? 0), 0);
+  // Nearly every supplement has none, which needn't be said each time
+  const kcal = (value: number) => (meal !== 'supplements' || value >= 1) && round(value);
   return (
     <section aria-labelledby={`meal-${meal}`} className="rule-medium mb-5">
       <div className="flex items-center">
         <h2 id={`meal-${meal}`} className="flex-1 text-xl">{mealName(meal)}</h2>
-        {entries.length > 0 && <span className="text-xl font-extrabold">{round(calories)}</span>}
+        {entries.length > 0 && <span className="text-xl font-extrabold">{kcal(calories)}</span>}
         <IconButton icon={Plus} label={`Add to ${meal}`} onClick={onAdd} className="-mr-3 ml-1 text-berry" />
       </div>
-      {entries.length === 0 ? (
+      {entries.length === 0 ? !children && (
         <button type="button" onClick={onAdd} className="rule-thin w-full py-2.5 text-left text-quiet hover:bg-wash">
           Nothing yet
         </button>
@@ -191,13 +197,34 @@ function MealSection({ meal, entries, onAdd, onOpen }: {
                     {[entry.brand, servingText(entry.amount, entry.unit)].filter(Boolean).join(', ')}
                   </span>
                 </span>
-                <span className="pr-9">{round(entry.nutrients.energy ?? 0)}</span>
+                <span className="pr-9">{kcal(entry.nutrients.energy ?? 0)}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
+      {children}
     </section>
+  );
+}
+
+/** Logs the supplements from the last day that had any, without the ones that are there already */
+function SupplementsAgain({ day, last }: { day: string; last: NonNullable<Day['usual_supplements']> }) {
+  const copy = useCopyMeals();
+  const toast = useToast();
+  const showError = useShowError();
+  const names = last.names.length > 4 ? [...last.names.slice(0, 3), `${last.names.length - 3} more`] : last.names;
+  return (
+    <div className="rule-thin pt-2">
+      <Button
+        look="plain" icon={Copy} busy={copy.isPending} className="text-left"
+        onClick={() => copy.mutate({ day, from_day: last.day, meal: 'supplements', only_missing: true }, {
+          onSuccess: ({ copied }) => toast(`Added ${count(copied, 'supplement')}`), onError: showError,
+        })}
+      >
+        <span className="min-w-0">Add again: <span className="font-normal">{names.join(', ')}</span></span>
+      </Button>
+    </div>
   );
 }
 

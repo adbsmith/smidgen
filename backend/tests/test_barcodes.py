@@ -102,6 +102,14 @@ def test_calories_from_kilojoules_and_sodium_from_salt(client, online):
     assert [u["label"] for u in food["units"]] == ["serving (1 can)", "ml", "fl oz"]
 
 
+def test_the_kinds_of_omega_3(client, online):
+    facts = {"energy-kcal_100g": 190, "omega-3-fat_100g": 2.5, "alpha-linolenic-acid_100g": 0.3,
+             "eicosapentaenoic-acid_100g": 0.8, "docosahexaenoic-acid_100g": 1.1}
+    online.answers["openfoodfacts"] = product(nutriments=facts)
+    nutrients = client.get(f"/api/barcode/{BARS}").json()["food"]["nutrients"]
+    assert nutrients == {"energy": 190, "omega_3": 2.5, "ala": 0.3, "epa_dha": 1900}
+
+
 @pytest.mark.parametrize("answer", [None, {"status": 0}, product(nutriments={}), product(product_name="")])
 def test_products_that_are_missing_or_useless(client, online, answer):
     online.answers["openfoodfacts"] = answer

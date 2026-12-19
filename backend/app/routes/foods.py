@@ -9,7 +9,7 @@ from ..barcodes import normalize_barcode
 from ..db import get_db
 from ..foods import describe, get_food, require_editable, set_servings, update_past_entries, update_recipes_using
 from ..meals import match_meal
-from ..models import DiaryEntry, Food, User
+from ..models import SUPPLEMENTS, DiaryEntry, Food, User
 from ..nutrients import clean
 from ..schemas import FoodChange, FoodIn, MealToMatch
 from ..search import search_foods
@@ -49,7 +49,8 @@ def recent(
     """
     What someone has logged lately, with the amount from last time.
 
-    Foods they've had for the meal they're adding to come first.
+    Foods they've had for the meal they're adding to come first. Supplements
+    only come up for their own section.
     """
     last = (
         select(DiaryEntry.food_id, func.max(DiaryEntry.id).label("entry_id"))
@@ -64,7 +65,10 @@ def recent(
         select(DiaryEntry, Food)
         .join(latest, latest.c.entry_id == DiaryEntry.id)
         .join(Food, Food.id == DiaryEntry.food_id)
-        .where(Food.hidden.is_(False))
+        .where(
+            Food.hidden.is_(False),
+            DiaryEntry.meal == SUPPLEMENTS if meal == SUPPLEMENTS else DiaryEntry.meal != SUPPLEMENTS,
+        )
         .order_by(DiaryEntry.day.desc(), DiaryEntry.id.desc())
         .limit(200)
     ).all()
@@ -80,15 +84,14 @@ def recent(
 
 @router.get("/foods")
 def library(
-    kind: Literal["custom", "scanned"] = "custom",
+    kind: Literal["custom", "scanned", "supplements"] = "custom",
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    """Foods people on this server have added by hand, or by scanning a barcode."""
-    sources = ("custom",) if kind == "custom" else ("openfoodfacts", "usda_branded")
-    foods = db.scalars(
-        select(Food).where(Food.source.in_(sources), Food.hidden.is_(False)).order_by(func.lower(Food.name)).limit(2000)
-    )
+    """Foods people on this server have added by hand, or by scanning a barcode. Supplements are apart from both."""
+    sources = {"custom": ["custom"], "scanned": ["openfoodfacts", "usda_branded"]}
+    which = Food.supplement if kind == "supplements" else Food.source.in_(sources[kind]) & ~Food.supplement
+    foods = db.scalars(select(Food).where(which, ~Food.hidden).order_by(func.lower(Food.name)).limit(2000))
     return [describe(food, user, detail=False) for food in foods]
 
 
@@ -104,7 +107,7 @@ def apply(food: Food, body: FoodIn) -> None:
         if barcode is None:
             raise HTTPException(422, "That barcode isn't right. Check the number under the bars.")
     food.name, food.brand, food.barcode = body.name, body.brand or None, barcode
-    food.base_unit = body.base_unit
+    food.base_unit, food.supplement = body.base_unit, body.supplement
     food.nutrients = clean(body.nutrients)
     set_servings(food, [serving.model_dump() for serving in body.servings])
 

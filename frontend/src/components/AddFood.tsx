@@ -9,7 +9,7 @@ import { count, parseAmount, usualServing } from '../lib/format';
 import { iphoneApp } from '../lib/iphone';
 import { useOverlay } from '../lib/overlay';
 import type { MealState } from '../pages/CheckMeal';
-import { MEALS, type BarcodeResult, type Entry, type Food, type Meal, type Nutrients, type RecentFood } from '../types';
+import { SECTIONS, type BarcodeResult, type Entry, type Food, type Meal, type Nutrients, type RecentFood } from '../types';
 import { AmountForm, type Amount } from './AmountForm';
 import { BarcodeScanner } from './BarcodeScanner';
 import { Dialog } from './Dialog';
@@ -79,6 +79,7 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
   const add = useAddEntry();
   const showError = useShowError();
   const photos = useWaitingMeals().data;
+  const isMeal = meal !== 'supplements';
 
   function check(words: string) {
     const state: MealState = { words, back: depth && depth + 1 };
@@ -101,7 +102,7 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
             aria-label="Meal" value={meal} onChange={(event) => swap({ add: event.target.value })}
             className="min-h-11 bg-paper font-[inherit] text-berry"
           >
-            {MEALS.map((name) => <option key={name}>{name}</option>)}
+            {SECTIONS.map((name) => <option key={name}>{name}</option>)}
           </select>
         </label>
       )}
@@ -113,16 +114,19 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
       )}
     >
       <FoodSearch
-        onPick={(food) => open({ food: String(food.id) })} initialQuery={query} onSearch={setQuery} onMeal={check}
+        onPick={(food) => open({ food: String(food.id) })} initialQuery={query} onSearch={setQuery}
+        onMeal={isMeal ? check : undefined}
         idle={(
           <>
-            <p className="pb-3 text-sm text-quiet">Or say it all at once, such as “two eggs, toast with butter, and a coffee”.</p>
+            {isMeal && (
+              <p className="pb-3 text-sm text-quiet">Or say it all at once, such as “two eggs, toast with butter, and a coffee”.</p>
+            )}
             <RecentFoods meal={meal} added={added} onPick={(food) => open({ food: String(food.id) })} onRepeat={repeat} />
           </>
         )}
         beside={(
           <>
-            {(photos?.ready || photos?.problem) && (
+            {isMeal && (photos?.ready || photos?.problem) && (
               <IconButton
                 icon={Camera} label="Take a photo of a meal" onClick={() => open({ with: 'photo' })}
                 className="border border-ink"
@@ -136,8 +140,8 @@ function FindFood({ day, meal, query, setQuery, added, keepTrack }: Step & {
         )}
       >
         <div className="rule-medium mt-4 flex flex-wrap gap-x-2 pt-2">
-          <Button look="quiet" onClick={() => open({ with: 'calories' })}>Just log calories</Button>
-          <Button look="quiet" onClick={() => createFood()}>Create a food</Button>
+          {isMeal && <Button look="quiet" onClick={() => open({ with: 'calories' })}>Just log calories</Button>}
+          <Button look="quiet" onClick={() => createFood()}>{isMeal ? 'Create a food' : 'Create a supplement'}</Button>
         </div>
       </FoodSearch>
     </Dialog>
@@ -176,7 +180,10 @@ function HowMuch({ day, meal, foodId, done, more }: Step & {
       {food.data && !recent.isPending && (
         <AmountForm
           formId="how-much" units={food.data.units} nutrients={food.data.nutrients} onSubmit={submit}
-          start={{ ...firstAmount(food.data, recent.data?.find((item) => item.id === foodId)), meal }}
+          start={{
+            ...firstAmount(food.data, recent.data?.find((item) => item.id === foodId)),
+            meal: food.data.supplement ? 'supplements' : meal,
+          }}
         />
       )}
     </Dialog>

@@ -21,6 +21,7 @@ let lastId = 0;
 
 export const food = (changes: Partial<Food> = {}): Food => ({
   id: ++lastId, source: 'usda', name: 'Rice', brand: null, category: null, base_unit: 'g', barcode: null, hidden: false,
+  supplement: false,
   nutrients: { energy: 130, carbs: 28 }, calories: changes.nutrients?.energy ?? 130, incomplete: [], can_edit: false,
   units: [{ label: 'cup', grams: 158, default_amount: 1 }, { label: 'g', grams: 1, default_amount: 100 }, { label: 'oz', grams: 28.35, default_amount: 1 }],
   ...changes,

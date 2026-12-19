@@ -1,30 +1,43 @@
 import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { caloriesLeft, nutrientText, round, short } from '../lib/format';
-import { LABEL_SECTIONS, standing, useNutrientIndex, type Standing } from '../lib/nutrients';
-import type { Nutrient, Nutrients, Target } from '../types';
+import { caloriesLeft, nutrientText, originText, round, short } from '../lib/format';
+import { INDENT, LABEL_SECTIONS, standing, useNutrientIndex, type Goal, type Standing } from '../lib/nutrients';
+import type { Nutrient, Nutrients } from '../types';
 import { cx } from './ui';
 
 const FILL = { none: 'bg-ink', below: 'bg-ink', reached: 'bg-reached', over: 'bg-over' };
 
-/** The rule under a row. It fills up toward the target, and turns green at it or red past the limit. */
-export function FillRule({ percent, state, thick }: { percent: number | null; state: Standing['state']; thick?: boolean }) {
+/**
+ * The rule under a row. It fills up toward the target, and turns green at it
+ * or red past the limit. What's beyond `food`, the share without supplements,
+ * is lighter.
+ */
+export function FillRule({ percent, food = percent, state, thick }: {
+  percent: number | null;
+  food?: number | null;
+  state: Standing['state'];
+  thick?: boolean;
+}) {
+  const fill = (width: number, lighter: boolean) => (
+    <span
+      className={cx('fill-rule absolute bottom-0 left-0', thick ? 'h-1.5' : 'h-[3px]', FILL[state], lighter && 'opacity-35')}
+      style={{ width: `${Math.min(width, 100)}%` }}
+    />
+  );
   return (
     <span aria-hidden className={cx('absolute inset-x-0 bottom-0 bg-hairline', thick ? 'h-1.5' : 'h-px')}>
-      {percent !== null && percent > 0 && (
-        <span
-          className={cx('fill-rule absolute bottom-0 left-0', thick ? 'h-1.5' : 'h-[3px]', FILL[state])}
-          style={{ width: `${Math.min(percent, 100)}%` }}
-        />
-      )}
+      {percent !== null && percent > 0 && fill(percent, food !== percent)}
+      {food !== null && food !== percent && food > 0 && fill(food, false)}
     </span>
   );
 }
 
 interface LabelProps {
   amounts: Nutrients;
-  targets?: Record<string, Pick<Target, 'target' | 'limit'>>;
+  /** How much of the amounts came from supplements */
+  supplements?: Nutrients;
+  targets?: Record<string, Goal>;
   /** Nutrients some of the foods have no data for */
   incomplete?: (key: string) => boolean;
   /** The line under the title, like the label's serving size */
@@ -40,14 +53,16 @@ interface LabelProps {
   className?: string;
 }
 
-function Row({ nutrient, amount, target, incomplete, onPick }: {
+function Row({ nutrient, amount, fromSupplements, target, incomplete, onPick }: {
   nutrient: Nutrient & { depth: number };
+  /** Not there when no food has data for it */
   amount: number | undefined;
-  target?: Pick<Target, 'target' | 'limit'>;
+  fromSupplements: number;
+  target?: Goal;
   incomplete: boolean;
   onPick?: (key: string) => void;
 }) {
-  const { percent, of, state } = standing(amount ?? 0, target);
+  const { percent, of, state } = standing(amount ?? 0, target, fromSupplements);
   const Tag = onPick ? 'button' : 'div';
   // The ones a printed label has in bold
   const main = nutrient.depth === 0 && (['fats', 'carbohydrates', 'protein'].includes(nutrient.group) || nutrient.key === 'sodium');
@@ -57,7 +72,7 @@ function Row({ nutrient, amount, target, incomplete, onPick }: {
         {...(onPick ? { type: 'button' as const, onClick: () => onPick(nutrient.key) } : {})}
         className={cx('relative flex w-full items-baseline gap-2 py-1.5 text-left', onPick && 'hover:bg-wash')}
       >
-        <span className={cx('min-w-0 flex-1', nutrient.depth === 1 && 'pl-4', nutrient.depth === 2 && 'pl-8')}>
+        <span className={cx('min-w-0 flex-1', INDENT[nutrient.depth])}>
           <span className={main ? 'font-extrabold' : undefined}>{nutrient.name}</span>{' '}
           {amount === undefined ? (
             <span className="text-quiet">no data</span>
@@ -66,6 +81,10 @@ function Row({ nutrient, amount, target, incomplete, onPick }: {
               {nutrientText(amount, nutrient.unit)}
               {incomplete && <span title="Some foods have no data for this">+</span>}
             </span>
+          )}
+          {/* The little fat in a capsule isn't worth a line */}
+          {amount !== undefined && fromSupplements > amount * 0.05 && (
+            <span className="block text-sm text-quiet">{originText(amount, fromSupplements, nutrient.unit)}</span>
           )}
         </span>
         {percent !== null && amount !== undefined && (
@@ -76,7 +95,10 @@ function Row({ nutrient, amount, target, incomplete, onPick }: {
             {of === 'limit' && state !== 'over' && <span className="text-sm font-normal"> of limit</span>}
           </span>
         )}
-        <FillRule percent={amount === undefined ? null : percent} state={state} />
+        <FillRule
+          percent={amount === undefined ? null : percent} state={state}
+          food={amount ? (percent ?? 0) * (1 - fromSupplements / amount) : undefined}
+        />
       </Tag>
     </li>
   );
@@ -86,7 +108,9 @@ function Row({ nutrient, amount, target, incomplete, onPick }: {
  * A Nutrition Facts label that goes further than the printed one: every
  * vitamin and mineral, against someone's own targets.
  */
-export function FactsLabel({ amounts, targets, incomplete, serving, per, onPick, onlyKnown, over, className }: LabelProps) {
+export function FactsLabel({
+  amounts, supplements = {}, targets, incomplete, serving, per, onPick, onlyKnown, over, className,
+}: LabelProps) {
   const nutrients = useNutrientIndex();
   if (!nutrients.size) return null;
   const calories = amounts.energy ?? 0;
@@ -100,8 +124,8 @@ export function FactsLabel({ amounts, targets, incomplete, serving, per, onPick,
     <ul>
       {keys.map((key) => (
         <Row
-          key={key} nutrient={nutrients.get(key)!} amount={amounts[key] ?? (onlyKnown ? undefined : 0)}
-          target={targets?.[key]} incomplete={isIncomplete(key)} onPick={onPick}
+          key={key} nutrient={nutrients.get(key)!} amount={amounts[key] ?? (onlyKnown || incomplete?.(key) ? undefined : 0)}
+          fromSupplements={supplements[key] ?? 0} target={targets?.[key]} incomplete={isIncomplete(key)} onPick={onPick}
         />
       ))}
     </ul>
@@ -148,6 +172,9 @@ export function FactsLabel({ amounts, targets, incomplete, serving, per, onPick,
         <p className="rule-medium mt-[-1px] pt-1.5 text-sm">
           + Some foods have no data for this nutrient, so the real amount is probably higher.
         </p>
+      )}
+      {Object.keys(supplements).length > 0 && (
+        <p className="pt-1.5 text-sm">The lighter part of a line is what came from supplements.</p>
       )}
     </section>
   );

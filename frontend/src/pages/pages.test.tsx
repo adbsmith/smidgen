@@ -21,10 +21,11 @@ const signedIn: Session = {
 };
 
 const target = (nutrient: string, goal: number | null, limit: number | null = null) =>
-  ({ nutrient, target: goal, limit, basis: 'rda' as const, note: null });
+  ({ nutrient, target: goal, limit, supplement_limit: null, basis: 'rda' as const, note: null });
 
 const emptyDay = (day: string): Day => ({
-  day, meals: { breakfast: [], lunch: [], dinner: [], snacks: [] }, totals: {}, missing: {}, grams: 0,
+  day, meals: { breakfast: [], lunch: [], dinner: [], snacks: [], supplements: [] }, totals: {}, supplements: {}, missing: {},
+  usual_supplements: null, grams: 0,
   targets: { energy: target('energy', 2000), iron: target('iron', 8, 45), sodium: target('sodium', null, 2300) },
   activity: { steps: null, active_kcal: null, weight_kg: null, workouts: [] },
 });
@@ -183,6 +184,69 @@ describe('the diary', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Iron' });
     expect(dialog).toHaveTextContent('Target: 8 mg. Limit: 45 mg.');
     expect(within(dialog).getByRole('heading', { name: 'No data' }).parentElement).toHaveTextContent('Cake');
+  });
+
+  it('tells supplements apart from food', async () => {
+    const user = userEvent.setup();
+    const pill = entry({ id: 9, name: 'Iron pills', meal: 'supplements', unit: 'pill', nutrients: { energy: 0, iron: 50 } });
+    answers[`GET /diary/${today()}`] = {
+      ...emptyDay(today()), meals: { ...emptyDay('').meals, lunch: [entry()], supplements: [pill] },
+      totals: { energy: 159, iron: 53.2 }, supplements: { iron: 50 }, missing: { sodium: [7] },
+    };
+    open('/');
+    const label = await screen.findByRole('region', { name: 'Nutrition facts' });
+    const iron = within(label).getByRole('button', { name: /^Iron/ });
+    expect(iron).toHaveTextContent('Iron 53 mg3.2 mg from food, 50 mg from supplementsOver limit 665%');
+    expect(within(label).getByRole('button', { name: /^Sodium/ })).toHaveTextContent('Sodium no data');
+    // Its 0 calories needn't be said
+    expect(screen.getByRole('region', { name: 'Supplements' })).toHaveTextContent(/^SupplementsIron pills1 pill$/);
+
+    await user.click(iron);
+    expect(await screen.findByRole('dialog', { name: 'Iron' })).toHaveTextContent(
+      '3.2 mg from food, 50 mg from supplements. Food alone is 40%.',
+    );
+  });
+
+  it('adds the same supplements again', async () => {
+    const user = userEvent.setup();
+    const yesterday = addDays(today(), -1);
+    answers[`GET /diary/${today()}`] = {
+      ...emptyDay(today()), usual_supplements: { day: yesterday, names: ['Vitamin D3', 'Magnesium', 'Zinc', 'Iron', 'Fish oil'] },
+    };
+    answers[`POST /diary/${today()}/copy`] = { copied: 5 };
+    open('/');
+    await user.click(await screen.findByRole('button', { name: 'Add again: Vitamin D3, Magnesium, Zinc, 2 more' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Added 5 supplements');
+    expect(sent).toEqual([{
+      request: `POST /diary/${today()}/copy`, body: { from_day: yesterday, meal: 'supplements', only_missing: true },
+    }]);
+  });
+
+  it('makes a supplement without calories, and logs it in its own section', async () => {
+    const user = userEvent.setup();
+    const iron = food({ id: 21, name: 'Iron', supplement: true, source: 'custom', units: [{ label: 'tablet', grams: 1, default_amount: 1 }] });
+    answers[`GET /diary/${today()}`] = emptyDay(today());
+    answers['POST /foods'] = iron;
+    answers['GET /foods/21'] = iron;
+    answers[`POST /diary/${today()}/entries`] = entry({ meal: 'supplements', name: 'Iron' });
+    open('/');
+    await user.click(await screen.findByRole('button', { name: 'Add to supplements' }));
+    // Neither of these has anything to do with a pill
+    expect(screen.queryByRole('button', { name: 'Just log calories' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Create a supplement' }));
+    expect(await screen.findByRole('heading', { name: 'Supplement Facts' })).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Iron');
+    await user.clear(screen.getByRole('textbox', { name: 'Serving size, unit' }));
+    await user.type(screen.getByRole('textbox', { name: 'Serving size, unit' }), 'tablet');
+    await user.type(screen.getByRole('textbox', { name: 'Iron' }), '100%');
+    await user.click(screen.getByRole('button', { name: 'Add supplement' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Iron' });
+    expect(within(dialog).getByRole('combobox', { name: 'Meal' })).toHaveValue('supplements');
+    expect(sent[0]!.body).toEqual({
+      name: 'Iron', brand: null, barcode: null, base_unit: 'serving', supplement: true, nutrients: { iron: 1800, energy: 0 },
+      servings: [{ label: 'tablet', grams: 1, default_amount: 1 }],
+    });
   });
 
   it('deletes an entry, and can take that back', async () => {
@@ -467,7 +531,7 @@ describe('in the iPhone app', () => {
       open('/');
       expect((await screen.findAllByText('Nothing yet')).length).toBeGreaterThan(0);
       answers[`GET /diary/${today()}`] = {
-        ...emptyDay(today()), meals: { breakfast: [], lunch: [entry()], dinner: [], snacks: [] },
+        ...emptyDay(today()), meals: { ...emptyDay('').meals, lunch: [entry()] },
       };
       act(() => { window.dispatchEvent(new Event(DIARY_NEWS)); });
       expect(await screen.findByText('Lentil soup')).toBeVisible();

@@ -12,15 +12,25 @@ import {
   caloriesDisagree, draftFrom, emptyFood, parseNutrient, readFood, type FoodDraft, type FoodErrors,
 } from '../lib/foodForm';
 import { round } from '../lib/format';
-import { LABEL_SECTIONS, useNutrientIndex } from '../lib/nutrients';
+import { INDENT, LABEL_SECTIONS, useNutrientIndex } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
 import { useUnsaved } from '../lib/useUnsaved';
-import { MEALS, type Food, type Meal, type Nutrients } from '../types';
+import { SECTIONS, type Food, type Meal, type Nutrients } from '../types';
 
-// The order on a US label
+// The order on a US label, above and below its thick line
 const ON_THE_LABEL = [
-  'energy', 'fat', 'saturated_fat', 'trans_fat', 'cholesterol', 'sodium', 'carbs', 'fiber', 'sugars', 'added_sugars',
-  'protein', 'vitamin_d', 'calcium', 'iron', 'potassium',
+  ['energy', 'fat', 'saturated_fat', 'trans_fat', 'cholesterol', 'sodium', 'carbs', 'fiber', 'sugars', 'added_sugars', 'protein'],
+  ['vitamin_d', 'calcium', 'iron', 'potassium'],
+];
+const ON_A_SUPPLEMENT = [
+  [
+    'vitamin_a', 'vitamin_c', 'vitamin_d', 'vitamin_e', 'vitamin_k', 'thiamin', 'riboflavin', 'niacin', 'vitamin_b6',
+    'folate', 'vitamin_b12', 'biotin', 'pantothenic_acid', 'choline',
+  ],
+  [
+    'calcium', 'iron', 'phosphorus', 'iodine', 'magnesium', 'zinc', 'selenium', 'copper', 'manganese', 'chromium',
+    'molybdenum', 'sodium', 'potassium', 'epa_dha',
+  ],
 ];
 
 /** Adds a food from its label, or changes one. ?copy=12 starts from another food, and ?barcode= from a scan. */
@@ -33,7 +43,7 @@ export function FoodEditor() {
 
   if (error) return <ErrorNote error={error} />;
   if ((sourceId && !data) || !nutrients.size) return <Loading />;
-  const start = data ? draftFrom(data) : emptyFood({ barcode: params.get('barcode') ?? '' });
+  const start = data ? draftFrom(data) : emptyFood({ supplement: params.get('meal') === 'supplements' });
   // A copy is a different food, so it can't have the same barcode
   return <Form key={id ?? 'new'} start={id ? start : { ...start, barcode: params.get('barcode') ?? '' }} food={id ? data! : null} />;
 }
@@ -64,11 +74,11 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
       onSuccess: (saved) => {
         letGo();
         const meal = params.get('meal') as Meal;
-        if (!food && MEALS.includes(meal)) {
+        if (!food && SECTIONS.includes(meal)) {
           // Back to the meal it was made for, to say how much of it
           const day = params.get('day') ?? today();
           const depth = (location.state as { overlayDepth?: number } | null)?.overlayDepth;
-          void navigate(`/day/${day}?add=${meal}&food=${saved.id}`, {
+          void navigate(`/day/${day}?add=${saved.supplement ? 'supplements' : meal}&food=${saved.id}`, {
             replace: true, state: depth ? { overlayDepth: depth + 1 } : null,
           });
         } else {
@@ -91,24 +101,34 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
       onChange={(text) => setNutrient(key, text)}
     />
   );
-  const rest = LABEL_SECTIONS
-    .map(({ title, keys }) => ({ title: title ?? 'More about fat and carbohydrate', keys: keys.filter((key) => !ON_THE_LABEL.includes(key)) }));
+  const [top, bottom] = draft.supplement ? ON_A_SUPPLEMENT : ON_THE_LABEL;
+  const listed = new Set([...top!, ...bottom!]);
+  const rest = LABEL_SECTIONS.map(({ title, keys }) => ({
+    title: title ?? (draft.supplement ? 'Calories, fat, carbohydrate, and protein' : 'More about fat and carbohydrate'),
+    keys: (title === null ? ['energy', ...keys] : keys).filter((key) => !listed.has(key) && nutrients.has(key)),
+  })).filter(({ keys }) => keys.length);
   const hasErrors = !!(errors.name || errors.serving || errors.measures || Object.keys(errors.nutrients).length);
 
   return (
     <form onSubmit={submit} noValidate className="max-w-xl">
-      <PageHeader title={food ? 'Change food' : 'New food'} />
+      <PageHeader title={`${food ? 'Change' : 'New'} ${draft.supplement ? 'supplement' : 'food'}`} />
       <div className="space-y-4">
         <TextField label="Name" value={draft.name} error={errors.name} onChange={(event) => set({ name: event.target.value })} autoFocus={!food} maxLength={200} />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Brand" value={draft.brand} onChange={(event) => set({ brand: event.target.value })} maxLength={200} />
           <TextField label="Barcode" value={draft.barcode} onChange={(event) => set({ barcode: event.target.value })} inputMode="numeric" autoComplete="off" maxLength={20} />
         </div>
+        <Checkbox
+          label="This is a supplement" checked={draft.supplement} onChange={(event) => set({ supplement: event.target.checked })}
+          hint="Vitamins, fish oil, and the like. They get their own section in the diary."
+        />
       </div>
 
       <div className="mt-8 border border-ink p-3">
         <div className="@container">
-          <h2 className="text-[13.9cqw] leading-none font-black tracking-[-0.02em] whitespace-nowrap">Nutrition Facts</h2>
+          <h2 className={cx('leading-none font-black tracking-[-0.02em] whitespace-nowrap', draft.supplement ? 'text-[11.6cqw]' : 'text-[13.9cqw]')}>
+            {draft.supplement ? 'Supplement Facts' : 'Nutrition Facts'}
+          </h2>
         </div>
         <div className="rule-thin mt-2 pt-2 pb-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -125,47 +145,53 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
                 />
               </div>
             </div>
-            <div>
-              <p className="mb-1 font-bold">Weight of that</p>
-              <div className="flex gap-2">
-                <Input
-                  aria-label="Weight of a serving" value={draft.weight} inputMode="decimal" autoComplete="off"
-                  onChange={(event) => set({ weight: event.target.value })} className="min-w-0 flex-1"
-                />
-                <select
-                  aria-label="Weight unit" value={draft.weightUnit} className="field w-20 shrink-0"
-                  onChange={(event) => set({ weightUnit: event.target.value as 'g' | 'ml' })}
-                >
-                  <option>g</option>
-                  <option>ml</option>
-                </select>
+            {(!draft.supplement || draft.weight) && (
+              <div>
+                <p className="mb-1 font-bold">Weight of that</p>
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Weight of a serving" value={draft.weight} inputMode="decimal" autoComplete="off"
+                    onChange={(event) => set({ weight: event.target.value })} className="min-w-0 flex-1"
+                  />
+                  <select
+                    aria-label="Weight unit" value={draft.weightUnit} className="field w-20 shrink-0"
+                    onChange={(event) => set({ weightUnit: event.target.value as 'g' | 'ml' })}
+                  >
+                    <option>g</option>
+                    <option>ml</option>
+                  </select>
+                </div>
               </div>
-            </div>
+            )}
           </div>
           {errors.serving && <p role="alert" className="mt-1 text-sm font-bold text-over">{errors.serving}</p>}
           <p className="mt-1.5 text-sm text-quiet">
-            Write it like the label: 2 cookies, 30 g. Without a weight, you can only log it by the serving.
+            {draft.supplement
+              ? 'Write it like the label, such as 1 softgel or 2 gummies.'
+              : 'Write it like the label: 2 cookies, 30 g. Without a weight, you can only log it by the serving.'}
           </p>
         </div>
         <div className="rule-thick pt-1.5">
           <p className="text-sm font-extrabold">Amount per {serving}</p>
           <p className="mb-1 text-sm text-quiet">
-            For vitamins and minerals, you can type the percentage from the label, like 15%. Leave out what the label
-            doesn’t say.
+            For vitamins and minerals, you can type the percentage from the label, like 15%
+            {draft.supplement && ', or an amount in IU, like 2000 IU'}. Leave out what the label doesn’t say.
           </p>
-          <ul>{ON_THE_LABEL.slice(0, 11).map(row)}</ul>
-          <ul className="rule-thick">{ON_THE_LABEL.slice(11).map(row)}</ul>
+          <ul>{top!.filter((key) => nutrients.has(key)).map(row)}</ul>
+          <ul className="rule-thick">{bottom!.filter((key) => nutrients.has(key)).map(row)}</ul>
           {expected !== null && (
             <p role="status" className="my-2 bg-wash p-3 text-sm">
               The protein, carbohydrate, and fat come to about {round(expected)} calories. Check that the numbers are right.
             </p>
           )}
-          <details className="rule-medium" open={Object.keys(errors.nutrients).some((key) => !ON_THE_LABEL.includes(key)) || undefined}>
-            <summary className="py-2 font-extrabold text-berry">More vitamins, minerals, and others</summary>
+          <details className="rule-medium" open={Object.keys(errors.nutrients).some((key) => !listed.has(key)) || undefined}>
+            <summary className="py-2 font-extrabold text-berry">
+              {draft.supplement ? 'Calories, amino acids, and others' : 'More vitamins, minerals, and others'}
+            </summary>
             {rest.map(({ title, keys }) => (
               <section key={title} className="mb-3">
                 <h3 className="text-base">{title}</h3>
-                <ul>{keys.filter((key) => nutrients.has(key)).map(row)}</ul>
+                <ul>{keys.map(row)}</ul>
               </section>
             ))}
           </details>
@@ -183,7 +209,7 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
         )}
         <ErrorNote error={save.error ?? (hasErrors ? 'Something isn’t filled in right. Look for the red text above.' : null)} />
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" busy={save.isPending}>{food ? 'Save' : 'Add food'}</Button>
+          <Button type="submit" busy={save.isPending}>{food ? 'Save' : `Add ${draft.supplement ? 'supplement' : 'food'}`}</Button>
           <Button look="quiet" onClick={() => navigate(-1)}>Cancel</Button>
           {food && <Button look="danger" icon={Trash2} className="ml-auto" onClick={() => open({ delete: 'yes' })}>Delete</Button>}
         </div>
@@ -206,7 +232,7 @@ function NutrientField({ nutrient, value, error, onChange }: {
   return (
     <li className="rule-thin py-1">
       <div className="flex items-center gap-3">
-        <label htmlFor={id} className={cx('flex-1', main && 'font-extrabold', nutrient.depth === 1 && 'pl-4', nutrient.depth === 2 && 'pl-8')}>
+        <label htmlFor={id} className={cx('flex-1', main && 'font-extrabold', INDENT[nutrient.depth])}>
           {nutrient.key === 'energy' ? 'Calories' : nutrient.name}
         </label>
         <div className="relative w-32">
@@ -215,7 +241,7 @@ function NutrientField({ nutrient, value, error, onChange }: {
             aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} className="field min-h-10 pr-12 text-right"
           />
           <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-quiet">
-            {value.trim().endsWith('%') ? '' : nutrient.unit}
+            {/%|iu$/i.test(value.trim()) ? '' : nutrient.unit}
           </span>
         </div>
       </div>

@@ -87,7 +87,9 @@ def read_targets(
     return [
         {
             **asdict(targets[n.key]),
-            "calculated": {"target": calculated[n.key].target, "limit": calculated[n.key].limit},
+            "calculated": {
+                name: getattr(calculated[n.key], name) for name in ("target", "limit", "supplement_limit")
+            },
         }
         for n in NUTRIENTS
     ]

@@ -1,4 +1,4 @@
-import { nutrientText, round, servingText } from '../lib/format';
+import { nutrientText, originText, round, servingText } from '../lib/format';
 import { standing, useNutrientIndex } from '../lib/nutrients';
 import type { Day, Entry } from '../types';
 import { Dialog } from './Dialog';
@@ -20,9 +20,12 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
   if (!nutrient) return null;
   const entries = Object.values(day.meals).flat();
   const total = day.totals[key] ?? 0;
+  const supplements = day.supplements[key] ?? 0;
   const target = day.targets[key];
-  const { percent, of, state } = standing(total, target);
+  const { percent, of, state } = standing(total, target, supplements);
   const missing = new Set(day.missing[key]);
+  // Nothing that was eaten has data for it, which isn't the same as none
+  const noData = day.totals[key] === undefined && missing.size > 0;
   const sources = entries
     .filter((entry) => (entry.nutrients[key] ?? 0) > 0)
     .sort((a, b) => b.nutrients[key]! - a.nutrients[key]!);
@@ -32,13 +35,23 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
   return (
     <Dialog title={nutrient.name} onClose={onClose}>
       <p className="relative flex items-end justify-between pb-3 leading-none font-black">
-        <span className="text-4xl">{amount(total)}{unknown.length > 0 && '+'}</span>
-        {percent !== null && <span className="text-2xl">{round(percent)}%</span>}
-        <FillRule thick percent={percent} state={key === 'energy' ? 'below' : state} />
+        <span className="text-4xl">{noData ? 'No data' : <>{amount(total)}{unknown.length > 0 && '+'}</>}</span>
+        {percent !== null && !noData && <span className="text-2xl">{round(percent)}%</span>}
+        <FillRule
+          thick percent={percent} food={total ? (percent ?? 0) * (1 - supplements / total) : undefined}
+          state={key === 'energy' ? 'below' : state}
+        />
       </p>
+      {supplements > 0 && (
+        <p className="mt-2 font-bold">
+          {originText(total, supplements, nutrient.unit)}
+          {target?.target && total > supplements && `. Food alone is ${round(((total - supplements) / target.target) * 100)}%`}.
+        </p>
+      )}
       <p className="mt-2">
         {target?.target && `Target: ${amount(target.target)}. `}
         {target?.limit && `Limit: ${amount(target.limit)}. `}
+        {target?.supplement_limit && `Limit for supplements: ${amount(target.supplement_limit)}. `}
         {of === null && 'There’s no recommended amount for this one.'}
       </p>
       {target && (BASIS[target.basis] || target.note) && (
@@ -77,7 +90,10 @@ function Source({ entry, nutrient, total, amount }: {
   return (
     <li className="relative flex items-baseline justify-between gap-3 py-1.5">
       <span className="min-w-0">
-        {entry.name} <span className="text-sm whitespace-nowrap text-quiet">{servingText(entry.amount, entry.unit)}</span>
+        {entry.name}{' '}
+        <span className="text-sm whitespace-nowrap text-quiet">
+          {servingText(entry.amount, entry.unit)}{entry.meal === 'supplements' && ', supplement'}
+        </span>
       </span>
       <span className="font-extrabold whitespace-nowrap">{amount(value)}</span>
       <FillRule percent={(value / total) * 100} state="none" />

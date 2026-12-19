@@ -118,7 +118,7 @@ export function useFetchFood() {
   return (id: number) => client.fetchQuery(foodQuery(id));
 }
 
-export const useLibrary = (kind: 'custom' | 'scanned') =>
+export const useLibrary = (kind: 'custom' | 'scanned' | 'supplements') =>
   useQuery({ queryKey: ['library', kind], queryFn: () => api<FoodSummary[]>(withQuery('/foods', { kind })) });
 
 export const useEntryUnits = (id: number) =>
@@ -268,7 +268,7 @@ export const useRestoreEntry = () =>
 
 export const useCopyMeals = () =>
   useChange(
-    ({ day, ...body }: { day: string; from_day: string; meal?: Meal }) =>
+    ({ day, ...body }: { day: string; from_day: string; meal?: Meal; only_missing?: boolean }) =>
       api<{ copied: number }>(`/diary/${day}/copy`, 'POST', body),
     ...DIARY,
   );

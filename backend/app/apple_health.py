@@ -18,9 +18,13 @@ from .models import AppState, DiaryEntry
 from .nutrients import NUTRIENTS
 
 # The diary knows the day and the meal, but Apple Health wants a time
-USUAL_TIMES = {"breakfast": time(8), "lunch": time(12, 30), "dinner": time(18, 30), "snacks": time(15, 30)}
+USUAL_TIMES = {
+    "breakfast": time(8), "lunch": time(12, 30), "dinner": time(18, 30), "snacks": time(15, 30), "supplements": time(8),
+}
 # Between these hours, a meal was probably eaten around the time it was logged
-LIKELY_HOURS = {"breakfast": (4, 11), "lunch": (11, 16), "dinner": (16, 24), "snacks": (0, 24)}
+LIKELY_HOURS = {
+    "breakfast": (4, 11), "lunch": (11, 16), "dinner": (16, 24), "snacks": (0, 24), "supplements": (0, 24),
+}
 
 
 def eaten_at(entry: DiaryEntry, home: ZoneInfo) -> datetime:

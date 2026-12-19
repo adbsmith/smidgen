@@ -59,6 +59,7 @@ export function Chart({ title, points, kind, format, target, children }: {
   // As many dates as fit, counted back from the latest
   const every = Math.max(1, Math.ceil(64 / slot));
   const shown = active !== null ? points[active] : undefined;
+  const hasFood = points.some((item) => item.food !== undefined);
 
   function point(event: PointerEvent) {
     const offset = event.clientX - ref.current!.getBoundingClientRect().left - left;
@@ -109,11 +110,14 @@ export function Chart({ title, points, kind, format, target, children }: {
                 </text>
               ))}
               {active !== null && <line x1={x(active)} x2={x(active)} y1={TOP} y2={HEIGHT - BOTTOM} className="stroke-quiet" />}
-              {kind === 'bars' ? points.map(({ value }, index) => value !== null && value > 0 && (
-                <path
-                  key={index} d={barPath(x(index) - barWidth / 2, y(value), barWidth, y(0))}
-                  className={index === active ? 'fill-ink' : 'fill-berry'}
-                />
+              {kind === 'bars' ? points.map(({ value, food }, index) => value !== null && value > 0 && (
+                <g key={index} className={index === active ? 'fill-ink' : 'fill-berry'}>
+                  {/* Lighter where it came from supplements */}
+                  <path d={barPath(x(index) - barWidth / 2, y(value), barWidth, y(0))} className={food === undefined ? undefined : 'opacity-35'} />
+                  {food !== undefined && food > 0 && (
+                    <rect x={x(index) - barWidth / 2} width={barWidth} y={y(food)} height={y(0) - y(food)} />
+                  )}
+                </g>
               )) : <Line points={points} x={x} y={y} active={active} dots={slot >= 14} />}
               {target && (
                 // The paper-colored line under it keeps the dashes visible where they cross a bar
@@ -131,12 +135,14 @@ export function Chart({ title, points, kind, format, target, children }: {
             style={x(active!) > width / 2 ? { right: width - x(active!) + 10 } : { left: x(active!) + 10 }}
           >
             <p className="text-base font-extrabold">{shown.value === null ? 'Nothing recorded' : format(shown.value)}</p>
+            {shown.food !== undefined && <p>{format(shown.food)} from food</p>}
             <p className="text-quiet">{shown.label}</p>
             {shown.note && <p className="text-quiet">{shown.note}</p>}
           </div>
         )}
         <p aria-live="polite" className="sr-only">
           {shown && `${shown.label}: ${shown.value === null ? 'nothing recorded' : format(shown.value)}`}
+          {shown?.food !== undefined && `, ${format(shown.food)} from food`}
         </p>
       </div>
       <details className="mt-1">
@@ -144,15 +150,16 @@ export function Chart({ title, points, kind, format, target, children }: {
         <div className="max-h-80 overflow-y-auto">
           <table className="w-full max-w-md text-sm">
             <tbody>
-              {points.toReversed().map(({ label, value }) => value !== null && (
+              {points.toReversed().map(({ label, value, food }) => value !== null && (
                 <tr key={label} className="rule-thin">
                   <th scope="row" className="py-1 text-left font-normal">{label}</th>
+                  {hasFood && <td className="py-1 text-right text-quiet">{food !== undefined && `${format(food)} from food`}</td>}
                   <td className="py-1 text-right font-bold">{format(value)}</td>
                 </tr>
               ))}
               {target && (
                 <tr className="rule-thin">
-                  <th scope="row" className="py-1 text-left font-normal">{target.name}</th>
+                  <th scope="row" colSpan={hasFood ? 2 : 1} className="py-1 text-left font-normal">{target.name}</th>
                   <td className="py-1 text-right font-bold">{format(target.value)}</td>
                 </tr>
               )}

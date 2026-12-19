@@ -56,6 +56,7 @@ export interface FoodSummary {
   calories: number | null;
   units: UnitOption[];
   hidden: boolean;
+  supplement: boolean;
 }
 
 export interface RecentFood extends FoodSummary {
@@ -75,13 +76,16 @@ export interface FoodInput {
   brand: string | null;
   barcode: string | null;
   base_unit: BaseUnit;
+  supplement: boolean;
   nutrients: Nutrients;
   servings: { label: string; grams: number; default_amount?: number }[];
   update_diary?: boolean;
 }
 
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const;
-export type Meal = (typeof MEALS)[number];
+/** What a day in the diary is divided into. Supplements are apart, so it shows what came from food. */
+export const SECTIONS = [...MEALS, 'supplements'] as const;
+export type Meal = (typeof SECTIONS)[number];
 
 export interface Entry {
   id: number;
@@ -103,12 +107,14 @@ export interface Target {
   nutrient: string;
   target: number | null;
   limit: number | null;
+  /** The most to have from supplements alone */
+  supplement_limit: number | null;
   basis: 'rda' | 'ai' | 'calories' | 'weight' | 'guideline' | 'daily_value' | 'custom' | 'none';
   note: string | null;
 }
 
 export interface TargetSetting extends Target {
-  calculated: { target: number | null; limit: number | null };
+  calculated: Pick<Target, 'target' | 'limit' | 'supplement_limit'>;
 }
 
 export interface Workout {
@@ -123,8 +129,12 @@ export interface Day {
   day: string;
   meals: Record<Meal, Entry[]>;
   totals: Nutrients;
-  /** For each nutrient, the entries with no data for it */
+  /** How much of the totals came from supplements */
+  supplements: Nutrients;
+  /** For each nutrient, the foods with no data for it */
   missing: Record<string, number[]>;
+  /** What was taken on the last day with supplements, except for what's on this day already */
+  usual_supplements: { day: string; names: string[] } | null;
   grams: number;
   targets: Record<string, Target>;
   activity: { steps: number | null; active_kcal: number | null; weight_kg: number | null; workouts: Workout[] };
@@ -251,6 +261,8 @@ export interface TrendDay {
   day: string;
   logged: boolean;
   nutrients: Nutrients;
+  /** How much of them came from supplements */
+  supplements: Nutrients;
   steps: number | null;
   active_kcal: number | null;
   weight_kg: number | null;
@@ -260,9 +272,11 @@ export interface Trends {
   days: TrendDay[];
   days_logged: number;
   averages: Nutrients;
+  /** How much of the averages came from supplements */
+  supplements: Nutrients;
   /** Nutrients some foods had no data for, so their averages are probably too low */
   incomplete: string[];
-  targets: Record<string, { target: number | null; limit: number | null }>;
+  targets: Record<string, Pick<Target, 'target' | 'limit' | 'supplement_limit'>>;
 }
 
 export interface PhoneToken {

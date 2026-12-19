@@ -12,6 +12,7 @@ export function Foods() {
   const { params, open, close } = useOverlay();
   const custom = useLibrary('custom');
   const scanned = useLibrary('scanned');
+  const supplements = useLibrary('supplements');
   const show = (food: FoodSummary) => open({ food: String(food.id) });
   const selected = Number(params.get('food')) || null;
 
@@ -24,9 +25,9 @@ export function Foods() {
         onPick={show}
         idle={(
           <>
-            <ErrorNote error={custom.error ?? scanned.error} />
+            <ErrorNote error={custom.error ?? scanned.error ?? supplements.error} />
             {!custom.data && !custom.error && <Loading />}
-            {custom.data && scanned.data && (
+            {custom.data && scanned.data && supplements.data && (
               <>
                 <Group title="Added by hand" foods={custom.data} onPick={show}>
                   Foods you add from a label show up here. Anything in the USDA database can be found with the search above.
@@ -34,6 +35,7 @@ export function Foods() {
                 <Group title="Scanned" foods={scanned.data} onPick={show}>
                   Products show up here after someone scans their barcode.
                 </Group>
+                {supplements.data.length > 0 && <Group title="Supplements" foods={supplements.data} onPick={show} />}
               </>
             )}
           </>
@@ -48,7 +50,7 @@ function Group({ title, foods, onPick, children }: {
   title: string;
   foods: FoodSummary[];
   onPick: (food: FoodSummary) => void;
-  children: string;
+  children?: string;
 }) {
   return (
     <section className="rule-medium mt-6 pt-2">

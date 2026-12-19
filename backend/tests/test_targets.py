@@ -27,7 +27,8 @@ def born(age: int) -> date:
     ("male", 25, "none", {
         "vitamin_a": (900, None), "vitamin_c": (90, 2000), "vitamin_d": (15, 100), "vitamin_k": (120, None),
         "calcium": (1000, 2500), "iron": (8, 45), "magnesium": (400, None), "potassium": (3400, None),
-        "sodium": (None, 2300), "zinc": (11, 40), "fiber": (38, None), "omega_3": (1.6, None), "water": (3700, None),
+        "sodium": (None, 2300), "zinc": (11, 40), "fiber": (38, None), "ala": (1.6, None),
+        "omega_3": (None, None), "epa_dha": (None, None), "water": (3700, None),
     }),
     ("male", 75, "none", {
         "vitamin_d": (20, 100), "vitamin_b6": (1.7, 100), "calcium": (1200, 2000), "magnesium": (420, None),
@@ -138,8 +139,20 @@ def test_without_a_profile_targets_are_the_fda_daily_values():
     assert targets["iron"].basis == "daily_value"
 
 
-def test_limits_that_only_count_supplements_are_explained_not_enforced():
-    targets = calculate_targets(profile(), TODAY)
-    for key in ("magnesium", "niacin", "folate", "vitamin_e", "vitamin_a"):
+@pytest.mark.parametrize("age, expected", [
+    (35, {"magnesium": 350, "niacin": 35, "folate": 1700, "vitamin_e": 1000}),
+    (16, {"magnesium": 350, "niacin": 30, "folate": 1360, "vitamin_e": 800}),
+])
+def test_limits_that_only_count_supplements(age, expected):
+    targets = calculate_targets(profile(birth_date=born(age)), TODAY)
+    assert {key: t.supplement_limit for key, t in targets.items() if t.supplement_limit} == expected
+    for key in expected:
         assert targets[key].limit is None
-        assert "only counts" in targets[key].note
+        assert "The limit" in targets[key].note
+    # This one counts food as well, but not all of it, and nothing says how much
+    assert targets["vitamin_a"].limit is None and "isn't shown here" in targets["vitamin_a"].note
+
+
+def test_a_limit_set_by_hand_takes_the_place_of_the_one_for_supplements():
+    target = calculate_targets(profile(), TODAY, overrides={"magnesium": (420, None)})["magnesium"]
+    assert (target.target, target.limit, target.supplement_limit) == (420, None, None)

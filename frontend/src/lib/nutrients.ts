@@ -8,8 +8,8 @@ export const LABEL_SECTIONS: { title: string | null; keys: string[]; closed?: bo
   {
     title: null,
     keys: [
-      'fat', 'saturated_fat', 'trans_fat', 'polyunsaturated_fat', 'omega_3', 'omega_6', 'monounsaturated_fat',
-      'cholesterol', 'sodium', 'carbs', 'fiber', 'starch', 'sugars', 'added_sugars', 'protein',
+      'fat', 'saturated_fat', 'trans_fat', 'polyunsaturated_fat', 'omega_3', 'ala', 'epa_dha', 'omega_6',
+      'monounsaturated_fat', 'cholesterol', 'sodium', 'carbs', 'fiber', 'starch', 'sugars', 'added_sugars', 'protein',
     ],
   },
   {
@@ -37,6 +37,9 @@ export const LABEL_SECTIONS: { title: string | null; keys: string[]; closed?: bo
   { title: 'Other', closed: true, keys: ['water', 'caffeine', 'alcohol'] },
 ];
 
+/** For each level: omega-3 is part of polyunsaturated fat, which is part of fat */
+export const INDENT = ['', 'pl-4', 'pl-8', 'pl-12'];
+
 /** Nutrients by key, and how deep each one is indented */
 export function useNutrientIndex(): Map<string, Nutrient & { depth: number }> {
   const { data } = useNutrients();
@@ -57,9 +60,13 @@ export interface Standing {
   state: 'none' | 'below' | 'reached' | 'over';
 }
 
-/** How an amount compares with its target */
-export function standing(amount: number, target: Pick<Target, 'target' | 'limit'> | undefined): Standing {
-  const over = !!target?.limit && amount > target.limit;
+/** What an amount is compared with */
+export type Goal = Pick<Target, 'target' | 'limit'> & Partial<Pick<Target, 'supplement_limit'>>;
+
+/** How an amount compares with its target. Some limits only count what came from supplements. */
+export function standing(amount: number, target: Goal | undefined, fromSupplements = 0): Standing {
+  const over = (!!target?.limit && amount > target.limit)
+    || (!!target?.supplement_limit && fromSupplements > target.supplement_limit);
   if (target?.target) {
     return {
       percent: (amount / target.target) * 100,

@@ -19,6 +19,13 @@ export function nutrientText(value: number, unit: Nutrient['unit']): string {
   return unit === 'kcal' ? round(value) : `${short(value)} ${unit}`;
 }
 
+/** Where an amount came from: "5 µg from food, 50 µg from supplements" */
+export function originText(total: number, fromSupplements: number, unit: Nutrient['unit']): string {
+  const food = total - fromSupplements;
+  if (food < total / 200) return 'All from supplements';
+  return `${nutrientText(food, unit)} from food, ${nutrientText(fromSupplements, unit)} from supplements`;
+}
+
 const FRACTIONS: Record<string, number> = {
   '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8,
 };
@@ -50,6 +57,8 @@ export function scale(nutrients: Nutrients, grams: number): Nutrients {
 
 const PLURALS: Record<string, string> = {
   serving: 'servings', slice: 'slices', cup: 'cups', piece: 'pieces', can: 'cans', container: 'containers', bar: 'bars',
+  capsule: 'capsules', softgel: 'softgels', tablet: 'tablets', caplet: 'caplets', pill: 'pills', gummy: 'gummies',
+  scoop: 'scoops', packet: 'packets',
 };
 
 /** An amount with its unit: "2 slices", "1.5 cup, chopped" */

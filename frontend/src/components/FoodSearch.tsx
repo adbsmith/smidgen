@@ -21,10 +21,10 @@ export function FoodRow({ food, detail, calories, onPick, action }: {
         <span className="min-w-0 flex-1">
           <span className="block leading-snug font-bold">{food.name}</span>
           <span className="block text-sm text-quiet">
-            {[food.brand ?? (food.source === 'recipe' && 'Recipe'), detail].filter(Boolean).join(', ')}
+            {[food.brand ?? (food.source === 'recipe' && 'Recipe'), food.supplement && 'supplement', detail].filter(Boolean).join(', ')}
           </span>
         </span>
-        {calories !== null && (
+        {calories !== null && !(food.supplement && calories < 1) && (
           <span className="text-right whitespace-nowrap"><b>{round(calories)}</b> <span className="text-sm text-quiet">kcal</span></span>
         )}
       </button>
@@ -127,7 +127,13 @@ export function RecentFoods({ meal, added, onPick, onRepeat }: {
   const { data, error } = useRecentFoods(meal);
   if (!data) return <ErrorNote error={error} />;
   if (!data.length) {
-    return <p className="py-4 text-quiet">Search for what you ate. Foods you’ve logged before will show up here.</p>;
+    return (
+      <p className="py-4 text-quiet">
+        {meal === 'supplements'
+          ? 'Scan the bottle, or create a supplement from its label. The ones you’ve logged before will show up here.'
+          : 'Search for what you ate. Foods you’ve logged before will show up here.'}
+      </p>
+    );
   }
   return (
     <>

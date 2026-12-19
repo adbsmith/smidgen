@@ -15,11 +15,12 @@ export interface FoodDraft {
   nutrients: Record<string, string>;
   /** Other ways to measure it, with the weight of one */
   measures: { label: string; weight: string }[];
+  supplement: boolean;
 }
 
 export const emptyFood = (changes: Partial<FoodDraft> = {}): FoodDraft => ({
   name: '', brand: '', barcode: '', servingAmount: '1', servingUnit: 'serving', weight: '', weightUnit: 'g',
-  nutrients: {}, measures: [], ...changes,
+  nutrients: {}, measures: [], supplement: false, ...changes,
 });
 
 /** Enough digits to get the same number back, without the noise of dividing and multiplying */
@@ -42,12 +43,20 @@ export function draftFrom(food: Food): FoodDraft {
     nutrients: Object.fromEntries(Object.entries(food.nutrients).map(([key, value]) => [key, tidy((value * grams) / 100)])),
     measures: own.slice(1).filter((unit) => unit.label !== 'serving' || weighed)
       .map((unit) => ({ label: unit.label, weight: tidy(unit.grams!) })),
+    supplement: food.supplement,
   });
 }
 
-/** An amount of a nutrient: "12", or "15%" of the Daily Value. Null if it's neither. */
-export function parseNutrient(text: string, nutrient: Pick<Nutrient, 'daily_value'>): number | null {
+/** Micrograms in one IU. Bottles still have these, next to the amount in mcg or instead of it. */
+const PER_IU: Record<string, number> = { vitamin_a: 0.3, vitamin_d: 0.025 };
+
+/** An amount of a nutrient: "12", "15%" of the Daily Value, or "2000 IU". Null if it's none of them. */
+export function parseNutrient(text: string, nutrient: Pick<Nutrient, 'key' | 'daily_value'>): number | null {
   const trimmed = text.trim();
+  if (/\d\s*iu$/i.test(trimmed)) {
+    const units = parseAmount(trimmed.slice(0, -2)), each = PER_IU[nutrient.key];
+    return units === null || !each ? null : units * each;
+  }
   if (!trimmed.endsWith('%')) return parseAmount(trimmed);
   const percent = parseAmount(trimmed.slice(0, -1));
   return percent === null || !nutrient.daily_value ? null : (percent / 100) * nutrient.daily_value;
@@ -78,9 +87,13 @@ export function readFood(draft: FoodDraft, nutrients: Map<string, Nutrient>): { 
     const value = parseNutrient(text, nutrient);
     if (value !== null) amounts[key] = value;
     else if (text.trim().endsWith('%') && !nutrient.daily_value) errors.nutrients[key] = `This has no Daily Value. Enter it in ${nutrient.unit}.`;
+    else if (/iu$/i.test(text.trim())) errors.nutrients[key] = `Enter it in ${nutrient.unit}.`;
     else errors.nutrients[key] = 'Enter a number.';
   }
-  if (amounts.energy === undefined && !errors.nutrients.energy) errors.nutrients.energy = 'Enter the calories.';
+  if (amounts.energy === undefined && !errors.nutrients.energy) {
+    if (draft.supplement) amounts.energy = 0;
+    else errors.nutrients.energy = 'Enter the calories.';
+  }
 
   const measures = draft.measures.filter((measure) => measure.label.trim() || measure.weight.trim());
   if (measures.some((measure) => !measure.label.trim() || !parseAmount(measure.weight))) {
@@ -102,6 +115,7 @@ export function readFood(draft: FoodDraft, nutrients: Map<string, Nutrient>): { 
       brand: draft.brand.trim() || null,
       barcode: draft.barcode.trim() || null,
       base_unit,
+      supplement: draft.supplement,
       nutrients: Object.fromEntries(Object.entries(amounts).map(([key, value]) => [key, (value / total) * 100])),
       servings: [
         ...servings,

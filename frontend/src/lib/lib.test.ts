@@ -28,7 +28,7 @@ describe('charts', () => {
   });
 
   const days = (count: number): TrendDay[] => Array.from({ length: count }, (_, index) => ({
-    day: addDays('2026-01-01', index), logged: index % 2 === 0, steps: null, active_kcal: null, weight_kg: null,
+    day: addDays('2026-01-01', index), logged: index % 2 === 0, steps: null, active_kcal: null, weight_kg: null, supplements: {},
     nutrients: (index % 2 === 0 ? { energy: 2000 } : {}) as TrendDay['nutrients'],
   }));
 
