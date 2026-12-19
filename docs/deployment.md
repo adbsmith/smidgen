@@ -42,7 +42,7 @@ without.
    default username or password. Do this right away: until then, anyone who can
    open the page can create it.
 
-The first start downloads the USDA foods (11 MB), which can take a minute. The
+The first start downloads the USDA foods (15 MB), which can take a minute. The
 app shows a note until they're ready. You can fill in your profile in the
 meantime.
 

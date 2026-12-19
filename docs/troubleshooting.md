@@ -40,14 +40,19 @@ docker compose exec smidgen python -c "import httpx2; print(httpx2.head('https:/
 ```
 
 If it can't, you can bring the files over by hand. On a computer that can,
-download the CSV files of **SR Legacy** and **Foundation Foods** from the
-[USDA's download page](https://fdc.nal.usda.gov/download-datasets). Then load
-them, with your files' names:
+download these from the
+[USDA's download page](https://fdc.nal.usda.gov/download-datasets):
+
+- the CSV files of **SR Legacy** and **Foundation Foods**
+- the JSON file of **FNDDS**, the survey foods
+
+Then load them, with your files' names:
 
 ```bash
 docker compose cp sr_legacy.zip smidgen:/tmp/
 docker compose cp foundation.zip smidgen:/tmp/
-docker compose exec smidgen python -m app.sources.usda load /tmp/sr_legacy.zip /tmp/foundation.zip
+docker compose cp survey.zip smidgen:/tmp/
+docker compose exec smidgen python -m app.sources.usda load /tmp/sr_legacy.zip /tmp/foundation.zip /tmp/survey.zip
 ```
 
 ## You can't sign in

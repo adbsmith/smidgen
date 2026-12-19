@@ -72,7 +72,8 @@ backend/
     foods.py           creating, describing, and adding up foods and recipes
     search.py          search and its ranking
     matching.py        finding the food that a few words mean
-    photos.py          turning what's on a photo of a meal into foods
+    meals.py           turning a photo of a meal, or words about one, into foods
+    spoken.py          taking a sentence about a meal apart
     manage.py          commands for backups and forgotten passwords
     apple_health.py    what the iPhone app puts into Apple Health
     routes/            the API, one file per subject
@@ -91,7 +92,7 @@ frontend/
 ios/
   Smidgen/             the iPhone app
     Health/            everything about Apple Health
-    Photos/            photos of meals, Siri, and the Action button
+    Meals/             meals from photos and words, Siri, and the Action button
   SmidgenTests/        fast tests of single pieces
   SmidgenUITests/      uses the app in the simulator, with a real server
   scripts/test.sh      runs both
@@ -115,20 +116,27 @@ A few rules hold everywhere:
 
 ### USDA foods
 
-On the first start, `app/sources/usda.py` downloads two files from FoodData
-Central and loads them. To leave out that download, build the data into the app:
+On the first start, `app/sources/usda.py` downloads three files from FoodData
+Central and loads them:
+
+- **SR Legacy** and **Foundation Foods** are mostly single foods, with the most
+  nutrients.
+- **FNDDS** has what people say they ate in the USDA's surveys. That includes
+  dishes, with the portions they come in. `survey.py` gives these plainer names,
+  and leaves out what the other two have.
+
+To leave out that download, build the data into the app:
 
 ```bash
 cd backend
-python -m app.sources.usda build SR_LEGACY.zip FOUNDATION_FOODS.zip
+python -m app.sources.usda build SR_LEGACY.zip FOUNDATION_FOODS.zip SURVEY_FOODS.zip
 ```
 
 This writes `app/data/usda_foods.json.gz`, which the app prefers over a
 download. Commit it to ship it with the app.
 
-When a new release of Foundation Foods comes out, change its name in
-`DOWNLOADS`. Servers that downloaded the old one get the new one the next time
-they start. Foods keep their IDs from one release to the next, so diaries and
+When a new release of one comes out, change its name in `DOWNLOADS`. Servers that
+downloaded the old one get the new one the next time they start. Foods keep their IDs from one release to the next, so diaries and
 recipes stay linked.
 
 Some of the USDA's servers have been seen to send an incomplete file, so the app
@@ -140,8 +148,9 @@ rest at the next start.
 
 `app/data/common_foods.json` links everyday names to USDA foods. The first name
 that matches a search comes first in the results. With `cooking`, an entry is
-for recipes, where "rice" means uncooked rice. After changing the file, check
-that every name still leads somewhere:
+for recipes, where "rice" means uncooked rice. With `close`, it's something that
+the USDA doesn't have, and the closest food that it does. After changing the
+file, check that every name still leads somewhere:
 
 ```bash
 python -m app.sources.usda check
@@ -194,16 +203,22 @@ Syncing works like this:
   with what to remove and what to add. Most of the rules are there, in
   `apple_health.py`, because the server is easier to update and to test.
 
-Photos of meals go through three places:
+Meals from photos and words go through three places:
 
 - **In the app:** `MealReader.swift` has the language model on the iPhone list
   the foods, with a name and an amount for each. It isn't asked what's in them,
-  because it would make that up. `MealPhotos.swift` keeps the list and the photo
-  until someone has added them.
+  because it would make that up. `Meals.swift` keeps the meal until someone has
+  added it.
 - **On the server:** `POST /api/foods/match` finds a food and a fitting unit for
-  each name. The rules are in `photos.py`.
-- **On the website:** `CheckPhoto.tsx` shows the result to correct, and
+  each name. The rules are in `meals.py`. If there are only words, because a
+  browser or an iPhone without Apple Intelligence sent them, `spoken.py` takes
+  those apart first.
+- **On the website:** `CheckMeal.tsx` shows the result to correct, and
   `POST /api/diary/{day}/meal` logs all of it at once.
+
+Siri does the last step without the website. `MealIntents.swift` is what Siri
+sees, and `SpokenMeal.swift` does the work: it asks the same two questions of the
+server, with the website's sign-in.
 
 To run the tests, you need a Mac with Xcode. They use the newest iOS it has a
 simulator for, or the one you add, such as `26`:

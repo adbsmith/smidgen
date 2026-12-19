@@ -33,7 +33,8 @@ jobs:
       - name: Try
         run: |
           sudo mdutil -a -i off > /dev/null 2>&1 || true
-          sed -i '' 's#-parallel-testing-enabled NO#-parallel-testing-enabled NO -only-testing:SmidgenTests -only-testing:SmidgenUITests/SiriTests#' ios/scripts/test.sh
+          sed -i '' 's#-parallel-testing-enabled NO#-parallel-testing-enabled NO -only-testing:SmidgenUITests/SiriTests#' ios/scripts/test.sh
+          sed -i '' 's#seq 60); do \[#seq 8); do [#' ios/scripts/test.sh; grep -n 'seq 8' ios/scripts/test.sh
           ios/scripts/test.sh ${{ matrix.ios }} || true
           sed -n '/^SHOW /,/^SHOWN/p' ios/build/xcodebuild.log
           grep -c "POST /api" ios/build/server.log || true; tail -30 ios/build/server.log
@@ -50,5 +51,4 @@ jobs:
             sips --resampleWidth 500 --setProperty format jpeg --setProperty formatOptions 60 "$file" --out /tmp/small.jpg > /dev/null
             echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
           done
-# 3
-# 4
+# 5

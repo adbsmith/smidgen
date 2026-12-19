@@ -42,9 +42,34 @@ If you know roughly how many calories something had but not what was in it,
 press **Just log calories**. If today looks like yesterday, press **Copy
 yesterday** on an empty day.
 
-Search finds everyday names such as "egg" or "brown rice" first. The USDA's own
-names are longer: "Egg, whole, cooked, hard-boiled" is a boiled egg. Pick the
-raw or the cooked version to match how you measured it.
+Search finds everyday names such as "egg", "brown rice", or "pad thai" first. The
+USDA's own names are longer: "Egg, whole, cooked, hard-boiled" is a boiled egg.
+Pick the raw or the cooked version to match how you measured it.
+
+### Log a whole meal at once
+
+You can also type a whole meal in the search box, or dictate it with your
+phone's keyboard: "two eggs, toast with butter, and a large coffee".
+
+1. Press **Find each food in this**, above the results.
+1. Check the foods and amounts. To change a food, press its name. If some of it
+   was heard wrong, press **Change this**.
+1. Press **Add to breakfast**.
+
+It knows amounts such as "a cup and a half of rice" and "8 oz steak", sizes such
+as "large fries", and when it was, as in "last night I had pizza". If you don't
+say how much you had, you get the amount that people usually have.
+
+### Log restaurant food
+
+The USDA's foods include about 5,000 that people name in its surveys, such as
+burritos, pad thai, and lasagna, also from restaurants and fast food chains.
+They're an average of how a dish is made, and your restaurant may use more oil
+or a larger plate. So if it lists its calories, go by those: change the amount
+until they're about right.
+
+A few dishes aren't there, such as butter chicken. Smidgen then picks something
+close to it and asks **Is this the right food?**
 
 ## Scan a barcode
 
@@ -145,8 +170,8 @@ With an `https` address, it then opens like an app of its own. On Android, you
 can also press and hold its icon to add a food or scan a barcode straight away.
 
 If you have a Mac, you can install the [iPhone app](iphone-app.md) instead. Its
-scanner works without `https`, it can list the foods on a photo of your meal, and
-it exchanges data with Apple Health.
+scanner works without `https`, it takes meals from a photo or through Siri, and it
+exchanges data with Apple Health.
 
 ## Let other people use it
 

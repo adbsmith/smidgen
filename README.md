@@ -8,8 +8,9 @@ and a Nutrition Facts label fills up toward your own daily targets.
 
 ## Features
 
-- **Food diary:** search about 8,000 foods from the USDA, or log again what you
-  had before. Each food has up to 56 nutrients.
+- **Food diary:** search about 13,000 foods and restaurant dishes from the USDA,
+  type or dictate a whole meal at once, or log again what you had before. Each
+  food has up to 56 nutrients.
 - **Your own targets:** calories from your body, activity, and goal, and the
   recommended amount of each vitamin and mineral for your age and sex. Any of
   them can be changed.
@@ -21,9 +22,9 @@ and a Nutrition Facts label fills up toward your own daily targets.
   ingredient matched to a food.
 - **Phone health data:** steps, active calories, weight, and workouts from
   Health Connect or Apple Health.
-- **iPhone app:** the same pages with the iPhone's own barcode scanner, photos of
-  meals that turn into a list of foods, and your food in Apple Health. It's a
-  prototype that you install from a Mac.
+- **iPhone app:** the same pages with the iPhone's own barcode scanner, meals from
+  a photo or by telling Siri, and your food in Apple Health. It's a prototype that
+  you install from a Mac.
 - **Trends:** any nutrient, your weight, and your steps, over a week to a year.
 - **Several people:** everyone has a private diary. Foods and recipes are
   shared, so a product only has to be added once.
@@ -70,8 +71,9 @@ Mealie, use HTTPS, or change other settings, see the
 
 ## Where the numbers come from
 
-- **Foods:** [USDA FoodData Central](https://fdc.nal.usda.gov) (SR Legacy and
-  Foundation Foods), which is in the public domain.
+- **Foods:** [USDA FoodData Central](https://fdc.nal.usda.gov) (SR Legacy,
+  Foundation Foods, and the survey foods, which include dishes), which is in the
+  public domain.
 - **Products:** [Open Food Facts](https://world.openfoodfacts.org), under the
   [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), and
   the USDA's branded foods if you add a key.
