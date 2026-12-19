@@ -98,7 +98,7 @@ final class MealReader {
         guard #available(iOS 26, *), SystemLanguageModel.default.isAvailable else { return [] }
         let answer = Task {
             try await LanguageModelSession(instructions: Question.aboutWords).respond(
-                to: Question.words + words, generating: Told.self, options: GenerationOptions(sampling: .greedy)
+                to: Question.words + words, generating: Told.self, options: GenerationOptions(temperature: 0)
             ).content
         }
         // Siri gives up after half a minute, and the server has to answer in that time, too

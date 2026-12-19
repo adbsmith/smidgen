@@ -1,4 +1,4 @@
-# Only while Siri's part is being written: builds the app and runs its own tests, which takes less time than everything
+# Only while Siri's part is being written: finds out what a test can do with the real shortcut
 name: Try the app
 
 on:
@@ -14,17 +14,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [xcode-27, macos-26]
+        include:
+          - { ios: 27, machine: xcode-27 }
+          - { ios: 26, machine: macos-26 }
+    name: try ${{ matrix.ios }}
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Build
-        working-directory: ios
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Try
         run: |
-          xcodebuild -version
-          xcodebuild build-for-testing -project Smidgen.xcodeproj -scheme Smidgen -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath build/derived > build.log 2>&1 || status=$?
-          grep -E "error:|warning: |BUILD|TEST BUILD" build.log | grep -v "Metadata extraction" | sort -u | cut -c1-400
-          exit ${status:-0}
-# 2
+          sudo mdutil -a -i off > /dev/null 2>&1 || true
+          sed -i '' 's#-parallel-testing-enabled NO#-parallel-testing-enabled NO -only-testing:SmidgenTests -only-testing:SmidgenUITests/SiriTests#' ios/scripts/test.sh
+          ios/scripts/test.sh ${{ matrix.ios }} || true
+          sed -n '/^SHOW /,/^SHOWN/p' ios/build/xcodebuild.log
+          grep -c "POST /api" ios/build/server.log || true; tail -30 ios/build/server.log
+      - name: Show the pictures
+        if: always()
+        working-directory: ios/build/pictures
+        run: |
+          python3 -c '
+          import json
+          for test in json.load(open("manifest.json")):
+              for a in test["attachments"]:
+                  print(a["exportedFileName"], a["suggestedHumanReadableName"], sep="\t")' | sort -k2 | while IFS=$'\t' read -r file name; do
+            case $file in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
+            sips --resampleWidth 500 --setProperty format jpeg --setProperty formatOptions 60 "$file" --out /tmp/small.jpg > /dev/null
+            echo "PICTURE $name"; base64 -i /tmp/small.jpg; echo "END"
+          done
