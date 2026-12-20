@@ -5,7 +5,7 @@ What's new in each version of Smidgen, with the newest first. Every version befo
 <!-- What's under "Not released yet" becomes the notes of the next release. An
      item is one long line, because GitHub keeps line breaks in release notes. -->
 
-## Not released yet
+## 0.1.0 (2026-12-20)
 
 This is the first version of Smidgen, and a beta. Smidgen is a food diary that runs on your own server, in the spirit of Cronometer: it counts vitamins and minerals, not just calories.
 
