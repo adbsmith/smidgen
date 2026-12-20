@@ -3,7 +3,7 @@ name: iPhone app
 # When the app changes, or a part of the server or website that it talks to
 on:
   push:
-    branches: [main, iphone-app]
+    branches: [main]
     paths: &paths
       - ios/**
       - backend/app/apple_health.py

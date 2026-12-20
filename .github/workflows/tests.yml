@@ -1,9 +1,9 @@
 name: Tests
 
-# On every push to main and to the iPhone app's branch, which people use as well, and on every pull request
+# On every push to main, and on every pull request
 on:
   push:
-    branches: [main, iphone-app]
+    branches: [main]
   pull_request:
     branches: [main]
 
