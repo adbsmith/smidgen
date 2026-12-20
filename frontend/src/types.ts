@@ -139,7 +139,6 @@ export interface Day {
   missing: Record<string, number[]>;
   /** What was taken on the last day with supplements, except for what's on this day already */
   usual_supplements: { day: string; names: string[] } | null;
-  grams: number;
   targets: Record<string, Target>;
   activity: { steps: number | null; active_kcal: number | null; weight_kg: number | null; workouts: Workout[] };
 }

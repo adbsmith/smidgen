@@ -21,7 +21,6 @@ def test_totals_say_what_they_are_missing(client, log):
     egg = log("Egg, whole, raw", 1, "large")
     today = day(client)
     assert today["totals"]["energy"] == pytest.approx(89 + 71.5)
-    assert today["grams"] == 150
     # The test egg has no vitamin C or potassium data, and the banana no sodium
     assert today["missing"]["vitamin_c"] == [egg["id"]]
     assert today["missing"]["sodium"] == [banana["id"]]
@@ -69,7 +68,6 @@ def test_quick_entries(client):
     body = {"meal": "snacks", "name": "Office cake", "nutrients": {"energy": 350, "fat": 18}}
     entry = client.post("/api/diary/2026-12-18/quick-entries", json=body).json()
     assert entry["nutrients"] == {"energy": 350, "fat": 18}
-    assert day(client)["grams"] == 0, "nobody knows what it weighed"
     doubled = client.patch(f"/api/diary/entries/{entry['id']}", json={"amount": 2}).json()
     assert doubled["nutrients"]["energy"] == 700
     units = client.get(f"/api/diary/entries/{entry['id']}/units").json()

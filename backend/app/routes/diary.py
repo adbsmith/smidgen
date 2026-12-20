@@ -132,7 +132,6 @@ def read_day(day: date, user: User = Depends(current_user), db: Session = Depend
         "meals": {meal: [describe_entry(e) for e in entries if e.meal == meal] for meal in SECTIONS},
         **add_up(entries),
         "usual_supplements": usual_supplements(db, user, day, entries),
-        "grams": sum(e.grams for e in entries if e.base_unit != "serving"),
         "targets": {key: asdict(t) for key, t in targets_for(db, user, day, active_kcal).items()},
         "activity": {
             "steps": daily_totals(db, user.id, "steps", day, day).get(day),

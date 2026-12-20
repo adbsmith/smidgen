@@ -11,7 +11,7 @@ import { NutrientDetail } from '../components/NutrientDetail';
 import { useShowError, useToast } from '../components/Toast';
 import { Button, Choices, ErrorNote, IconButton, Loading, cx } from '../components/ui';
 import { addDays, currentMeal, dayName, isDay, longDay, momentText, today } from '../lib/dates';
-import { bodyWeightText, caloriesLeft, count, distanceText, mealName, round, servingText, short } from '../lib/format';
+import { bodyWeightText, caloriesLeft, count, distanceText, mealName, round, servingText } from '../lib/format';
 import { standing, useNutrientIndex } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
 import { SECTIONS, type Day, type Entry, type Meal } from '../types';
@@ -62,12 +62,7 @@ export function Diary() {
             <FactsLabel
               amounts={data.totals} supplements={data.supplements} targets={data.targets} incomplete={(key) => key in data.missing}
               per="Amount per day" over={day < today()} onPick={(key) => open({ nutrient: key })}
-              serving={(
-                <span className="flex justify-between">
-                  <span>{longDay(day)}</span>
-                  {data.grams > 0 && <span>{data.grams >= 1000 ? `${short(data.grams / 1000)} kg` : `${round(data.grams)} g`}</span>}
-                </span>
-              )}
+              serving={longDay(day)}
             />
           </div>
         </div>
