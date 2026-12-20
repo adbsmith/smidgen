@@ -6,6 +6,11 @@ and a Nutrition Facts label fills up toward your own daily targets.
 
 ![The diary, with a day's meals on the left and its Nutrition Facts on the right](docs/images/diary.png)
 
+> [!NOTE]
+> Smidgen is in beta, as is every version before 1.0. The
+> [changelog](CHANGELOG.md) says what's new in each one. If something doesn't
+> work, [open an issue](https://github.com/adbsmith/smidgen/issues).
+
 ## Features
 
 - **Food diary:** search about 13,000 foods and restaurant dishes from the USDA,
@@ -28,7 +33,7 @@ and a Nutrition Facts label fills up toward your own daily targets.
   Health Connect or Apple Health.
 - **iPhone app:** the same pages with the iPhone's own barcode scanner, labels
   and meals from a photo, meals by telling Siri, and your food in Apple Health.
-  It's a prototype that you install from a Mac.
+  It isn't in the App Store, so you install it from a Mac.
 - **Trends:** any nutrient, your weight, and your steps, over a week to a year.
 - **Several people:** everyone has a private diary. Foods and recipes are
   shared, so a product only has to be added once.
@@ -42,11 +47,12 @@ light or dark preference. Your diary never leaves your server.
 
 To run Smidgen with Docker:
 
-1. Get the code:
+1. Make a folder for it, and get the file that tells Docker what to run:
 
     ```bash
-    git clone https://github.com/adbsmith/smidgen.git
+    mkdir smidgen
     cd smidgen
+    curl -O https://raw.githubusercontent.com/adbsmith/smidgen/release/docker-compose.yml
     ```
 
 1. Start the app:
@@ -60,7 +66,8 @@ To run Smidgen with Docker:
 
 The first start downloads the USDA foods, which can take a minute. To connect
 Mealie, use HTTPS, or change other settings, see the
-[deployment guide](docs/deployment.md).
+[deployment guide](docs/deployment.md). It also explains how to
+[update](docs/deployment.md#update-the-app).
 
 ## Documentation
 
@@ -71,7 +78,8 @@ Mealie, use HTTPS, or change other settings, see the
 | [iPhone app](docs/iphone-app.md) | Installing it with Xcode, photos of meals and labels, Siri, and Apple Health |
 | [Deployment guide](docs/deployment.md) | Installing, every setting, HTTPS, backups, and updates |
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for common problems, including a forgotten password |
-| [Development guide](docs/development.md) | Running the app and its tests, the project layout, and how the data works |
+| [Development guide](docs/development.md) | Running the app and its tests, making a release, the project layout, and how the data works |
+| [Changelog](CHANGELOG.md) | What's new in each version |
 
 ## Where the numbers come from
 

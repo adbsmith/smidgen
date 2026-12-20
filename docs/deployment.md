@@ -6,28 +6,26 @@ and back it up and update it. For using the app, see the
 
 ## Before you begin
 
-You need Docker Engine with Docker Compose. The app uses about 100 MB of memory
-and 50 MB of disk space, besides the image. Building the image needs about 1 GB
-of memory for a minute.
+You need Docker Engine with Docker Compose, on a computer with a 64-bit Intel,
+AMD, or ARM processor. The app uses about 100 MB of memory and 100 MB of disk
+space, besides the image.
 
-The server needs the internet to build the image, to download the USDA foods
+The server needs the internet to download the image, to download the USDA foods
 the first time it starts, and to look up barcodes. Everything else works
 without.
 
 ## Install with Docker
 
-1. Get the code:
+1. Make a folder for Smidgen, and get the file that tells Docker what to run:
 
     ```bash
-    git clone https://github.com/adbsmith/smidgen.git
+    mkdir smidgen
     cd smidgen
+    curl -O https://raw.githubusercontent.com/adbsmith/smidgen/release/docker-compose.yml
     ```
 
-1. Optional: to change any [settings](#settings), make a `.env` file:
-
-    ```bash
-    cp .env.example .env
-    ```
+1. Optional: to change any [settings](#settings), make a file named `.env` in
+   the same folder. It has a line for each setting, such as `FORCE_HTTPS=true`.
 
 1. Start the app:
 
@@ -46,8 +44,8 @@ The first start downloads the USDA foods (15 MB), which can take a minute. The
 app shows a note until they're ready. You can fill in your profile in the
 meantime.
 
-The database is kept in a Docker volume named `nutrition-data`, so it survives
-rebuilding and updating the container.
+The database is kept in a Docker volume, so it survives updates. Docker names
+the volume after the folder, so don't rename that later.
 
 ## Settings
 
@@ -63,6 +61,7 @@ of them.
 | `CONTACT_EMAIL` | Sent to Open Food Facts with each lookup, so they can reach you about your use of their service. | Not set |
 | `FORCE_HTTPS` | Set to `true` when people reach the app over HTTPS. It marks cookies as HTTPS-only and tells browsers to keep using HTTPS. | Not set |
 | `FORWARDED_ALLOW_IPS` | The address of your reverse proxy. See [Set FORWARDED_ALLOW_IPS](#set-forwarded_allow_ips). | `127.0.0.1` |
+| `SMIDGEN_VERSION` | Stays at one version, such as `0.1.0`. See [Go back to an older version](#go-back-to-an-older-version). | The newest |
 
 These are for running the app [without Docker](#run-without-docker):
 
@@ -235,23 +234,84 @@ path to the project folder. In a crontab, `%` has to be written as `\%`:
 
 ## Update the app
 
+1. Read [what's new](https://github.com/adbsmith/smidgen/releases). It says if
+   there's something else to do, such as installing the iPhone app again.
 1. [Back up your data](#back-up-your-data).
-1. Get the new version, rebuild the image, and restart:
+1. Get the new version, and start it:
 
     ```bash
-    git pull
-    docker compose build --pull
+    docker compose pull
     docker compose up -d
     ```
 
-The app brings the database up to date when it starts. If the new version reads
-more from the USDA's files, it also downloads them again, as on the first start.
-Search works in the meantime. If you loaded those files
+The app brings the database up to date when it starts. If that changes it, the
+app first makes a copy, and keeps the last three of these. They're in the same
+volume as the database, so they don't take the place of your own backups.
+
+If the new version reads more from the USDA's files, it also downloads them
+again, as on the first start. Search works in the meantime. If you loaded those
+files
 [by hand](troubleshooting.md#search-finds-nothing-or-the-usda-foods-couldnt-be-downloaded),
 the log asks you to do that again.
 
-Rebuild now and then even when there's no new version: each rebuild picks up
-security fixes for Python and the operating system.
+To hear about new versions, open
+[Smidgen on GitHub](https://github.com/adbsmith/smidgen), and choose **Watch >
+Custom > Releases**. Each one also brings the latest security fixes for Python
+and the operating system in the image.
+
+### Go back to an older version
+
+1. Add the version to `.env`:
+
+    ```bash
+    SMIDGEN_VERSION=0.1.0
+    ```
+
+1. Get it, and start it:
+
+    ```bash
+    docker compose pull
+    docker compose up -d
+    ```
+
+1. Look at the end of the log:
+
+    ```bash
+    docker compose logs --tail 5 smidgen
+    ```
+
+If the newer version had changed the database, the older one can't use it. The
+log then says so, with the name of the copy from before the update. To put that
+back, run these commands with the name from your log. Whatever you logged after
+the update is gone then.
+
+```bash
+docker compose stop
+docker compose run --rm smidgen python -m app.manage restore 2026-12-20-0214
+docker compose up -d
+```
+
+To get new versions again, take the line out of `.env`.
+
+### Build it from the code
+
+To use something that isn't released yet, or changes of your own, build the
+image yourself. This needs about 1 GB of memory for a minute.
+
+```bash
+git clone https://github.com/adbsmith/smidgen.git
+cd smidgen
+docker compose up -d --build
+```
+
+If you already have Smidgen, copy your `.env` into the new folder before the
+last command. The folder needs the same name as the one you have, because that's
+how Docker finds your database. The new version then takes the place of the one
+that's running.
+
+To update, run `git pull`, and then the last command again. The end of
+**Settings** says when a version was built from the code. To return to the
+releases, run `docker compose pull`, and then `docker compose up -d`.
 
 ## Run without Docker
 

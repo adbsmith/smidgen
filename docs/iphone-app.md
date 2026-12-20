@@ -21,10 +21,10 @@ does, and adds what a website can't do:
 It isn't in the App Store. You install it from a Mac with Xcode, which is free.
 
 > [!NOTE]
-> The app is a prototype. It's tested with a real server in the simulators for
-> iOS 18, 26, and 27. Those have no camera, no Apple Intelligence, and no voice
-> for Siri, and they get no updates in the background. Check these first on your
-> own iPhone.
+> Like all of Smidgen, the app is in beta. Each version is tested with a real
+> server in the simulators for iOS 18, 26, and 27. Those have no camera, no
+> Apple Intelligence, and no voice for Siri, and they get no updates in the
+> background. Check these first on your own iPhone.
 
 ## Before you begin
 
@@ -41,10 +41,10 @@ You need:
 
 ## Install the app
 
-1. On the Mac, get the code and open the project:
+1. On the Mac, get the code of the newest version, and open the project:
 
     ```bash
-    git clone https://github.com/adbsmith/smidgen.git
+    git clone --branch release https://github.com/adbsmith/smidgen.git
     open smidgen/ios/Smidgen.xcodeproj
     ```
 
@@ -83,18 +83,28 @@ $99 a year, an app works for a year.
 
 ### Update it
 
-The app and your server belong together, so update both:
+For each version, [what's new](https://github.com/adbsmith/smidgen/releases)
+says whether you need to install the app again. Most of what you see in it comes
+from your server, so it's often enough to
+[update that](deployment.md#update-the-app). Otherwise, update the server first,
+and then the app:
 
-1. On the server:
+1. On the Mac, get the new code:
 
     ```bash
-    git pull
-    docker compose up -d --build
+    cd smidgen
+    git pull --autostash
     ```
 
-1. On the Mac, run `git pull` in the `smidgen` folder, connect the iPhone, and
-   press **Run** in Xcode again. Your settings and everything that's waiting on
-   the iPhone stay.
+1. Open the project, connect the iPhone, and press **Run** again. Your settings
+   and everything that's waiting on the iPhone stay.
+
+`--autostash` keeps the team that you chose in Xcode. If git says that this
+resulted in conflicts, run the following command, and choose your team again:
+
+```bash
+git restore --staged --worktree ios/Smidgen.xcodeproj
+```
 
 ## Log a meal from a photo
 
@@ -292,9 +302,9 @@ If it works there, check that **Settings > Apps > Smidgen > Local Network** is
 on.
 
 **There's no camera next to the search box.** That button comes from your
-server, so update the server first: run `git pull`, and then `docker compose up
--d --build`. If it's still missing, the iPhone can't recognize food. See [what
-it takes](#log-a-meal-from-a-photo).
+server, so [update the server](deployment.md#update-the-app) first. If it's
+still missing, the iPhone can't recognize food. See [what it
+takes](#log-a-meal-from-a-photo).
 
 **There's no "Photograph a label".** Update both the server and the app, as in
 [Update it](#update-it). This one needs a new version of each.

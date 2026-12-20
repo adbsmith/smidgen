@@ -1,7 +1,7 @@
 # Development guide
 
-This guide explains how to run Smidgen on your computer, run its tests, and find
-your way around the code.
+This guide explains how to run Smidgen on your computer, run its tests, make a
+release, and find your way around the code.
 
 ## Set up
 
@@ -47,9 +47,10 @@ cd frontend && npm test && npm run lint && npm run build
 ```
 
 The tests never reach outside services: they use made-up foods and answers.
-GitHub Actions runs them for each pull request. It also builds the Docker image,
-checks that the app starts in it, downloads the real USDA foods, and looks up a
-real barcode, so a change on their side shows up there.
+GitHub Actions runs them for each push to `main` and each pull request. It also
+builds the Docker image, checks that the app starts in it, downloads the real
+USDA foods, and looks up a real barcode, so a change on their side shows up
+there.
 
 The iPhone app has tests of its own, described [below](#the-iphone-app).
 
@@ -57,6 +58,35 @@ Dependabot opens pull requests with updates each week. Minor and patch updates
 come together, and can be merged once the checks pass. A new major version comes
 on its own: read its release notes first. Python, Node.js, and TypeScript stay
 at the version they are; `.github/dependabot.yml` says why.
+
+## Make a release
+
+The server, the website, and the iPhone app share one version. Until 1.0, a
+release with something new raises the middle number, as in `0.2.0`. One that
+only fixes something raises the last, as in `0.2.1`.
+
+When you change something that people will notice, add it to `CHANGELOG.md`,
+under **Not released yet** at the top. If that heading isn't there, add it, too.
+What's below it becomes the notes of the next release. They have to say whether
+people need to install the iPhone app again, in a line that starts with
+`**iPhone app:**`.
+
+To release what's on `main`:
+
+1. On GitHub, open **Actions > Release**, and press **Run workflow**.
+1. Type the version, and press the green **Run workflow**.
+
+This takes about 45 minutes, mostly for the iPhone tests. It runs all tests,
+builds an image for each kind of processor, and tries both, also as an update
+from the last release. Only when everything has worked does it publish them with
+the notes, and move the branch `release`, which people install from. To try all
+that without publishing anything, uncheck **Publish it**.
+
+If a part of it fails for no good reason, such as a simulator that got stuck,
+press **Re-run failed jobs**.
+
+Make a release now and then even if there's little new. Each image has the
+security fixes for Python and the operating system from the day it was built.
 
 ## Project layout
 
@@ -99,6 +129,9 @@ ios/
   SmidgenTests/        fast tests of single pieces
   SmidgenUITests/      uses the app in the simulator, with a real server
   scripts/test.sh      runs both
+scripts/
+  release.py           puts a release's number where it belongs, and gives its notes
+  try-image.sh         tries out a Docker image, also as an update from another
 ```
 
 ## How the data works
@@ -208,7 +241,11 @@ pass.
     alembic revision --autogenerate -m "What changes"
     ```
 
-1. Start the app, which runs it.
+1. Start the app, which runs it. It first makes a copy of the database, in
+   `backend/data/backups`.
+
+Once a migration is on `main`, don't change it anymore, because somebody's
+server may have run it. Write another one instead.
 
 The search index, `foods_fts`, is kept up to date by triggers on the `foods`
 table, and Alembic doesn't know about them. SQLite makes many changes by

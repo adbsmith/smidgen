@@ -23,6 +23,7 @@ docker compose logs --tail 30 smidgen
 |---|---|
 | `port is already allocated` | Another program uses port 8082. Stop it, or [change the port](deployment.md#change-the-port). |
 | `unable to open database file` | The app can't write to its data folder. If you replaced the volume with a folder on the server, give it to the user the app runs as: `sudo chown 1000:1000 FOLDER`. |
+| `A newer version of Smidgen has changed this database` | Use the newer version again, or [put back the copy from before the update](deployment.md#go-back-to-an-older-version). |
 
 ## Search finds nothing, or the USDA foods couldn't be downloaded
 
@@ -153,5 +154,6 @@ one source for steps in Health Connect or Apple Health.
 
 ## Ask for help
 
-If none of this helps, open an issue with what you did, what you expected, and
-the end of the log. Remove anything private first.
+If none of this helps, [open an issue](https://github.com/adbsmith/smidgen/issues)
+with what you did, what you expected, the version at the end of **Settings**,
+and the end of the log. Remove anything private first.
