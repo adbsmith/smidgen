@@ -1,6 +1,6 @@
 name: iPhone app
 
-# When the app changes, or a part of the server or website that it talks to
+# When the app changes, or a part of the server or website that it talks to, and for every release
 on:
   push:
     branches: [main]
@@ -20,13 +20,15 @@ on:
   pull_request:
     branches: [main]
     paths: *paths
+  workflow_call:
 
 # The jobs only need to read the code
 permissions:
   contents: read
 
+# A newer push takes the place of an older one, but not of a release, which has another name here
 concurrency:
-  group: iphone-${{ github.ref }}
+  group: iphone-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -1,0 +1,138 @@
+name: Release
+
+# Makes a release of what's on main. Start it under Actions > Release > Run
+# workflow. docs/development.md has the steps.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, such as 0.2.0
+        required: true
+      publish:
+        description: Publish it. Without this, it only tries everything out.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  VERSION: ${{ inputs.version }}
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  notes:
+    name: Notes
+    runs-on: ubuntu-latest
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # With the tags of earlier releases
+      - name: Only main can be released
+        if: inputs.publish && github.ref != 'refs/heads/main'
+        run: echo "::error::Choose main under Use workflow from" && exit 1
+      - name: Check the version, and show its notes
+        id: notes
+        run: |
+          python3 scripts/release.py "$VERSION" > notes.md
+          tee -a "$GITHUB_STEP_SUMMARY" < notes.md
+          { echo "notes<<END_OF_NOTES"; cat notes.md; echo "END_OF_NOTES"; } >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests
+    needs: notes
+    uses: ./.github/workflows/tests.yml
+
+  iphone:
+    name: iPhone app
+    needs: notes
+    uses: ./.github/workflows/iphone.yml
+
+  # One image for PCs and most servers, and one for a Raspberry Pi and newer Macs
+  image:
+    name: Image for ${{ matrix.processor }}
+    needs: [tests, iphone]
+    strategy:
+      matrix:
+        include:
+          - { processor: amd64, machine: ubuntu-latest }
+          - { processor: arm64, machine: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.machine }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build it
+        run: |
+          python3 scripts/release.py "$VERSION" > /dev/null
+          docker build --pull --build-arg RELEASED=true --tag smidgen .
+      - name: Try it, also as an update from the last release
+        run: |
+          last=$(git describe --tags --abbrev=0 --match "v*" 2> /dev/null || true)
+          scripts/try-image.sh smidgen ${last:+"$IMAGE:${last#v}"}
+          scripts/try-api.sh session | jq --exit-status '.released and .version == env.VERSION'
+      - name: Show what the app logged
+        if: always()
+        run: docker logs smidgen-try
+      - name: Upload it
+        if: inputs.publish
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag smidgen "$IMAGE:$VERSION-${{ matrix.processor }}"
+          docker push "$IMAGE:$VERSION-${{ matrix.processor }}"
+
+  # Everything that people get to see happens here, once all of the above has worked
+  publish:
+    name: Publish
+    if: inputs.publish
+    needs: [notes, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Give both images one name
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+      - name: Check that anyone can download it
+        run: |
+          docker --config "$(mktemp -d)" pull "$IMAGE:$VERSION" || {
+            echo "::error title=Image::It isn't public. Change that in the package's settings, and then run the failed job again."
+            exit 1
+          }
+      - name: Tag the code, and move main and release there
+        run: |
+          # It's there already when only the next step has to be run again
+          if git rev-parse --quiet --verify "refs/tags/v$VERSION"; then exit; fi
+          python3 scripts/release.py "$VERSION" > /dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --all --message "Smidgen $VERSION"
+          git tag "v$VERSION"
+          git push --atomic origin "v$VERSION" HEAD:refs/heads/release
+          git push origin HEAD:main ||
+            echo "::warning title=main::Something else was pushed to main meanwhile. Merge the tag v$VERSION into it."
+      - name: Publish the release
+        env:
+          NOTES: ${{ needs.notes.outputs.notes }}
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
+          options=()
+          if [[ $VERSION == 0.* ]]; then options+=(--prerelease); fi
+          gh release create "v$VERSION" --verify-tag --title "Smidgen $VERSION" --notes "$NOTES" "${options[@]}"

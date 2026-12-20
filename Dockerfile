@@ -21,9 +21,16 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend /build/dist ./app/static
 
-# Everything worth keeping goes here: the database, and nothing else
+# Everything worth keeping goes here: the database, and copies of it from before updates
 RUN mkdir /data && chown app:app /data
-ENV DATA_DIR=/data PYTHONUNBUFFERED=1
+# Only .github/workflows/release.yml sets this, so that the app can tell a
+# release from what someone built from the code
+ARG RELEASED=false
+ENV DATA_DIR=/data PYTHONUNBUFFERED=1 RELEASED=$RELEASED
+LABEL org.opencontainers.image.title="Smidgen" \
+  org.opencontainers.image.description="A self-hosted food diary that counts vitamins and minerals, not just calories" \
+  org.opencontainers.image.source="https://github.com/adbsmith/smidgen" \
+  org.opencontainers.image.licenses="MIT"
 USER app
 EXPOSE 8000
 

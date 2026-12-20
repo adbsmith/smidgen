@@ -1,11 +1,15 @@
 services:
   smidgen:
+    # The newest release, unless .env names another one. "docker compose pull"
+    # gets it. With all of Smidgen's code in this folder, "docker compose up -d
+    # --build" builds the app from that instead.
+    image: ghcr.io/adbsmith/smidgen:${SMIDGEN_VERSION:-latest}
     build: .
     container_name: smidgen
     ports:
       - "8082:8000"
     volumes:
-      # The database. Anything else in the container is lost when it's rebuilt.
+      # The database. Anything else in the container is lost in an update.
       - nutrition-data:/data
     environment:
       # Settings from your .env file. Only the ones listed here reach the app.

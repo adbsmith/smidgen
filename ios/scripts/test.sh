@@ -45,6 +45,7 @@ status=0
 xcodebuild build-for-testing "${options[@]}" -showBuildTimingSummary > "$log" 2>&1 || status=$?
 say "built"
 if [ $status = 0 ]; then
+  say "the app is version $(plutil -extract CFBundleShortVersionString raw "$build"/derived/Build/Products/*/Smidgen.app/Info.plist)"
   # Not while building: the first start takes a small machine's full attention
   xcrun simctl bootstatus "$simulator" -b > "$build/simulator.log" 2>&1 || cat "$build/simulator.log"
   say "the simulator is up"

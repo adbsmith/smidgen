@@ -1,0 +1,32 @@
+# Changelog
+
+What's new in each version of Smidgen, with the newest first. Every version before 1.0 is a beta. The [deployment guide](docs/deployment.md#update-the-app) explains how to update.
+
+<!-- What's under "Not released yet" becomes the notes of the next release. An
+     item is one long line, because GitHub keeps line breaks in release notes. -->
+
+## Not released yet
+
+This is the first version of Smidgen, and a beta. Smidgen is a food diary that runs on your own server, in the spirit of Cronometer: it counts vitamins and minerals, not just calories.
+
+**iPhone app:** It's new, too. It isn't in the App Store, so you [install it from a Mac](docs/iphone-app.md).
+
+### What it does
+
+- **Food diary:** Search about 13,000 foods and restaurant dishes from the USDA, or type a whole meal at once. Each food has up to 58 nutrients.
+- **Targets:** Calories from your body, activity, and goal, and the recommended amount of each vitamin and mineral for your age and sex.
+- **What you're short on:** The nutrients you've had too little of lately, and foods that would help.
+- **Supplements:** They're kept apart from your meals, so you can see how much comes from food.
+- **Barcodes:** Scan a product, and its label comes from Open Food Facts.
+- **Recipes:** Make your own, or bring them over from Mealie.
+- **Phone health data:** Steps, active calories, weight, and workouts from Apple Health or Health Connect.
+- **In the iPhone app:** Photograph a nutrition label or a meal, tell Siri what you ate, and have your food in Apple Health.
+
+### Before you start
+
+- **Updates keep a copy of your diary.** When a new version changes the database, the server first makes a copy, so you can go back. It's on the same disk, so make [your own backups](docs/deployment.md#back-up-your-data), too.
+- **A photo of a meal is a guess.** Check the amounts, because they can be far off. This takes an iPhone 15 Pro or later with iOS 27.
+- **With a free Apple Account, the iPhone app stops opening after 7 days.** To go on, install it again from the Mac. Your settings stay.
+- **Android phones haven't been tried yet.** Sending health data from Health Connect has only been tested with made-up data. If you use it, please say how it goes.
+
+If something doesn't work, [open an issue](https://github.com/adbsmith/smidgen/issues).
