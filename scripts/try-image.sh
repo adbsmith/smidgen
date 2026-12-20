@@ -40,4 +40,5 @@ if [ "$older" ]; then
 fi
 
 say "The USDA still has every food that the app knows by name"
-docker exec smidgen-try python -m app.sources.usda check
+# Some of its servers send an incomplete file. The app then asks for it again after a minute, and after 5 more.
+./wait-for.sh "all of the USDA foods" 180 docker exec smidgen-try python -m app.sources.usda check

@@ -81,10 +81,11 @@ export const useSession = () =>
   useQuery({
     queryKey: ['session'],
     queryFn: () => api<Session>('/session'),
-    // Keep checking while a new installation is loading its foods
+    // Keep checking until a new installation has its foods. The server goes on trying, too.
     refetchInterval: (query) => {
       const data = query.state.data;
-      return data?.user && ['missing', 'loading'].includes(data.foods?.status ?? '') ? 3000 : false;
+      const status = data?.user ? data.foods?.status : undefined;
+      return status === 'missing' || status === 'loading' ? 3000 : status === 'failed' ? 15_000 : false;
     },
   });
 

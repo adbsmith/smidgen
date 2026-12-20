@@ -27,7 +27,7 @@ const target = (nutrient: string, goal: number | null, limit: number | null = nu
 
 const emptyDay = (day: string): Day => ({
   day, meals: { breakfast: [], lunch: [], dinner: [], snacks: [], supplements: [] }, totals: {}, supplements: {}, missing: {},
-  usual_supplements: null, grams: 0,
+  usual_supplements: null,
   targets: { energy: target('energy', 2000), iron: target('iron', 8, 45), sodium: target('sodium', null, 2300) },
   activity: { steps: null, active_kcal: null, weight_kg: null, workouts: [] },
 });
@@ -175,6 +175,7 @@ describe('the diary', () => {
     open('/day/2026-12-01');
 
     const label = await screen.findByRole('region', { name: 'Nutrition facts' });
+    expect(label).toHaveTextContent(/^Nutrition FactsTuesday, December 1Amount per day/);
     // A day that's over has nothing left
     expect(within(label).getByText('1,491 less than 2,000')).toBeInTheDocument();
     const iron = within(label).getByRole('button', { name: /^Iron/ });
@@ -447,6 +448,34 @@ it('shows a problem the server found, next to the form', async () => {
   await user.type(screen.getByLabelText('Password'), 'wrong');
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('No answer for POST /sign-in');
+});
+
+describe('while the USDA foods are missing', () => {
+  const foods = (status: 'failed' | 'ready') => ({ ...signedIn, foods: { status } });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('lets an admin try now', async () => {
+    const user = userEvent.setup();
+    answers['GET /session'] = foods('failed');
+    answers['POST /load-foods'] = () => {
+      answers['GET /session'] = foods('ready');
+      return { status: 'loading' };
+    };
+    open('/settings');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The USDA foods couldn’t be downloaded. Smidgen keeps trying.');
+    await user.click(screen.getByRole('button', { name: 'Try now' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('notices when the server’s next try worked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    answers['GET /session'] = foods('failed');
+    open('/settings');
+    await screen.findByRole('alert');
+    answers['GET /session'] = foods('ready');
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
 
 it.each([[true, 'Smidgen 1.2.0. What’s new'], [false, 'Smidgen 1.2.0, built from the code. What’s new']])(

@@ -16,6 +16,7 @@ Download page: https://fdc.nal.usda.gov/download-datasets
 import csv
 import gzip
 import io
+import itertools
 import json
 import logging
 import re
@@ -54,6 +55,8 @@ DOWNLOADS = (
     # As CSV, this one is 200 MB, with most of FoodData Central's other files in it
     "FoodData_Central_survey_food_json_2024-10-31.zip",
 )
+# How many minutes to wait before asking again for what didn't come. The last one repeats.
+ASK_AGAIN_AFTER = (1, 5, 30, 120, 360)
 
 # Goes up when the app starts to read more from the same files. Servers that have them then load them again.
 EDITION = 2
@@ -294,7 +297,7 @@ class Incomplete(Exception):
     """USDA sent something other than the whole file."""
 
 
-def check_complete(path: Path) -> None:
+def check_complete(name: str, path: Path) -> None:
     """
     Make sure a download has everything the app reads.
 
@@ -307,27 +310,31 @@ def check_complete(path: Path) -> None:
             if any(name.endswith(".json") for name in names):
                 return
     except zipfile.BadZipFile as error:
-        raise Incomplete(f"{path.name} isn't a zip file") from error
+        raise Incomplete(f"{name} isn't a zip file") from error
     missing = {"food.csv", "food_nutrient.csv", "food_portion.csv", "nutrient.csv"} - names
     if missing or not names & set(NDB_FILES):
-        raise Incomplete(f"{path.name} has no {min(missing, default='list of NDB numbers')}")
+        raise Incomplete(f"{name} has no {min(missing, default='list of NDB numbers')}")
 
 
 def _fetch(name: str, path: Path) -> None:
     """Download one file, asking again a few times if something goes wrong on the way."""
     headers = {"User-Agent": f"smidgen/{__version__}"}
+    # Only a whole file gets the real name
+    part = path.with_suffix(".part")
     for wait in (1, 2, 4, 8, None):
         try:
             # A new connection each time, which may lead to another of their servers
             with (
                 httpx2.Client(timeout=60, follow_redirects=True, headers=headers) as client,
                 client.stream("GET", BASE_URL + name) as response,
-                path.open("wb") as file,
+                part.open("wb") as file,
             ):
                 response.raise_for_status()
                 for chunk in response.iter_bytes():
                     file.write(chunk)
-            return check_complete(path)
+            check_complete(name, part)
+            part.rename(path)
+            return
         except (Incomplete, httpx2.HTTPError) as problem:
             refused = isinstance(problem, httpx2.HTTPStatusError) and problem.response.status_code < 500
             if wait is None or refused:
@@ -337,15 +344,16 @@ def _fetch(name: str, path: Path) -> None:
 
 
 def download(folder: Path) -> list[Path]:
-    """Fetch USDA's files. They're about 15 MB together."""
+    """Fetch those of USDA's files that aren't in the folder yet. They're about 15 MB together."""
     paths = []
     for name in DOWNLOADS:
         path = folder / name
         try:
-            _fetch(name, path)
+            if not path.exists():
+                _fetch(name, path)
         except (Incomplete, httpx2.HTTPError) as problem:
-            # SR Legacy, which comes first, has most of what people cook with. Without
-            # the others, the app works, and asks for them again at the next start.
+            # SR Legacy, which comes first, has most of what people cook with. The
+            # app works without the others, and asks for them again later.
             if not paths:
                 raise
             logger.warning("Going on without %s: %s", name, problem)
@@ -435,10 +443,22 @@ def foods_state(session: Session) -> dict[str, Any]:
     return state.value if state else {"status": "missing"}
 
 
-def ensure_loaded() -> None:
-    """Load the foods if this database doesn't have them, or has others than this version of the app uses."""
+def ensure_loaded(folder: Optional[Path] = None) -> bool:
+    """
+    Load the foods if this database doesn't have them, or has others than this version of the app uses.
+
+    Returns whether they're all there now. The folder keeps what did come, so the
+    next try only asks for the rest.
+    """
+    if folder is None:
+        with tempfile.TemporaryDirectory() as temporary:
+            return ensure_loaded(Path(temporary))
+
     def has(version: str) -> bool:
         return (state.get("status"), state.get("version"), state.get("edition", 1)) == ("ready", version, EDITION)
+
+    def would_lose_some(version: str) -> bool:
+        return not set(state.get("version", "").split("+")) <= set(version.split("+"))
 
     with db.SessionLocal() as session:
         state = foods_state(session)
@@ -446,8 +466,8 @@ def ensure_loaded() -> None:
             if BUNDLE.exists():
                 bundle = read_bundle()
                 if has(bundle["version"]):
-                    return
-                foods, version = bundle["foods"], bundle["version"]
+                    return True
+                foods, version, complete = bundle["foods"], bundle["version"], True
             else:
                 if state.get("status") != "ready":
                     set_state(session, "usda_foods", {"status": "loading"})
@@ -455,32 +475,56 @@ def ensure_loaded() -> None:
                 elif has(version_of(DOWNLOADS)) or state.get("by_hand"):
                     if state.get("edition", 1) < EDITION:
                         logger.info("This version reads more from the USDA's files. Load yours again to have it.")
-                    return
+                    return True
                 logger.info("Downloading the USDA food data")
-                with tempfile.TemporaryDirectory() as folder:
-                    paths = download(Path(folder))
-                    foods = read_files(paths)
-                    version = version_of(paths)
-                if state.get("status") == "ready" and version != version_of(DOWNLOADS):
-                    # Only part of it came, so what's there is at least as good
-                    return
+                paths = download(folder)
+                version = version_of(paths)
+                complete = version == version_of(DOWNLOADS)
+                if state.get("status") == "ready" and not complete and (has(version) or would_lose_some(version)):
+                    # What's there is at least as good
+                    return False
+                foods = read_files(paths)
             count = load_foods(session, foods, version)
             logger.info("Loaded %s USDA foods", count)
+            return complete
         except Exception as error:
             session.rollback()
             if isinstance(error, (httpx2.HTTPError, Incomplete)):
-                logger.error("Couldn't download the USDA foods (%s). Press Try again in the app, or restart it.", error)
+                logger.error("Couldn't download the USDA foods: %s", error)
             else:
                 logger.exception("Couldn't load the USDA foods")
             if state.get("status") != "ready":
                 set_state(session, "usda_foods", {"status": "failed"})
                 session.commit()
+            return False
 
 
-def ensure_loaded_in_background() -> threading.Thread:
-    thread = threading.Thread(target=ensure_loaded, name="load-usda-foods", daemon=True)
-    thread.start()
-    return thread
+_loading = threading.Lock()
+_ask_now = threading.Event()
+
+
+def keep_loading() -> None:
+    """Load the foods. If some don't come, ask for them again later, until they're all there."""
+    if not _loading.acquire(blocking=False):
+        # Something else is at it already, and may be waiting for the next try
+        _ask_now.set()
+        return
+    try:
+        _ask_now.clear()
+        with tempfile.TemporaryDirectory() as folder:
+            for minutes in itertools.chain(ASK_AGAIN_AFTER, itertools.repeat(ASK_AGAIN_AFTER[-1])):
+                if ensure_loaded(Path(folder)):
+                    return
+                logger.info("Asking the USDA again in %s min", minutes)
+                _ask_now.wait(minutes * 60)
+                _ask_now.clear()
+    finally:
+        _loading.release()
+
+
+def load_in_background() -> None:
+    """Start loading the foods, or, if that's waiting for its next try, make it try now."""
+    threading.Thread(target=keep_loading, name="load-usda-foods", daemon=True).start()
 
 
 def find_problems(session: Session) -> list[str]:

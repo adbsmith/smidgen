@@ -1,11 +1,13 @@
 """Reading USDA's files and keeping the database in step with them."""
 import json
+import threading
 import zipfile
 
 import httpx2
 import pytest
 from sqlalchemy import select
 
+from app import db
 from app.models import DiaryEntry, Food
 from app.sources import usda
 
@@ -232,6 +234,76 @@ def test_incomplete_downloads_are_asked_for_again(session, usda_site, files):
     assert usda.foods_state(session)["version"] == usda.version_of(usda.DOWNLOADS)
     assert count_foods(session, "foundation") == len(FOUNDATION_FOODS)
     assert count_foods(session, "survey")
+
+
+@pytest.fixture
+def waits(monkeypatch):
+    """Skips the waits for the next try. Lists how many minutes each would be, and what's there until then."""
+    found = []
+
+    class Skipped(threading.Event):
+        def wait(self, seconds):
+            assert len(found) < 10, "it should have everything by now"
+            with db.SessionLocal() as session:
+                state = usda.foods_state(session)
+            found.append((seconds / 60, state["status"], state.get("count")))
+
+    monkeypatch.setattr(usda, "_ask_now", Skipped())
+    return found
+
+
+def test_what_did_not_come_is_asked_for_later(session, usda_site, files, waits):
+    sr, foundation, partial, survey = files
+    usda_site |= {
+        # What came isn't asked for twice, or that would fail
+        usda.DOWNLOADS[0]: [(200, sr), (500, b"")],
+        # Each try asks five times
+        usda.DOWNLOADS[1]: [(200, partial)] * 12 + [(200, foundation), (500, b"")],
+        usda.DOWNLOADS[2]: [(200, survey), (500, b"")],
+    }
+    usda.keep_loading()
+    most = count_foods(session, "sr") + count_foods(session, "survey")
+    assert waits == [(1, "ready", most), (5, "ready", most)]
+    assert usda.foods_state(session)["version"] == usda.version_of(usda.DOWNLOADS)
+    assert count_foods(session, "foundation") == len(FOUNDATION_FOODS)
+
+
+def test_the_foods_come_once_the_usda_can_be_reached(session, usda_site, files, waits):
+    sr, foundation, _, survey = files
+    nothing = [(503, b"")] * 5
+    usda_site |= {
+        usda.DOWNLOADS[0]: [*nothing, (200, sr)],
+        usda.DOWNLOADS[1]: [*nothing, *nothing, (200, foundation)],
+        usda.DOWNLOADS[2]: [*nothing, (200, survey)],
+    }
+    usda.keep_loading()
+    sr_foods, survey_foods = count_foods(session, "sr"), count_foods(session, "survey")
+    assert waits == [(1, "failed", None), (5, "ready", sr_foods), (30, "ready", sr_foods + survey_foods)], (
+        "each try should add what it got"
+    )
+    assert count_foods(session, "foundation") == len(FOUNDATION_FOODS)
+
+
+def test_it_goes_on_asking_every_few_hours(usda_site, waits):
+    usda_site |= {name: [(404, b"")] for name in usda.DOWNLOADS}
+    with pytest.raises(AssertionError, match="by now"):
+        usda.keep_loading()
+    assert [minutes for minutes, *_ in waits] == [1, 5, 30, 120, 360, 360, 360, 360, 360, 360]
+
+
+def test_try_now_does_not_wait(client, session, usda_site, files):
+    sr, foundation, _, survey = files
+    usda_site |= {name: [(503, b"")] for name in usda.DOWNLOADS}
+    loading = threading.Thread(target=usda.keep_loading, daemon=True)
+    loading.start()
+    while client.get("/api/session").json()["foods"]["status"] != "failed":
+        assert loading.is_alive()
+
+    usda_site |= {name: [(200, file)] for name, file in zip(usda.DOWNLOADS, (sr, foundation, survey), strict=True)}
+    assert client.post("/api/load-foods").status_code == 202
+    loading.join(timeout=10)
+    assert not loading.is_alive()
+    assert client.get("/api/session").json()["foods"]["status"] == "ready"
 
 
 def test_next_start_asks_for_what_did_not_come(session, usda_site, files):

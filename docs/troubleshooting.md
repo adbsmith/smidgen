@@ -28,13 +28,14 @@ docker compose logs --tail 30 smidgen
 ## Search finds nothing, or the USDA foods couldn't be downloaded
 
 The app downloads the USDA foods the first time it starts, and shows a note
-until they're ready. If that fails, an admin sees **Try again** in the note.
+until they're ready. If some don't come, it asks for them again a minute later,
+and then less and less often. An admin can also press **Try now** in the note.
 
 If a few hundred foods are missing, the log says `Going on without
-FoodData_Central_foundation_food…`: the USDA sent an incomplete file. The app
-asks for it again every time it starts, so run `docker compose restart` later.
+FoodData_Central_foundation_food…`: the USDA sent an incomplete file. There's
+nothing to do, because the app goes on asking until it gets the whole file.
 
-If nothing came at all, check that the server can reach the USDA:
+If nothing comes at all, check that the server can reach the USDA:
 
 ```bash
 docker compose exec smidgen python -c "import httpx2; print(httpx2.head('https://fdc.nal.usda.gov').status_code)"

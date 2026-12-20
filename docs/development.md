@@ -182,9 +182,10 @@ When the app should read more from the same files, raise `EDITION`, and every
 server loads them again.
 
 Some of the USDA's servers have been seen to send an incomplete file, so the app
-checks each download and asks again. If Foundation Foods still doesn't come, the
-app goes on with SR Legacy, which has about 95% of the foods, and asks for the
-rest at the next start.
+checks each download and asks again. If a file still doesn't come, the app uses
+the others in the meantime, and asks for it again after a minute, then after 5,
+and so on up to every 6 hours. Only SR Legacy has to be there, because it has
+most of what people cook with.
 
 ### Search
 

@@ -31,7 +31,7 @@ MAX_BODY_BYTES = 25 * 1024 * 1024
 async def lifespan(_app: FastAPI):
     db.migrate()
     if settings.load_foods:
-        usda.ensure_loaded_in_background()
+        usda.load_in_background()
     yield
 
 
@@ -109,7 +109,7 @@ def list_nutrients() -> dict:
 @app.post("/api/load-foods", status_code=202, tags=["reference"])
 def load_foods(_: User = Depends(current_admin)) -> dict:
     """Try again after the USDA foods couldn't be loaded."""
-    usda.ensure_loaded_in_background()
+    usda.load_in_background()
     return {"status": "loading"}
 
 

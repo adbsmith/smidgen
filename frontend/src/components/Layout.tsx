@@ -83,8 +83,9 @@ function FoodsNotice() {
   if (status === 'failed') {
     return (
       <div role="alert" className="mb-4 bg-over-wash p-3 text-over">
-        <b>The USDA foods couldn’t be downloaded.</b> Check that the server can reach fdc.nal.usda.gov.{' '}
-        {data?.user?.is_admin && <button type="button" className="underline" onClick={() => load.mutate()}>Try again</button>}
+        <b>The USDA foods couldn’t be downloaded.</b> Smidgen keeps trying. If this stays here, check that the server can
+        reach fdc.nal.usda.gov.{' '}
+        {data?.user?.is_admin && <button type="button" className="underline" onClick={() => load.mutate()}>Try now</button>}
       </div>
     );
   }
