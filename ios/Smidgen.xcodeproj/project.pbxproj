@@ -27,6 +27,7 @@
 		5D1D6E050000000000000000 /* Smidgen.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Smidgen.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D1D6E050000000000000001 /* SmidgenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SmidgenTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D1D6E050000000000000002 /* SmidgenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SmidgenUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5D1D6E050000000000000003 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -88,6 +89,7 @@
 		5D1D6E020000000000000000 = {
 			isa = PBXGroup;
 			children = (
+				5D1D6E050000000000000003 /* Version.xcconfig */,
 				5D1D6E070000000000000000 /* Smidgen */,
 				5D1D6E070000000000000001 /* SmidgenTests */,
 				5D1D6E070000000000000002 /* SmidgenUITests */,
@@ -284,6 +286,7 @@
 /* Begin XCBuildConfiguration section */
 		5D1D6E150000000000000000 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5D1D6E050000000000000003 /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -314,6 +317,7 @@
 		};
 		5D1D6E150000000000000001 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5D1D6E050000000000000003 /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;

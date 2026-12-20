@@ -6,10 +6,6 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).refresh</string>
 	</array>
-	<!-- The same as the server's. It's here and not in the project's settings, where changing it would get in the way
-	     of the team that people choose there. scripts/release.py changes both. -->
-	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- Plain http works for addresses on a local network, and nowhere else -->

@@ -29,12 +29,10 @@ final class ConnectTests: XCTestCase {
         waitFor(app.staticTexts["Smidgen"])
         picture("1 server")
         let address = app.textFields["Server address"]
-        address.tap()
         // Nobody has this one
-        address.typeText("127.0.0.1:9\n")
+        enter("127.0.0.1:9\n", into: address)
         waitFor(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'can’t be reached'")).firstMatch, timeout: 60)
-        address.tap()
-        address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + server + "\n")
+        enter(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + server + "\n", into: address)
         signIn()
     }
 
@@ -126,12 +124,11 @@ final class ConnectTests: XCTestCase {
         page.buttons["Add food"].firstMatch.tap()
         let search = page.searchFields["Search foods"]
         waitFor(search)
-        search.tap()
         // The server takes this apart: there's no Apple Intelligence in the simulator
-        search.typeText("an oat and almond bar with a coffee with milk")
+        enter("an oat and almond bar with a coffee with milk", into: search)
         waitFor(page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Find each food in this'")).firstMatch)
         picture("15 words")
-        search.typeText("\n")
+        enter("\n", into: search)
         waitFor(heading, timeout: 90)
         picture("16 found")
         let add = page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add to'")).firstMatch
@@ -214,8 +211,7 @@ final class ConnectTests: XCTestCase {
         ]
         for (name, value) in expected { XCTAssertEqual(page.textFields[name].value as? String, value, name) }
         // The Enter key only closes the keyboard, because the numbers come after the name
-        page.textFields["Name"].tap()
-        page.textFields["Name"].typeText("Crunchy oats\n")
+        enter("Crunchy oats\n", into: page.textFields["Name"])
         page.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         picture("23 numbers")
@@ -272,7 +268,7 @@ final class ConnectTests: XCTestCase {
             if refusal.exists { refusal.tap() }
         }
         waitFor(field, in: siri)
-        field.typeText(words)
+        enter(words, into: field)
         picture("17 question")
         siri.buttons["Done"].firstMatch.tap()
     }
@@ -286,8 +282,7 @@ final class ConnectTests: XCTestCase {
         app.launch()
         let address = app.textFields["Server address"]
         waitFor(address)
-        address.tap()
-        address.typeText(server + "\n")
+        enter(server + "\n", into: address)
         signIn()
     }
 
@@ -302,10 +297,8 @@ final class ConnectTests: XCTestCase {
         }
         if username.exists {
             picture("2 sign in")
-            username.tap()
-            username.typeText("sam")
-            page.secureTextFields["Password"].tap()
-            page.secureTextFields["Password"].typeText("only-for-this-test\n")
+            enter("sam", into: username)
+            enter("only-for-this-test\n", into: page.secureTextFields["Password"])
         }
         waitFor(diary, timeout: 30)
         picture("3 diary")
@@ -405,6 +398,16 @@ final class ConnectTests: XCTestCase {
         guard !element.waitForExistence(timeout: timeout) else { return }
         print("WHAT WAS ON SCREEN\n\((other ?? app).debugDescription)\nEND OF SCREEN")
         XCTFail("\(element) didn’t show up", line: line)
+    }
+
+    /// Types once the keyboard is there for this field, which can take a slow machine a while, or another tap
+    private func enter(_ text: String, into field: XCUIElement) {
+        func isReady() -> Bool { field.exists && field.value(forKey: "hasKeyboardFocus") as? Bool == true }
+        for _ in 1...10 where !isReady() {
+            field.tap()
+            for _ in 1...10 where !isReady() { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        field.typeText(text)
     }
 
     /// Presses a button that asks for Apple Health, and allows everything on the sheet iOS shows then

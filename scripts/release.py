@@ -18,7 +18,7 @@ VERSION = r"\d+\.\d+\.\d+"
 # What comes right before the number, and right after it
 PLACES = {
     "backend/app/__init__.py": ('__version__ = "', '"'),
-    "ios/Smidgen/Info.plist": ("<key>CFBundleShortVersionString</key>\n\t<string>", "</string>"),
+    "ios/Version.xcconfig": ("MARKETING_VERSION = ", "\n"),
 }
 NOT_YET = "## Not released yet\n"
 
