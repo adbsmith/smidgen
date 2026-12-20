@@ -136,3 +136,21 @@ jobs:
           options=()
           if [[ $VERSION == 0.* ]]; then options+=(--prerelease); fi
           gh release create "v$VERSION" --verify-tag --title "Smidgen $VERSION" --notes "$NOTES" "${options[@]}"
+
+  # What anyone gets who follows the quick start from now on
+  install:
+    name: Install it
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          mkdir smidgen
+          cd smidgen
+          curl --fail -O "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/release/docker-compose.yml"
+          docker compose up -d
+          for _ in {1..60}; do
+            curl --silent --fail --output session.json http://localhost:8082/api/session && break
+            sleep 1
+          done
+          jq --exit-status '.released and .version == env.VERSION' session.json
