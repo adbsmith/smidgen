@@ -5,7 +5,7 @@ What's new in each version of Smidgen, with the newest first. Every version befo
 <!-- What's under "Not released yet" becomes the notes of the next release. An
      item is one long line, because GitHub keeps line breaks in release notes. -->
 
-## Not released yet
+## 0.1.1 (2026-12-20)
 
 This version fixes two things in the first beta.
 
