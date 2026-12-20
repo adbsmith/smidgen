@@ -5,14 +5,14 @@ import { useNavigate, useParams } from 'react-router';
 import { useCopyMeals, useDay, useSession, useWaitingMeals } from '../api';
 import { AddFood } from '../components/AddFood';
 import { EntryDialog } from '../components/EntryDialog';
-import { FactsLabel, FillRule } from '../components/FactsLabel';
+import { FactsLabel, FillRule, Verdict } from '../components/FactsLabel';
 import { ShortLately } from '../components/Helpful';
 import { NutrientDetail } from '../components/NutrientDetail';
 import { useShowError, useToast } from '../components/Toast';
 import { Button, Choices, ErrorNote, IconButton, Loading, cx } from '../components/ui';
 import { addDays, currentMeal, dayName, isDay, longDay, momentText, today } from '../lib/dates';
 import { bodyWeightText, caloriesLeft, count, distanceText, mealName, round, servingText, short } from '../lib/format';
-import { standing } from '../lib/nutrients';
+import { standing, useNutrientIndex } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
 import { SECTIONS, type Day, type Entry, type Meal } from '../types';
 
@@ -111,6 +111,7 @@ function DayPicker({ day }: { day: string }) {
 
 /** Calories and macronutrients, for phones, where the whole label is on its own tab */
 function Summary({ data, over }: { data: Day; over: boolean }) {
+  const nutrients = useNutrientIndex();
   const calories = data.totals.energy ?? 0;
   const goal = data.targets.energy?.target ?? 0;
   return (
@@ -121,18 +122,20 @@ function Summary({ data, over }: { data: Day; over: boolean }) {
           <span className="mt-1.5 block text-base font-normal">{caloriesLeft(calories, goal, over)}</span>
         </span>
         <span className="text-5xl">{round(calories)}</span>
-        <FillRule thick percent={goal ? (calories / goal) * 100 : null} state="below" />
+        <FillRule thick percent={goal && (calories / goal) * 100} />
       </div>
       <div className="mt-3 grid grid-cols-3 gap-4">
         {(['protein', 'carbs', 'fat'] as const).map((key) => {
-          const amount = data.totals[key] ?? 0;
-          const { percent } = standing(amount, data.targets[key]);
+          const amount = data.totals[key] ?? 0, nutrient = nutrients.get(key), target = data.targets[key];
+          const compared = standing(key, amount, target, data.supplements[key]);
           return (
-            <p key={key} className="relative pb-2">
+            <p key={key} className="relative pb-2.5">
               <span className="block text-sm font-bold">{{ protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }[key]}</span>
-              <span className="text-lg font-extrabold">{round(amount)}</span>
-              <span className="text-sm text-quiet"> / {round(data.targets[key]?.target ?? 0)} g</span>
-              <FillRule percent={percent} state="below" />
+              <span className="block text-lg leading-snug font-extrabold">{round(amount)} g</span>
+              {nutrient && target && compared.aim && (
+                <span className="block text-sm whitespace-nowrap max-[359px]:text-xs"><Verdict nutrient={nutrient} goal={target} standing={compared} /></span>
+              )}
+              <FillRule {...compared.line} state={compared.state} />
             </p>
           );
         })}

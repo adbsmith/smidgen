@@ -2,33 +2,60 @@ import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { caloriesLeft, nutrientText, originText, round, short } from '../lib/format';
-import { INDENT, LABEL_SECTIONS, standing, useNutrientIndex, type Goal, type Standing } from '../lib/nutrients';
+import { goalText, INDENT, LABEL_SECTIONS, standing, useNutrientIndex, type Goal, type GoalLine, type Standing } from '../lib/nutrients';
 import type { Nutrient, Nutrients } from '../types';
 import { cx } from './ui';
 
-const FILL = { none: 'bg-ink', below: 'bg-ink', reached: 'bg-reached', over: 'bg-over' };
-
 /**
- * The rule under a row. It fills up toward the target, and turns green at it
- * or red past the limit. What's beyond `food`, the share without supplements,
- * is lighter.
+ * The rule under a row. It fills up toward the goal and turns green at it.
+ * What's past a limit is red, and what came from supplements is lighter. A
+ * mark says where a range begins.
  */
-export function FillRule({ percent, food = percent, state, thick }: {
-  percent: number | null;
-  food?: number | null;
-  state: Standing['state'];
+export function FillRule({ percent, food = percent, from, beyond, state = 'below', thick }: Partial<GoalLine> & {
+  state?: Standing['state'];
   thick?: boolean;
 }) {
+  const height = thick ? 'h-1.5' : 'h-[3px]';
   const fill = (width: number, lighter: boolean) => (
     <span
-      className={cx('fill-rule absolute bottom-0 left-0', thick ? 'h-1.5' : 'h-[3px]', FILL[state], lighter && 'opacity-35')}
+      className={cx('fill-rule absolute bottom-0 left-0', height, state === 'reached' ? 'bg-reached' : 'bg-ink', lighter && 'opacity-35')}
       style={{ width: `${Math.min(width, 100)}%` }}
     />
   );
   return (
     <span aria-hidden className={cx('absolute inset-x-0 bottom-0 bg-hairline', thick ? 'h-1.5' : 'h-px')}>
-      {percent !== null && percent > 0 && fill(percent, food !== percent)}
-      {food !== null && food !== percent && food > 0 && fill(food, false)}
+      {!!percent && fill(percent, food !== percent)}
+      {!!food && food !== percent && fill(food, false)}
+      {!!from && <span className={cx('absolute bottom-0 w-0.5 bg-ink', thick ? 'h-3' : 'h-[7px]')} style={{ left: `${from}%` }} />}
+      {!!beyond && <span className={cx('absolute right-0 bottom-0 min-w-1 bg-over', height)} style={{ width: `${beyond}%` }} />}
+    </span>
+  );
+}
+
+/** How an amount compares with its goal, in as few words as fit at the end of a line */
+export function Verdict({ nutrient, goal, standing: { aim, state, percent, passed } }: {
+  nutrient: Nutrient;
+  goal: Goal;
+  standing: Standing;
+}) {
+  if (passed) {
+    return (
+      <span className="font-extrabold text-over">
+        Over {nutrientText(passed.limit, nutrient.unit)}
+        {passed.supplements && <span className="block text-sm leading-tight">from supplements</span>}
+      </span>
+    );
+  }
+  const text = aim === 'least' ? `${round(percent!)}%` : goalText(nutrient.key, goal, nutrient.unit);
+  return (
+    <span className={cx(state === 'reached' ? 'font-extrabold text-reached' : aim === 'least' ? 'font-extrabold' : 'text-quiet')}>
+      {state === 'reached' && (
+        <Check
+          className="mr-0.5 inline size-4 align-[-0.15em]" strokeWidth={3}
+          aria-label={aim === 'between' ? 'In your range' : 'Target reached'}
+        />
+      )}
+      {text[0]!.toUpperCase() + text.slice(1)}
     </span>
   );
 }
@@ -62,7 +89,7 @@ function Row({ nutrient, amount, fromSupplements, target, incomplete, onPick }: 
   incomplete: boolean;
   onPick?: (key: string) => void;
 }) {
-  const { percent, of, state } = standing(amount ?? 0, target, fromSupplements);
+  const compared = standing(nutrient.key, amount ?? 0, target, fromSupplements);
   const Tag = onPick ? 'button' : 'div';
   // The ones a printed label has in bold
   const main = nutrient.depth === 0 && (['fats', 'carbohydrates', 'protein'].includes(nutrient.group) || nutrient.key === 'sodium');
@@ -87,18 +114,10 @@ function Row({ nutrient, amount, fromSupplements, target, incomplete, onPick }: 
             <span className="block text-sm text-quiet">{originText(amount, fromSupplements, nutrient.unit)}</span>
           )}
         </span>
-        {percent !== null && amount !== undefined && (
-          <span className={cx('font-extrabold whitespace-nowrap', state === 'over' && 'text-over', state === 'reached' && 'text-reached')}>
-            {state === 'reached' && <Check className="mr-0.5 inline size-4 align-[-0.15em]" strokeWidth={3} aria-label="Target reached" />}
-            {state === 'over' && <span className="text-sm">Over limit </span>}
-            {round(percent)}%
-            {of === 'limit' && state !== 'over' && <span className="text-sm font-normal"> of limit</span>}
-          </span>
+        {target && compared.aim && amount !== undefined && (
+          <span className="text-right whitespace-nowrap"><Verdict nutrient={nutrient} goal={target} standing={compared} /></span>
         )}
-        <FillRule
-          percent={amount === undefined ? null : percent} state={state}
-          food={amount ? (percent ?? 0) * (1 - fromSupplements / amount) : undefined}
-        />
+        <FillRule {...(amount === undefined ? {} : compared.line)} state={compared.state} />
       </Tag>
     </li>
   );
@@ -142,23 +161,23 @@ export function FactsLabel({
         <p className="text-sm font-extrabold">{per}</p>
         <div className="flex items-end justify-between leading-none font-black">
           <span className="text-3xl">Calories</span>
-          <span className="text-5xl">{round(calories)}{isIncomplete('energy') && '+'}</span>
+          <span className="text-5xl max-[359px]:text-4xl">{round(calories)}{isIncomplete('energy') && '+'}</span>
         </div>
         {goal && (
           <p className="relative mt-1 pb-3">
             {caloriesLeft(calories, goal, over)}
-            <FillRule thick percent={(calories / goal) * 100} state="below" />
+            <FillRule thick percent={(calories / goal) * 100} />
           </p>
         )}
       </div>
       <div className="rule-medium mt-2 pt-1">
-        {targets && <p className="pb-0.5 text-right text-sm font-extrabold">% of target</p>}
+        {targets && <p className="pb-0.5 text-right text-sm font-extrabold">Target</p>}
         {sections.map(({ title, keys, closed }) =>
           title === null ? (
             <div key="main" className={targets && 'border-t border-hairline'}>{rows(keys)}</div>
           ) : (
             <details key={title} open={!closed} className="group">
-              <summary className="rule-thick mt-[-1px] flex items-baseline justify-between py-1.5 font-extrabold">
+              <summary className="rule-thick mt-1 flex items-baseline justify-between py-1.5 font-extrabold">
                 {title}
                 <span className="text-sm font-normal text-berry group-open:hidden">Show</span>
                 <span className="hidden text-sm font-normal text-berry group-open:inline">Hide</span>
@@ -169,7 +188,7 @@ export function FactsLabel({
         )}
       </div>
       {Object.keys(amounts).some(isIncomplete) && (
-        <p className="rule-medium mt-[-1px] pt-1.5 text-sm">
+        <p className="rule-medium mt-1 pt-1.5 text-sm">
           + Some foods have no data for this nutrient, so the real amount is probably higher.
         </p>
       )}

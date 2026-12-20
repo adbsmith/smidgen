@@ -154,7 +154,8 @@ def test_profile(client):
 def test_profile_preview_saves_nothing(client):
     body = {"sex": "male", "birth_date": "1990-05-01", "height_cm": 178, "weight_kg": 80}
     preview = client.post("/api/profile/preview", json=body).json()
-    assert preview["targets"]["energy"] == preview["energy"]["calories"] == 2390
+    assert preview["targets"]["energy"]["target"] == preview["energy"]["calories"] == 2390
+    assert preview["targets"]["fat"] == {"target": 53, "limit": 93}
     assert client.get("/api/profile").json()["sex"] is None
     assert client.post("/api/profile/preview", json={}).json()["energy"] is None
 
@@ -187,6 +188,17 @@ def test_targets_set_by_hand(client):
     assert client.delete("/api/targets/iron").status_code == 204
     assert iron()["target"] == 8
 
+    def both(nutrient):
+        target = next(t for t in client.get("/api/targets").json() if t["nutrient"] == nutrient)
+        return (target["target"], target["limit"]), (target["calculated"]["target"], target["calculated"]["limit"])
+
+    assert both("fat") == ((53, 93), (53, 93))
+    client.put("/api/targets/energy", json={"target": 2000})
+    assert both("energy") == ((2000, None), (2390, None))
+    assert both("fat") == ((44, 78), (44, 78)), "what it would be follows the calories that were set, too"
+    client.put("/api/targets/fat", json={"target": 60, "limit": 70})
+    assert both("fat") == ((60, 70), (44, 78))
+
     assert client.put("/api/targets/kryptonite", json={"target": 1}).status_code == 404
-    assert "higher than the target" in client.put("/api/targets/iron", json={"target": 5, "limit": 2}).json()["detail"]
+    assert "higher than the least" in client.put("/api/targets/iron", json={"target": 5, "limit": 2}).json()["detail"]
     assert client.put("/api/targets/energy", json={"limit": 2000}).status_code == 422

@@ -14,7 +14,7 @@ This is the first version of Smidgen, and a beta. Smidgen is a food diary that r
 ### What it does
 
 - **Food diary:** Search about 13,000 foods and restaurant dishes from the USDA, or type a whole meal at once. Each food has up to 58 nutrients.
-- **Targets:** Calories from your body, activity, and goal, and the recommended amount of each vitamin and mineral for your age and sex.
+- **Targets:** Calories from your body, activity, and goal, a range for protein, carbs, and fat, and the recommended amount of each vitamin and mineral for your age and sex.
 - **What you're short on:** The nutrients you've had too little of lately, and foods that would help.
 - **Supplements:** They're kept apart from your meals, so you can see how much comes from food.
 - **Barcodes:** Scan a product, and its label comes from Open Food Facts.

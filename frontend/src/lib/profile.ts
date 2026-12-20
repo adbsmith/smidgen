@@ -58,6 +58,10 @@ export function hasLifeStages(draft: ProfileDraft, day: string): boolean {
   return age >= 19 && age <= 50;
 }
 
+/** Whether nobody has changed where the calories come from. Then the recommended ranges apply: see targets.py. */
+export const hasUsualSplit = ({ protein, carbs, fat }: ProfileDraft) =>
+  [protein, carbs, fat].map(parseAmount).join() === '20,50,30';
+
 export type ProfileErrors = Partial<Record<'height' | 'weight' | 'macros', string>>;
 
 /** Turn what was typed into what the server takes, or say what's wrong with it. Anything can be left empty. */

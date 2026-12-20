@@ -3,7 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { useProfilePreview } from '../api';
 import { today } from '../lib/dates';
 import { round } from '../lib/format';
-import { hasLifeStages, readDraft, startDraft, switchUnits, type ProfileDraft } from '../lib/profile';
+import { goalText } from '../lib/nutrients';
+import { hasLifeStages, hasUsualSplit, readDraft, startDraft, switchUnits, type ProfileDraft } from '../lib/profile';
 import { useDebounced } from '../lib/useDebounced';
 import type { EnergyEstimate, Profile, ProfileInput, ProfilePreview } from '../types';
 import { Choices, Input, SelectField, TextField } from './ui';
@@ -116,7 +117,12 @@ export function ProfileForm({ profile, formId, onSave, children }: {
               <TextField label="Carbs" unit="%" {...text('carbs')} />
               <TextField label="Fat" unit="%" {...text('fat')} />
             </div>
-            {errors.macros && <FieldError>{errors.macros}</FieldError>}
+            {errors.macros ? <FieldError>{errors.macros}</FieldError> : (
+              <p className="mt-1 text-sm text-quiet">
+                {hasUsualSplit(draft) ? 'This split comes with the recommended ranges, such as 45% to 65% for carbs.'
+                  : 'Carbs and fat can be 5 points more or less than this. Protein can be more.'}
+              </p>
+            )}
           </div>
         </fieldset>
       </div>
@@ -148,16 +154,17 @@ function Preview({ input }: { input: ProfileInput | null }) {
 }
 
 function Amounts({ energy, targets }: ProfilePreview) {
+  const calories = targets.energy.target!;
   return (
     <>
       <p className="rule-thick mt-1 flex items-end justify-between pt-2 leading-none font-black">
         <span className="text-2xl">Calories</span>
-        <span className="text-4xl">{round(targets.energy)}</span>
+        <span className="text-4xl">{round(calories)}</span>
       </p>
       <ul className="rule-medium mt-2">
         {([['protein', 'Protein'], ['carbs', 'Carbohydrate'], ['fat', 'Fat'], ['fiber', 'Fiber']] as const).map(([key, name]) => (
           <li key={key} className="flex justify-between border-b border-hairline py-1.5">
-            <b>{name}</b> {round(targets[key])} g
+            <b>{name}</b> {goalText(key, targets[key], 'g')}
           </li>
         ))}
       </ul>
@@ -165,7 +172,7 @@ function Amounts({ energy, targets }: ProfilePreview) {
         {energy ? (
           <>
             <p>You use about {round(energy.maintenance)} calories a day. This is an estimate, so adjust it if your weight goes another way than you want.</p>
-            {Math.round(targets.energy) !== Math.round(energy.calories) ? (
+            {Math.round(calories) !== Math.round(energy.calories) ? (
               <p>You set the calories yourself, under Daily targets. From this form they’d be {round(energy.calories)}.</p>
             ) : energy.adjusted_for && <p>{ADJUSTMENTS[energy.adjusted_for]}</p>}
           </>

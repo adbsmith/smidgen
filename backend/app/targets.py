@@ -7,6 +7,9 @@ Intakes for the United States and Canada: the Recommended Dietary Allowance
 Academies, "Dietary Reference Intakes for Sodium and Potassium" (2019),
 appendix J, https://nap.nationalacademies.org/read/25353/chapter/28
 
+Protein, carbohydrate, and fat make up the calories between them, so too much
+of one is too little of another. They have a range.
+
 Anyone who hasn't filled in a profile gets the FDA's Daily Values instead,
 the same generic numbers food labels use.
 """
@@ -146,6 +149,14 @@ MIN_CALORIES = {"male": 1500, "female": 1200}
 DEFAULT_MACROS = {"protein": 20, "carbs": 50, "fat": 30}
 KCAL_PER_GRAM = {"protein": 4, "carbs": 4, "fat": 9}
 
+# The share of the calories that should come from each, in percent: the
+# Acceptable Macronutrient Distribution Ranges, from the same report as the
+# amino acids. Teenagers need a little more fat.
+_RANGES = {"protein": (10, 35), "carbs": (45, 65), "fat": (20, 35)}
+_RANGES_FOR_TEENAGERS = {"protein": (10, 30), "carbs": (45, 65), "fat": (25, 35)}
+# With a split of their own, how many points more or less of each is still what someone wanted
+LEEWAY = 5
+
 
 @dataclass
 class Profile:
@@ -169,8 +180,8 @@ class Profile:
 @dataclass
 class Target:
     nutrient: str
-    target: Optional[float] = None       # aim for at least this
-    limit: Optional[float] = None        # stay under this
+    target: Optional[float] = None       # have at least this
+    limit: Optional[float] = None        # and at most this
     supplement_limit: Optional[float] = None  # stay under this with supplements alone
     basis: str = "none"                  # rda, ai, calories, weight, guideline, daily_value, custom
     note: Optional[str] = None
@@ -243,11 +254,31 @@ def estimate_energy(profile: Profile, day: date, active_kcal: Optional[float] = 
     )
 
 
-def _macro_targets(calories: float, macros: dict[str, float]) -> list[Target]:
-    return [
-        Target(key, target=round(calories * macros[key] / 100 / KCAL_PER_GRAM[key]), basis="calories")
-        for key in ("protein", "carbs", "fat")
-    ]
+def macro_range(key: str, macros: dict[str, float], teenager: bool = False) -> tuple[float, float, str]:
+    """From how much to how much of the calories should come from this, in percent, and why."""
+    share = macros[key]
+    low, high = (_RANGES_FOR_TEENAGERS if teenager else _RANGES)[key]
+    if key == "protein":
+        # More than planned is fine, up to what's recommended
+        most = max(high, share + LEEWAY)
+        why = f", beginning with the share in your profile. The recommended range is {low}% to {high}%."
+        return share, most, f"This is {share:g}% to {most:g}% of your calories{why}"
+    if macros == DEFAULT_MACROS:
+        return low, high, f"This is {low}% to {high}% of your calories, which is the recommended range."
+    least, most = max(share - LEEWAY, 0), share + LEEWAY
+    reach = f"{least:g}% to {most:g}%" if least else f"up to {most:g}%"
+    return least, most, f"This is {reach} of your calories, around the {share:g}% in your profile."
+
+
+def _macro_targets(calories: float, macros: dict[str, float], teenager: bool = False) -> list[Target]:
+    def grams(key: str, percent: float) -> Optional[float]:
+        return round(calories * percent / 100 / KCAL_PER_GRAM[key]) or None
+
+    targets = []
+    for key in DEFAULT_MACROS:
+        low, high, why = macro_range(key, macros, teenager)
+        targets.append(Target(key, target=grams(key, low), limit=grams(key, high), basis="calories", note=why))
+    return targets
 
 
 def _limits_from_calories(calories: float) -> list[Target]:
@@ -296,7 +327,8 @@ def calculate_targets(
         index = _COLUMNS.index(column)
 
         targets = {"energy": Target("energy", target=calories, basis="calories")}
-        for t in _macro_targets(calories, profile.macros or DEFAULT_MACROS) + _limits_from_calories(calories):
+        macros = _macro_targets(calories, profile.macros or DEFAULT_MACROS, teenager=column.endswith("14"))
+        for t in macros + _limits_from_calories(calories):
             targets[t.nutrient] = t
         for key, (basis, amounts) in _RECOMMENDED.items():
             upper, from_supplements = _UPPER.get(key), _UPPER_SUPPLEMENTS.get(key)
@@ -322,5 +354,5 @@ def calculate_targets(
     for n in NUTRIENTS:
         t = targets.setdefault(n.key, Target(n.key))
         if t.basis not in ("custom", "daily_value"):
-            t.note = _NOTES.get(n.key)
+            t.note = t.note or _NOTES.get(n.key)
     return targets

@@ -91,12 +91,26 @@ def test_weight_loss_targets_have_safe_limits(changes, reason):
         assert energy.goal_adjustment == 0
 
 
-def test_macros_are_shares_of_the_calories():
-    targets = calculate_targets(profile(macros={"protein": 30, "carbs": 40, "fat": 30}), TODAY)
+# The ranges are in the same report, "Macronutrients and Healthful Diets"
+@pytest.mark.parametrize("split, age, expected", [
+    # The share of the calories, in percent: (from, to)
+    (None, 35, {"protein": (20, 35), "carbs": (45, 65), "fat": (20, 35)}),
+    (None, 16, {"protein": (20, 30), "carbs": (45, 65), "fat": (25, 35)}),
+    # Around someone's own split. Protein can go up to what's recommended, and beyond it with a share above that.
+    ((30, 40, 30), 35, {"protein": (30, 35), "carbs": (35, 45), "fat": (25, 35)}),
+    ((40, 30, 30), 35, {"protein": (40, 45), "carbs": (25, 35), "fat": (25, 35)}),
+    ((25, 5, 70), 35, {"protein": (25, 35), "carbs": (None, 10), "fat": (65, 75)}),
+])
+def test_macros_have_a_range(split, age, expected):
+    macros = dict(zip(("protein", "carbs", "fat"), split, strict=True)) if split else None
+    targets = calculate_targets(profile(macros=macros, birth_date=born(age)), TODAY)
     calories = targets["energy"].target
-    assert targets["protein"].target == round(calories * 0.30 / 4)
-    assert targets["carbs"].target == round(calories * 0.40 / 4)
-    assert targets["fat"].target == round(calories * 0.30 / 9)
+    for key, (low, high) in expected.items():
+        kcal = 9 if key == "fat" else 4
+        assert targets[key].target == (round(calories * low / 100 / kcal) if low else None), key
+        assert targets[key].limit == round(calories * high / 100 / kcal), key
+        assert f"{high}% of your calories" in targets[key].note
+    assert ("recommended range" in targets["fat"].note) == (split is None)
     assert targets["saturated_fat"].limit == round(calories * 0.10 / 9)
 
 
@@ -120,7 +134,7 @@ def test_amounts_set_by_hand_win():
     })
     assert targets["energy"].target == 2000
     assert targets["energy"].basis == "custom"
-    assert targets["protein"].target == 100, "macros follow the calories"
+    assert (targets["protein"].target, targets["protein"].limit) == (100, 175), "macros follow the calories"
     assert (targets["iron"].target, targets["iron"].limit) == (12, None)
     assert (targets["sodium"].target, targets["sodium"].limit) == (None, 2000)
 

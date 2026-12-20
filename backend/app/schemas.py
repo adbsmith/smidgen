@@ -82,7 +82,7 @@ class TargetChange(Body):
     @model_validator(mode="after")
     def limit_above_target(self):
         if self.target and self.limit and self.limit < self.target:
-            raise ValueError("the limit has to be higher than the target")
+            raise ValueError("the most has to be higher than the least")
         return self
 
 

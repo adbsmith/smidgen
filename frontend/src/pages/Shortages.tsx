@@ -118,7 +118,7 @@ function Row({ shortage, onPick }: { shortage: Shortage; onPick: () => void }) {
           {notes.map((note) => <span key={String(note)} className="block text-sm text-quiet">{note}</span>)}
         </span>
         <span className="text-lg font-extrabold">{round(percent)}%</span>
-        <FillRule percent={percent} food={((average - supplements) / target) * 100} state="below" />
+        <FillRule percent={percent} food={((average - supplements) / target) * 100} />
       </button>
     </li>
   );

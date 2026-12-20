@@ -9,7 +9,7 @@ import { ButtonLink, Choices, Empty, ErrorNote, Loading, PageHeader, cx } from '
 import { averageOf, rangeEnding, toPoints } from '../lib/chart';
 import { today } from '../lib/dates';
 import { bodyWeightText, count, nutrientText, originText, round, toPounds } from '../lib/format';
-import { LABEL_SECTIONS, useNutrientIndex } from '../lib/nutrients';
+import { aimOf, goalText, LABEL_SECTIONS, useNutrientIndex } from '../lib/nutrients';
 
 const RANGES = [
   { value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' },
@@ -37,10 +37,15 @@ export function Trends() {
   const hasWeight = days.some((day) => day.weight_kg !== null);
   const average = (value: number | null, text: (value: number) => string) =>
     value !== null && <p>Average <b>{text(value)}</b></p>;
-  const targetLine = (nutrient: string) => {
-    const { target, limit } = data?.targets[nutrient] ?? {};
-    if (target) return { name: 'Target', value: target };
-    return limit ? { name: 'Limit', value: limit } : null;
+  const goalOf = (nutrient: string) => {
+    const goal = data?.targets[nutrient], aim = aimOf(nutrient, goal);
+    if (!goal || !aim) return null;
+    if (nutrient === 'energy') return { text: round(goal.target!), lines: [goal.target!] };
+    return {
+      text: goalText(nutrient, goal, nutrients.get(nutrient)!.unit),
+      // A vitamin's limit can be a hundred times what anyone has
+      lines: aim === 'between' ? [goal.target!, goal.limit!] : [aim === 'least' ? goal.target! : goal.limit!],
+    };
   };
   const weight = (kg: number) => bodyWeightText(kg, units);
 
@@ -67,7 +72,7 @@ export function Trends() {
               <>
                 <Chart
                   title="Calories" kind="bars" points={toPoints(days, (day) => day.nutrients.energy, 'logged')} format={round}
-                  target={targetLine('energy')}
+                  goal={goalOf('energy')}
                 >
                   {average(data.averages.energy ?? null, round)}
                 </Chart>
@@ -87,7 +92,7 @@ export function Trends() {
                     </label>
                     <Chart
                       title={picked.name} kind="bars" points={toPoints(days, (day) => day.nutrients[key], 'logged', (day) => day.supplements[key])}
-                      format={(value) => nutrientText(value, picked.unit)} target={targetLine(key)}
+                      format={(value) => nutrientText(value, picked.unit)} goal={goalOf(key)}
                     >
                       {average(data.averages[key] ?? null, (value) => nutrientText(value, picked.unit))}
                       {!!data.supplements[key] && (

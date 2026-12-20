@@ -258,7 +258,7 @@ export interface Profile extends ProfileInput {
 
 export interface ProfilePreview {
   energy: EnergyEstimate | null;
-  targets: Record<'energy' | 'protein' | 'carbs' | 'fat' | 'fiber', number>;
+  targets: Record<'energy' | 'protein' | 'carbs' | 'fat' | 'fiber', Pick<Target, 'target' | 'limit'>>;
 }
 
 export interface TrendDay {

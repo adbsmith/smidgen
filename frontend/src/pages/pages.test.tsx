@@ -180,12 +180,39 @@ describe('the diary', () => {
     const iron = within(label).getByRole('button', { name: /^Iron/ });
     expect(iron).toHaveTextContent('Iron 9.6 mg+120%');
     expect(within(iron).getByLabelText('Target reached')).toBeInTheDocument();
-    expect(within(label).getByRole('button', { name: /^Sodium/ })).toHaveTextContent('Over limit 109%');
+    expect(within(label).getByRole('button', { name: /^Sodium/ })).toHaveTextContent('Sodium 2,500 mg+Over 2,300 mg');
 
     await user.click(iron);
     const dialog = await screen.findByRole('dialog', { name: 'Iron' });
-    expect(dialog).toHaveTextContent('Target: 8 mg. Limit: 45 mg.');
+    expect(dialog).toHaveTextContent('Aim for at least 8 mg, and stay under 45 mg.');
     expect(within(dialog).getByRole('heading', { name: 'No data' }).parentElement).toHaveTextContent('Cake');
+  });
+
+  it('has a range for what makes up the calories', async () => {
+    const user = userEvent.setup();
+    answers['GET /diary/2026-12-01'] = {
+      ...emptyDay('2026-12-01'), meals: { ...emptyDay('').meals, lunch: [entry()] },
+      totals: { energy: 2100, protein: 60, carbs: 250, fat: 95 },
+      targets: {
+        ...emptyDay('').targets, protein: target('protein', 100, 175), carbs: target('carbs', 225, 325),
+        fat: { ...target('fat', 44, 78), basis: 'calories', note: 'This is 20% to 35% of your calories.' },
+      },
+    };
+    open('/day/2026-12-01');
+    const label = await screen.findByRole('region', { name: 'Nutrition facts' });
+    expect(within(label).getByRole('button', { name: /^Protein/ })).toHaveTextContent('Protein 60 g100–175 g');
+    const carbs = within(label).getByRole('button', { name: /^Total carbohydrate/ });
+    expect(carbs).toHaveTextContent('250 g225–325 g');
+    expect(within(carbs).getByLabelText('In your range')).toBeInTheDocument();
+    const fat = within(label).getByRole('button', { name: /^Total fat/ });
+    expect(fat).toHaveTextContent('Total fat 95 gOver 78 g');
+    // Phones have these at the top of the meals as well
+    expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Protein60 g100–175 gCarbs250 g225–325 gFat95 gOver 78 g');
+
+    await user.click(fat);
+    expect(await screen.findByRole('dialog', { name: 'Total fat' })).toHaveTextContent(
+      '95 g17 g overAim for 44 to 78 g.This is 20% to 35% of your calories.',
+    );
   });
 
   it('tells supplements apart from food', async () => {
@@ -198,7 +225,7 @@ describe('the diary', () => {
     open('/');
     const label = await screen.findByRole('region', { name: 'Nutrition facts' });
     const iron = within(label).getByRole('button', { name: /^Iron/ });
-    expect(iron).toHaveTextContent('Iron 53 mg3.2 mg from food, 50 mg from supplementsOver limit 665%');
+    expect(iron).toHaveTextContent('Iron 53 mg3.2 mg from food, 50 mg from supplementsOver 45 mg');
     expect(within(label).getByRole('button', { name: /^Sodium/ })).toHaveTextContent('Sodium no data');
     // Its 0 calories needn't be said
     expect(screen.getByRole('region', { name: 'Supplements' })).toHaveTextContent(/^SupplementsIron pills1 pill$/);
@@ -385,6 +412,31 @@ it('opens a target straight away, even if the list of nutrients comes late', asy
   open('/settings/targets?nutrient=iron');
   const dialog = await screen.findByRole('dialog', { name: 'Iron' });
   expect(dialog).toHaveTextContent('The recommended amount is at least 8 mg and at most 45 mg.');
+});
+
+it('takes one number for calories, and a least and a most for the rest', async () => {
+  const user = userEvent.setup();
+  answers['GET /targets'] = [
+    { ...target('energy', 2480), calculated: { target: 2140, limit: null } },
+    { ...target('fat', 55, 96), calculated: { target: 55, limit: 96 } },
+  ];
+  answers['PUT /targets/fat'] = {};
+  open('/settings/targets');
+  expect(await screen.findByRole('button', { name: /^Calories/ })).toHaveTextContent('CaloriesAbout 2,480 kcal');
+  await user.click(screen.getByRole('button', { name: /^Calories/ }));
+  const calories = await screen.findByRole('dialog', { name: 'Calories' });
+  expect(calories).toHaveTextContent('From your profile, it’s about 2,140 kcal a day.');
+  expect(within(calories).getAllByRole('textbox')).toHaveLength(1);
+  await user.click(within(calories).getByRole('button', { name: 'Close' }));
+
+  await user.click(screen.getByRole('button', { name: /^Total fat/ }));
+  const fat = await screen.findByRole('dialog', { name: 'Total fat' });
+  expect(fat).toHaveTextContent('From your profile, it’s 55 g to 96 g.');
+  await user.clear(within(fat).getByLabelText('At least'));
+  await user.clear(within(fat).getByLabelText('At most'));
+  await user.type(within(fat).getByLabelText('At most'), '80');
+  await user.click(within(fat).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(sent).toContainEqual({ request: 'PUT /targets/fat', body: { target: null, limit: 80 } }));
 });
 
 it('shows a problem the server found, next to the form', async () => {

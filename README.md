@@ -11,9 +11,9 @@ and a Nutrition Facts label fills up toward your own daily targets.
 - **Food diary:** search about 13,000 foods and restaurant dishes from the USDA,
   type or dictate a whole meal at once, or log again what you had before. Each
   food has up to 58 nutrients.
-- **Your own targets:** calories from your body, activity, and goal, and the
-  recommended amount of each vitamin and mineral for your age and sex. Any of
-  them can be changed.
+- **Your own targets:** calories from your body, activity, and goal, a range for
+  protein, carbohydrate, and fat, and the recommended amount of each vitamin and
+  mineral for your age and sex. Any of them can be changed.
 - **What you're short on:** the nutrients you've had too little of over the last
   two weeks, and foods that would help.
 - **Supplements:** they're kept apart from your meals, so you can see how much

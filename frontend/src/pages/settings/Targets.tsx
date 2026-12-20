@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
 import { Button, ErrorNote, Loading, TextField } from '../../components/ui';
 import { amountText, nutrientText, parseAmount, round } from '../../lib/format';
-import { INDENT, LABEL_SECTIONS, useNutrientIndex } from '../../lib/nutrients';
+import { aimOf, INDENT, LABEL_SECTIONS, useNutrientIndex } from '../../lib/nutrients';
 import { useOverlay } from '../../lib/overlay';
 import type { Nutrient, TargetSetting } from '../../types';
 import { SubPage } from './SubPage';
@@ -35,8 +35,8 @@ export function Targets() {
             <section key={title ?? 'main'} className="mb-8">
               <h2 className="rule-medium flex items-baseline pt-2 pb-1 text-xl">
                 <span className="flex-1">{title ?? 'Calories and macronutrients'}</span>
-                <span className="w-24 text-right text-sm font-bold sm:w-32">Target</span>
-                <span className="w-24 text-right text-sm font-bold sm:w-32">Limit</span>
+                <span className="w-24 text-right text-sm font-bold sm:w-32">At least</span>
+                <span className="w-24 text-right text-sm font-bold sm:w-32">At most</span>
               </h2>
               <ul>
                 {(title === null ? ['energy', ...keys] : keys).map((key) => {
@@ -50,12 +50,14 @@ export function Targets() {
                           {nutrient.name}
                           {target.basis === 'custom' && <span className="ml-2 text-sm font-bold text-berry">Set by you</span>}
                         </span>
-                        {[target.target, target.limit ?? target.supplement_limit].map((value, index) => (
-                          <span key={index} className="w-24 text-right sm:w-32">
-                            {value ? amount(value, nutrient.unit) : <span className="text-quiet" aria-label="None">–</span>}
-                            {index === 1 && !target.limit && value && <span className="block text-sm leading-tight text-quiet">supplements</span>}
-                          </span>
-                        ))}
+                        {key === 'energy' ? <span>About {amount(target.target!, nutrient.unit)}</span> : (
+                          [target.target, target.limit ?? target.supplement_limit].map((value, index) => (
+                            <span key={index} className="w-24 text-right sm:w-32">
+                              {value ? amount(value, nutrient.unit) : <span className="text-quiet" aria-label="None">–</span>}
+                              {index === 1 && !target.limit && value && <span className="block text-sm leading-tight text-quiet">supplements</span>}
+                            </span>
+                          ))
+                        )}
                       </button>
                     </li>
                   );
@@ -64,10 +66,9 @@ export function Targets() {
             </section>
           ))}
           <p className="text-sm text-quiet">
-            Vitamins and minerals come from the Dietary Reference Intakes of the US National Academies. Limits that say
-            “supplements” don’t count what’s naturally in food, so they’re only compared with what you log under
-            Supplements. Vitamin A has a limit that isn’t shown, because it leaves out the kind that’s in plants, which
-            the app can’t tell apart.
+            These come from the Dietary Reference Intakes of the US National Academies. Where it says “supplements”, what’s
+            naturally in food doesn’t count, so it’s only compared with what you log under Supplements. Vitamin A has a
+            limit that isn’t shown, because it leaves out the kind that’s in plants, which the app can’t tell apart.
           </p>
         </div>
       )}
@@ -81,18 +82,23 @@ function EditTarget({ target, nutrient, onClose }: { target: TargetSetting; nutr
   const reset = useResetTarget();
   const toast = useToast();
   const [problem, setProblem] = useState<string | null>(null);
-  const custom = target.basis === 'custom';
+  const custom = target.basis === 'custom', calories = nutrient.key === 'energy';
+  const { target: least, limit: most, supplement_limit: pills } = target.calculated;
   const recommended = [
-    target.calculated.target && `at least ${amount(target.calculated.target, nutrient.unit)}`,
-    target.calculated.limit && `at most ${amount(target.calculated.limit, nutrient.unit)}`,
-    target.calculated.supplement_limit && `at most ${amount(target.calculated.supplement_limit, nutrient.unit)} from supplements`,
+    least && `at least ${amount(least, nutrient.unit)}`, most && `at most ${amount(most, nutrient.unit)}`,
+    pills && `at most ${amount(pills, nutrient.unit)} from supplements`,
   ].filter(Boolean).join(' and ');
+  const ranges = aimOf(nutrient.key, target.calculated) === 'between';
+  const says = calories ? `From your profile, it’s about ${amount(least!, nutrient.unit)} a day.`
+    : ranges ? `From your profile, it’s ${amount(least!, nutrient.unit)} to ${amount(most!, nutrient.unit)}.`
+      : recommended ? `The recommended amount is ${recommended}.` : 'There’s no recommended amount for this one.';
+  const usual = calories || ranges ? 'the amount from your profile' : 'the recommended amount';
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const values = ['target', 'limit'].map((name) => {
-      const text = String(data.get(name)).trim();
+      const text = String(data.get(name) ?? '').trim();
       return text ? parseAmount(text) ?? NaN : null;
     });
     if (values.some((value) => value !== null && !(value > 0))) {
@@ -113,25 +119,27 @@ function EditTarget({ target, nutrient, onClose }: { target: TargetSetting; nutr
       <form id="target" onSubmit={submit} className="space-y-4">
         <ErrorNote error={problem ?? set.error ?? reset.error} />
         <p>
-          {recommended ? `The recommended amount is ${recommended}.` : 'There’s no recommended amount for this one.'}
-          {target.note && ` ${target.note}`}
+          {says}{target.note && ` ${target.note}`}
         </p>
         <div className="grid grid-cols-2 gap-3">
           <TextField
-            label="Target" name="target" unit={nutrient.unit} inputMode="decimal" autoComplete="off" autoFocus
-            defaultValue={target.target ? amountText(target.target) : ''} hint="The least to aim for"
+            label={calories ? 'A day' : 'At least'} name="target" unit={nutrient.unit} inputMode="decimal" autoComplete="off" autoFocus
+            defaultValue={target.target ? amountText(target.target) : ''}
           />
-          <TextField
-            label="Limit" name="limit" unit={nutrient.unit} inputMode="decimal" autoComplete="off"
-            defaultValue={target.limit ? amountText(target.limit) : ''} hint="The most to have"
-          />
+          {!calories && (
+            <TextField
+              label="At most" name="limit" unit={nutrient.unit} inputMode="decimal" autoComplete="off"
+              defaultValue={target.limit ? amountText(target.limit) : ''}
+            />
+          )}
         </div>
+        {!calories && <p className="text-sm text-quiet">Leave one empty if it doesn’t matter.</p>}
         {custom && (
           <Button
             look="quiet" busy={reset.isPending} className="-ml-4"
-            onClick={() => reset.mutate(target.nutrient, { onSuccess: () => { onClose(); toast('Back to the recommended amount'); } })}
+            onClick={() => reset.mutate(target.nutrient, { onSuccess: () => { onClose(); toast(`Back to ${usual}`); } })}
           >
-            Go back to the recommended amount
+            Go back to {usual}
           </Button>
         )}
       </form>

@@ -297,11 +297,15 @@ and no boxes, shadows, or shading. The thin rule under a nutrient fills up as
 the day goes on.
 
 - **Color always means something:** berry for what can be pressed and for data,
-  green for a target that's been reached, and red for a limit that's been passed
-  or a problem. Everything else is black on white. Each color has a light and a
-  dark version in `styles.css`.
-- **Calories are never red.** Going over the target isn't an error, and the
-  words stay neutral: "130 more than 2,050".
+  green for enough of something, and red for too much of it or a problem.
+  Everything else is black on white. Each color has a light and a dark version
+  in `styles.css`.
+- **Not everything is something to reach.** `aimOf` in `lib/nutrients.ts` says
+  which nutrients ask for at least some amount, at most some, or something in
+  between. Each kind has its own words, so nobody gets a check mark for too much
+  fat. Only the part of a line that's too much is red.
+- **Calories are never green or red.** Going over the target isn't an error, and
+  the words stay neutral: "130 more than 2,050".
 - **What's open is in the address.** Dialogs are opened with `useOverlay`, so
   the phone's Back button closes them.
 - **No inline `<script>` or `style="…"` in HTML:** the server's security policy

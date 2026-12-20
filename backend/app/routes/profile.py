@@ -71,7 +71,10 @@ def preview_profile(
     targets = calculate_targets(profile, today, overrides=get_overrides(db, user.id))
     return {
         "energy": asdict(estimate_energy(profile, today)) if profile.is_complete else None,
-        "targets": {key: targets[key].target for key in ("energy", "protein", "carbs", "fat", "fiber")},
+        "targets": {
+            key: {"target": targets[key].target, "limit": targets[key].limit}
+            for key in ("energy", "protein", "carbs", "fat", "fiber")
+        },
     }
 
 
@@ -82,7 +85,9 @@ def read_targets(
     """Every nutrient's target, with what it would be if it weren't set by hand."""
     day = day or date.today()
     targets = targets_for(db, user, day)
-    calculated = calculate_targets(for_calculation(db, get_profile(db, user), day), day)
+    # Some follow from the calories, also when those were set by hand
+    calculated = targets_for(db, user, day, only={"energy"})
+    calculated["energy"] = targets_for(db, user, day, only=set())["energy"]
     db.commit()
     return [
         {

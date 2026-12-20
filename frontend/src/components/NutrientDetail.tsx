@@ -1,22 +1,37 @@
 import { useHelpfulFoods } from '../api';
 import { currentMeal, today } from '../lib/dates';
-import { nutrientText, originText, round, servingText } from '../lib/format';
-import { standing, useNutrientIndex } from '../lib/nutrients';
+import { nutrientText, originText, round, servingText, short } from '../lib/format';
+import { standing, useNutrientIndex, type Standing } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
-import type { Day, Entry } from '../types';
+import type { Day, Entry, Target } from '../types';
 import { Dialog } from './Dialog';
 import { FillRule } from './FactsLabel';
 import { HelpfulFoods, toLog } from './Helpful';
-import { ButtonLink } from './ui';
+import { ButtonLink, cx } from './ui';
 
 const BASIS: Record<string, string> = {
   rda: 'The target is the recommended dietary allowance for your age and sex.',
   ai: 'The target is the adequate intake for your age and sex.',
-  calories: 'The target follows from your calories and how you split them.',
   weight: 'The target follows from your weight.',
   daily_value: "This is the general amount food labels use. Fill in your profile to get your own.",
   custom: 'You set this yourself.',
 };
+
+/** What a target asks for, in a sentence */
+function ask(aim: Standing['aim'], { target, limit, supplement_limit: pills }: Target, amount: (value: number) => string): string {
+  if (aim === 'between') return `Aim for ${short(target!)} to ${amount(limit!)}.`;
+  if (aim === 'most') return `Stay under ${amount(limit!)}.`;
+  const most = limit ? amount(limit) : pills && `${amount(pills)} from supplements`;
+  return `Aim for at least ${amount(target!)}${most ? `, and stay under ${most}` : ''}.`;
+}
+
+/** How far an amount is from that */
+function distance(total: number, { target, limit }: Target, { aim, state, percent, passed }: Standing, amount: (value: number) => string): string {
+  if (passed) return passed.supplements ? 'Over' : `${amount(total - passed.limit)} over`;
+  if (aim === 'least') return `${round(percent!)}%`;
+  if (state === 'reached') return 'In range';
+  return aim === 'most' ? `${amount(limit! - total)} left` : `${amount(target! - total)} to go`;
+}
 
 /** Where one of the day's nutrients came from */
 export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutrient: string; onClose: () => void }) {
@@ -26,7 +41,8 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
   const total = day.totals[key] ?? 0;
   const supplements = day.supplements[key] ?? 0;
   const target = day.targets[key];
-  const { percent, of, state } = standing(total, target, supplements);
+  const compared = standing(key, total, target, supplements);
+  const { aim, state } = compared;
   const missing = new Set(day.missing[key]);
   // Nothing that was eaten has data for it, which isn't the same as none
   const noData = day.totals[key] === undefined && missing.size > 0;
@@ -38,26 +54,22 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
 
   return (
     <Dialog title={nutrient.name} onClose={onClose}>
-      <p className="relative flex items-end justify-between pb-3 leading-none font-black">
+      <p className="relative flex items-end justify-between gap-3 pb-3.5 leading-none font-black">
         <span className="text-4xl">{noData ? 'No data' : <>{amount(total)}{unknown.length > 0 && '+'}</>}</span>
-        {percent !== null && !noData && <span className="text-2xl">{round(percent)}%</span>}
-        <FillRule
-          thick percent={percent} food={total ? (percent ?? 0) * (1 - supplements / total) : undefined}
-          state={key === 'energy' ? 'below' : state}
-        />
+        {target && aim && !noData && (
+          <span className={cx('text-right text-2xl', state === 'over' && 'text-over', state === 'reached' && 'text-reached')}>
+            {distance(total, target, compared, amount)}
+          </span>
+        )}
+        {aim && <FillRule thick {...compared.line} state={state} />}
       </p>
       {supplements > 0 && (
         <p className="mt-2 font-bold">
           {originText(total, supplements, nutrient.unit)}
-          {target?.target && total > supplements && `. Food alone is ${round(((total - supplements) / target.target) * 100)}%`}.
+          {aim === 'least' && total > supplements && `. Food alone is ${round(((total - supplements) / target!.target!) * 100)}%`}.
         </p>
       )}
-      <p className="mt-2">
-        {target?.target && `Target: ${amount(target.target)}. `}
-        {target?.limit && `Limit: ${amount(target.limit)}. `}
-        {target?.supplement_limit && `Limit for supplements: ${amount(target.supplement_limit)}. `}
-        {of === null && 'There’s no recommended amount for this one.'}
-      </p>
+      <p className="mt-2">{target && aim ? <b>{ask(aim, target, amount)}</b> : 'There’s no recommended amount for this one.'}</p>
       {target && (BASIS[target.basis] || target.note) && (
         <p className="mt-1 text-sm text-quiet">{[BASIS[target.basis], target.note].filter(Boolean).join(' ')}</p>
       )}
@@ -68,8 +80,9 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
         {sources.map((entry) => <Source key={entry.id} entry={entry} nutrient={key} total={total} amount={amount} />)}
       </ul>
 
-      {day.day === today() && of === 'target' && state === 'below' && key !== 'energy' && (
-        <WouldHelp nutrient={key} target={target!.target!} />
+      {/* Fat and carbohydrate come with the calories, so nobody needs a food for more of them */}
+      {day.day === today() && state === 'below' && target?.target && !['energy', 'carbs', 'fat'].includes(key) && (
+        <WouldHelp nutrient={key} target={target.target} />
       )}
 
       {unknown.length > 0 && (
@@ -117,7 +130,7 @@ function Source({ entry, nutrient, total, amount }: {
         </span>
       </span>
       <span className="font-extrabold whitespace-nowrap">{amount(value)}</span>
-      <FillRule percent={(value / total) * 100} state="none" />
+      <FillRule percent={(value / total) * 100} />
     </li>
   );
 }

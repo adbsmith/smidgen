@@ -69,9 +69,17 @@ def for_calculation(db: Session, row: UserProfile, day: date) -> Profile:
     )
 
 
-def targets_for(db: Session, user: User, day: date, active_kcal: Optional[float] = None) -> dict[str, Target]:
-    """Someone's targets for a day, including the calories their phone says they burned."""
+def targets_for(
+    db: Session, user: User, day: date, active_kcal: Optional[float] = None, only: Optional[set[str]] = None
+) -> dict[str, Target]:
+    """
+    Someone's targets for a day, including the calories their phone says they
+    burned. `only` leaves out what they set by hand for anything else.
+    """
     row = get_profile(db, user)
     if row.use_phone_activity and active_kcal is None:
         active_kcal = daily_totals(db, user.id, "active_energy", day, day).get(day)
-    return calculate_targets(for_calculation(db, row, day), day, active_kcal, get_overrides(db, user.id))
+    overrides = get_overrides(db, user.id)
+    if only is not None:
+        overrides = {key: value for key, value in overrides.items() if key in only}
+    return calculate_targets(for_calculation(db, row, day), day, active_kcal, overrides)

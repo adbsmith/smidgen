@@ -14,14 +14,19 @@ You can skip this, and change it later under **Settings > Profile and goal**.
   pound a week is 550 calories a day. The target doesn't go below 1,200
   calories for women or 1,500 for men, and doesn't aim for weight loss if
   you're under 19, pregnant, breastfeeding, or already light for your height.
-- **Protein, carbohydrate, and fat** are a share of those calories: 20%, 50%,
-  and 30%, unless you change that.
+- **Protein, carbohydrate, and fat** make up those calories between them, so
+  each has a range. Carbohydrate should be 45% to 65% of your calories, and fat
+  20% to 35%. Protein starts at 20% and can go up to 35%. If you change the
+  split in your profile, the ranges follow it: carbohydrate and fat can be 5
+  points more or less than you set, and protein starts at your share.
+- **Saturated fat, added sugars, and sodium** only have a most. There's nothing
+  to reach.
 - **Vitamins and minerals** are the recommended amounts for your age and sex.
 - **Without a profile,** you get the general amounts that food labels use, for
   2,000 calories.
 
-To set a target or a limit yourself, open **Settings > Daily targets** and
-press the nutrient.
+To set the least or the most of something yourself, open **Settings > Daily
+targets** and press the nutrient.
 
 The calories are an estimate. If your weight doesn't go the way you expect
 after a few weeks, change the target by 100 or 200 calories.
@@ -135,17 +140,32 @@ where it's already logged, check **Also correct it where it's already logged**.
 
 ## Read the Nutrition Facts
 
-The line under each nutrient fills up as you get closer to your target.
+Not every number is something to reach, so there are three kinds of targets:
+
+| On the right, it says | What it means | For example |
+|---|---|---|
+| A percentage, such as **67%** | Have at least this much. More is fine. | Fiber, vitamins, minerals |
+| **Under 28 g** | Have less than this. There's nothing to reach. | Saturated fat, added sugars, sodium |
+| **55–96 g** | Land between these two | Protein, carbohydrate, fat |
+
+The line under each nutrient shows how far along you are, and its color how
+you're doing:
 
 | What you see | What it means |
 |---|---|
-| A black line | How far along you are |
-| A green line and a check mark | You've reached the target |
-| A red line and **Over limit** | You're past the upper limit |
-| **% of limit** | There's nothing to reach, only a most to have, as for sodium |
+| A black line | You're on the way there, or under the limit |
+| A green line and a check mark | You've had enough, or you're in the range |
+| A red end and **Over 96 g** | You've had more than that. The red part is what's too much. |
+| A mark on the line | Where a range begins. It ends where the line does. |
 | **+** after an amount | Some foods have no data for this nutrient, so the real amount is probably higher |
 | **No data** | None of the day's foods have data for it, which isn't the same as none |
 | A line in two shades | The lighter part came from [supplements](#log-your-supplements) |
+
+Many vitamins and minerals have an upper limit as well. It's often far above
+what you need, so it only shows once you're over it.
+
+Calories don't turn green or red. They're an estimate, and whether more or less
+is good depends on your goal.
 
 Press a nutrient to see which foods it came from, and which ones have no data
 for it. Products from a barcode usually only have what's on their label, so a

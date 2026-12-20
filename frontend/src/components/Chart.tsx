@@ -25,14 +25,14 @@ function useWidth() {
  * The exact numbers show when pointing at the chart or moving through it with
  * the arrow keys, and all of them are in the table underneath.
  */
-export function Chart({ title, points, kind, format, target, children }: {
+export function Chart({ title, points, kind, format, goal, children }: {
   title: string;
   points: Point[];
   kind: 'bars' | 'line';
   /** Writes a value with its unit */
   format: (value: number) => string;
-  /** A line to compare with */
-  target?: { name: string; value: number } | null;
+  /** What to compare with, in words and as one or two lines */
+  goal?: { text: string; lines: number[] } | null;
   /** Shown beside the title */
   children?: ReactNode;
 }) {
@@ -41,7 +41,7 @@ export function Chart({ title, points, kind, format, target, children }: {
   const id = useId();
 
   const values = points.map((point) => point.value).filter((value) => value !== null);
-  const highest = Math.max(...values, target?.value ?? 0);
+  const highest = Math.max(...values, ...(goal?.lines ?? [0]));
   // Bars have to start at zero for their lengths to compare; a line doesn't
   const lowest = kind === 'bars' ? 0 : Math.min(...values);
   const margin = kind === 'line' ? Math.max((highest - lowest) * 0.1, 0.5) : 0;
@@ -79,10 +79,10 @@ export function Chart({ title, points, kind, format, target, children }: {
         <h2 id={id} className="text-xl">{title}</h2>
         {children}
       </div>
-      {target && (
+      {goal && (
         <p className="mt-1 flex items-center justify-end gap-2 text-sm text-quiet">
           <svg aria-hidden width="22" height="2" className="text-quiet"><line x2="22" y1="1" y2="1" stroke="currentColor" strokeWidth="1.5" strokeDasharray="6 4" /></svg>
-          {target.name} {format(target.value)}
+          Target: {goal.text}
         </p>
       )}
       <div
@@ -119,13 +119,13 @@ export function Chart({ title, points, kind, format, target, children }: {
                   )}
                 </g>
               )) : <Line points={points} x={x} y={y} active={active} dots={slot >= 14} />}
-              {target && (
+              {goal?.lines.map((value) => (
                 // The paper-colored line under it keeps the dashes visible where they cross a bar
-                <g>
-                  <line x1={left} x2={width} y1={y(target.value)} y2={y(target.value)} strokeWidth="4" className="stroke-paper" />
-                  <line x1={left} x2={width} y1={y(target.value)} y2={y(target.value)} strokeWidth="1.5" strokeDasharray="6 4" className="stroke-quiet" />
+                <g key={value}>
+                  <line x1={left} x2={width} y1={y(value)} y2={y(value)} strokeWidth="4" className="stroke-paper" />
+                  <line x1={left} x2={width} y1={y(value)} y2={y(value)} strokeWidth="1.5" strokeDasharray="6 4" className="stroke-quiet" />
                 </g>
-              )}
+              ))}
             </>
           )}
         </svg>
@@ -157,10 +157,10 @@ export function Chart({ title, points, kind, format, target, children }: {
                   <td className="py-1 text-right font-bold">{format(value)}</td>
                 </tr>
               ))}
-              {target && (
+              {goal && (
                 <tr className="rule-thin">
-                  <th scope="row" colSpan={hasFood ? 2 : 1} className="py-1 text-left font-normal">{target.name}</th>
-                  <td className="py-1 text-right font-bold">{format(target.value)}</td>
+                  <th scope="row" colSpan={hasFood ? 2 : 1} className="py-1 text-left font-normal">Target</th>
+                  <td className="py-1 text-right font-bold">{goal.text}</td>
                 </tr>
               )}
             </tbody>
