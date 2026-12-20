@@ -33,11 +33,27 @@ const WHY: Record<NonNullable<NonNullable<Seen>['why']>, string> = {
 };
 const NotFound = () => <p className="text-sm text-quiet">Not found on the photo</p>;
 
-/** What isn't on the Nutrition Facts */
-export function Basics({ draft, set, error, autoFocus, photo }: Part & { autoFocus: boolean; photo: boolean }) {
+/** After a photo, there's more to check below a box. So the return key only closes the keyboard, and doesn't save yet. */
+const CLOSES_KEYBOARD = {
+  enterKeyHint: 'done',
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    event.currentTarget.blur();
+  },
+} as const;
+
+export const Name = ({ draft, set, error, autoFocus, photo }: Part & { autoFocus: boolean; photo: boolean }) => (
+  <TextField
+    label="Name" value={draft.name} error={error} onChange={(event) => set({ name: event.target.value })} autoFocus={autoFocus}
+    maxLength={200} {...(photo && CLOSES_KEYBOARD)}
+  />
+);
+
+/** What else isn't on the Nutrition Facts */
+export function Basics({ draft, set, photo }: Part & { photo: boolean }) {
   return (
     <div className="space-y-4">
-      <TextField label="Name" value={draft.name} error={error} onChange={(event) => set({ name: event.target.value })} autoFocus={autoFocus} maxLength={200} />
       <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         <TextField label="Brand" value={draft.brand} onChange={(event) => set({ brand: event.target.value })} maxLength={200} />
         <TextField label="Barcode" value={draft.barcode} onChange={(event) => set({ barcode: event.target.value })} inputMode="numeric" autoComplete="off" maxLength={20} />
@@ -52,12 +68,6 @@ export function Basics({ draft, set, error, autoFocus, photo }: Part & { autoFoc
 
 export function Serving({ draft, set, error, seen }: Part & { seen: SeenServing }) {
   const typing = seen === undefined;
-  // The name comes after this then, so it's too early to save
-  const onlyCloseKeyboard = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    event.currentTarget.blur();
-  };
   return (
     <div className="rule-thin mt-2 pt-2 pb-3">
       <div className="flex flex-wrap gap-3">
@@ -71,7 +81,7 @@ export function Serving({ draft, set, error, seen }: Part & { seen: SeenServing 
             <Input
               aria-label="Serving size, unit" value={draft.servingUnit} autoComplete="off" maxLength={100}
               onChange={(event) => set({ servingUnit: event.target.value })} className="min-w-0 flex-1"
-              {...(!typing && { enterKeyHint: 'done', onKeyDown: onlyCloseKeyboard })}
+              {...(!typing && CLOSES_KEYBOARD)}
             />
           </div>
         </div>

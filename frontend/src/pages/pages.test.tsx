@@ -545,10 +545,10 @@ describe('in the iPhone app', () => {
       expect(screen.getByText('Not found:').parentElement).toHaveTextContent('Not found: protein and iron');
       expect(asked.filter(({ ask }) => ask === 'label')).toEqual([{ ask: 'label', from: 'camera' }]);
       expect(sent).toEqual([{ request: 'POST /foods/label', body: { looks: photo.looks } }]);
-      // Everything is where it is on the label, and then it needs a name
+      // Everything is where it is on the label
       expect(boxes()).toEqual([
-        'Serving size, amount', 'Serving size, unit', 'Weight of a serving', 'Calories', 'Protein', 'Sodium', 'Total fat', 'Iron',
-        'Name', 'Brand', 'Barcode',
+        'Name', 'Serving size, amount', 'Serving size, unit', 'Weight of a serving', 'Calories', 'Protein', 'Sodium', 'Total fat', 'Iron',
+        'Brand', 'Barcode',
       ]);
       expect(screen.getByRole('textbox', { name: 'Barcode' })).toHaveValue('0012345678905');
       expect(screen.getByRole('textbox', { name: 'Weight of a serving' })).toHaveValue('42');
@@ -566,7 +566,10 @@ describe('in the iPhone app', () => {
       await user.click(screen.getByRole('button', { name: 'Add food' }));
       expect(name).toHaveFocus();
       expect(name).toHaveAccessibleDescription('Enter a name.');
-      await user.type(name, 'Oat bars');
+      // The numbers come after that, so the return key doesn't save yet
+      await user.type(name, 'Oat bars{Enter}');
+      expect(name).not.toHaveFocus();
+      expect(sent).toHaveLength(1);
       await user.click(screen.getByRole('button', { name: 'Add food' }));
       expect(await screen.findByRole('dialog', { name: 'Oat bars' })).toBeVisible();
       const { nutrients, servings, barcode } = sent[1]!.body as { nutrients: Record<string, number>; servings: unknown; barcode: string };
@@ -591,7 +594,7 @@ describe('in the iPhone app', () => {
       expect(await screen.findByDisplayValue('1.4')).toBeVisible();
       expect(screen.getByRole('textbox', { name: 'Sodium' })).toHaveValue('140');
       expect(screen.getByRole('textbox', { name: 'Calories' })).toHaveValue('190');
-      expect(boxes().slice(3, -3)).toEqual(['Calories', 'Protein', 'Sodium', 'Total fat', 'Total carbohydrate', 'Iron']);
+      expect(boxes().slice(4, -2)).toEqual(['Calories', 'Protein', 'Sodium', 'Total fat', 'Total carbohydrate', 'Iron']);
       expect(screen.queryByText('Hard to read:')).toBeNull();
       expect(screen.getByText('Not found:').parentElement).toHaveTextContent('Not found: protein and total carbohydrate');
       expect(asked.filter(({ ask }) => ask === 'label')).toHaveLength(2);
@@ -608,7 +611,7 @@ describe('in the iPhone app', () => {
       await user.click(screen.getByRole('button', { name: 'Photograph the label' }));
       expect(await screen.findByText('Check each number against the photo.')).toBeVisible();
       expect(router.state.location.pathname).toBe('/foods/52/edit');
-      expect(screen.getByText('Oat bars')).toBeVisible();
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Oat bars');
       expect(screen.getByRole('textbox', { name: 'Calories' })).toHaveValue('190');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       expect(await screen.findByRole('dialog', { name: 'Oat bars' })).toBeVisible();

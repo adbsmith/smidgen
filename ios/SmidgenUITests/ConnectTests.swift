@@ -213,16 +213,16 @@ final class ConnectTests: XCTestCase {
             "Calcium": "260", "Iron": "8", "Potassium": "235",
         ]
         for (name, value) in expected { XCTAssertEqual(page.textFields[name].value as? String, value, name) }
+        // The Enter key only closes the keyboard, because the numbers come after the name
+        page.textFields["Name"].tap()
+        page.textFields["Name"].typeText("Crunchy oats\n")
         page.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         picture("23 numbers")
-
-        // That's after everything on the label
-        let name = page.textFields["Name"]
-        scroll(to: name)
-        name.tap()
-        name.typeText("Crunchy oats\n")
-        // The Enter key adds it, and then it's about how much
+        let add = page.buttons["Add food"].firstMatch
+        scroll(to: add)
+        add.tap()
+        // Then it's about how much
         waitFor(page.buttons["Add"])
         picture("24 how much")
         page.buttons["Add"].tap()

@@ -214,11 +214,11 @@ can read its label. This works on every iPhone with the app.
 1. Fill the picture with the label, and press the button. To use a photo you
    took earlier, close the camera, and press the button next to **Photograph
    the label**.
+1. Type in a name.
 1. Check each number against the photo. They're in the order of the label, and
    next to each one is the line it was read from. The top says what was hard to
    read, and what wasn't found.
-1. At the end, type in a name, and press **Add food**. Then say how much you
-   had.
+1. Press **Add food**. Then say how much you had.
 
 ![The app offering to photograph the label of an unknown product, reading the label, and each number next to its line on the photo](images/iphone-label.png)
 

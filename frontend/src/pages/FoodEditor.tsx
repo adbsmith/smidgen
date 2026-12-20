@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import { readLabel, useCanReadLabels, useDeleteFood, useFood, useSaveFood } from '../api';
 import { Dialog } from '../components/Dialog';
-import { Basics, Measures, NutrientField, Serving, type Seen } from '../components/FoodFields';
+import { Basics, Measures, Name, NutrientField, Serving, type Seen } from '../components/FoodFields';
 import { LabelPhotos, PhotographAgain, PhotographLabel } from '../components/LabelPhoto';
 import { LeaveDialog } from '../components/LeaveDialog';
 import { useToast } from '../components/Toast';
@@ -61,7 +61,7 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   const [params] = useSearchParams();
   const { params: overlay, open, close } = useOverlay();
   const { blocker, letGo } = useUnsaved(draft !== start);
-  // After a photo of the label, the form is for checking it: what's on it comes first, in its order
+  // After a photo of the label, the form is for checking it: what's on it, in its order
   const [listed, setListed] = useState<string[]>([]);
   const label = useLabel((reading) => {
     setListed(toCheck(listed, reading, draft));
@@ -127,26 +127,22 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   }
   const hasErrors = !!(errors.name || errors.serving || errors.measures || Object.keys(errors.nutrients).length);
 
-  const basics = <Basics draft={draft} set={set} error={errors.name} autoFocus={!food && !checking} photo={checking} />;
+  const basics = <Basics draft={draft} set={set} photo={checking} />;
   return (
     <form ref={form} onSubmit={submit} noValidate className="max-w-xl">
       <PageHeader title={checking ? 'Check the label' : `${food ? 'Change' : 'New'} ${draft.supplement ? 'supplement' : 'food'}`}>
         {checking && <PhotographAgain busy={label.busy} onTake={label.take} />}
       </PageHeader>
-      {checking && start.name && <p className="-mt-2 mb-4 font-bold">{start.name}</p>}
       <div className="space-y-4">
         <ErrorNote error={label.error} />
+        {!checking && label.canRead && <PhotographLabel busy={label.busy} onTake={label.take} />}
+        <Name draft={draft} set={set} error={errors.name} autoFocus={!food && !checking} photo={checking} />
         {checking ? (
           <>
             <LabelPhotos photos={label.photos} />
             <WhatToCheck keys={[...shown]} found={label.found} usual={label.usual} />
           </>
-        ) : (
-          <>
-            {label.canRead && <PhotographLabel busy={label.busy} onTake={label.take} />}
-            {basics}
-          </>
-        )}
+        ) : basics}
       </div>
 
       <div className={cx(checking ? 'my-6' : 'mt-8', 'border border-ink p-3')}>
