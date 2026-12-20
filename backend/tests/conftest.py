@@ -20,6 +20,8 @@ _gensalt = bcrypt.gensalt
 bcrypt.gensalt = lambda rounds=4: _gensalt(4)
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -52,6 +54,23 @@ def database(blank_database, tmp_path):
         limiter.clear()
     yield path
     db.engine.dispose()
+
+
+@pytest.fixture
+def older_database(tmp_path):
+    """Updates a database from an earlier version, with some rows in it."""
+    def update(version, *rows):
+        db.use_database(tmp_path / "older.db")
+        config = Config()
+        config.set_main_option("script_location", str(db.MIGRATIONS))
+        with db.engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, version)
+            for row in rows:
+                connection.exec_driver_sql(row)
+        db.migrate()
+
+    return update
 
 
 @pytest.fixture

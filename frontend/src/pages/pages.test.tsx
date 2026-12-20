@@ -18,7 +18,7 @@ import type {
 type Answer = unknown | ((body: never) => unknown);
 
 const signedIn: Session = {
-  setup_needed: false, version: '1', user: { id: 1, username: 'alex', is_admin: true }, welcomed: true, units: 'us',
+  setup_needed: false, version: '1.2.0', released: true, user: { id: 1, username: 'alex', is_admin: true }, welcomed: true, units: 'us',
   foods: { status: 'ready', count: 8000 }, mealie: true,
 };
 
@@ -389,13 +389,22 @@ it('opens a target straight away, even if the list of nutrients comes late', asy
 
 it('shows a problem the server found, next to the form', async () => {
   const user = userEvent.setup();
-  answers['GET /session'] = { setup_needed: false, version: '1', user: null };
+  answers['GET /session'] = { setup_needed: false, version: '1.2.0', released: true, user: null };
   open('/');
   await user.type(await screen.findByLabelText('Username'), 'alex');
   await user.type(screen.getByLabelText('Password'), 'wrong');
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('No answer for POST /sign-in');
 });
+
+it.each([[true, 'Smidgen 1.2.0. What’s new'], [false, 'Smidgen 1.2.0, built from the code. What’s new']])(
+  'says which version this is (a release: %s)', async (released, words) => {
+    answers['GET /session'] = { ...signedIn, released };
+    open('/settings');
+    expect((await screen.findByText(/^Smidgen 1/)).textContent).toBe(words);
+    expect(screen.getByRole('link', { name: 'What’s new' })).toHaveAttribute('href', expect.stringContaining('/releases'));
+  },
+);
 
 describe('in the iPhone app', () => {
   const profile: Profile = {

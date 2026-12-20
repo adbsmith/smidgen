@@ -46,6 +46,7 @@ def session(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
     result: dict[str, Any] = {
         "setup_needed": not db.scalar(select(func.count(User.id))),
         "version": __version__,
+        "released": settings.released,
         "user": None,
     }
     if user:

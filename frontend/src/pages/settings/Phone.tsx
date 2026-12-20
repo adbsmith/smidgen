@@ -5,7 +5,7 @@ import { useAddToken, useAppleHealth, useDeleteToken, usePhoneTokens, useProfile
 import { CopyField } from '../../components/CopyField';
 import { QrCode } from '../../components/QrCode';
 import { useShowError, useToast } from '../../components/Toast';
-import { Button, Checkbox, Choices, ErrorNote, IconButton, Loading } from '../../components/ui';
+import { Button, Checkbox, Choices, ErrorNote, External, IconButton, Loading } from '../../components/ui';
 import { momentText } from '../../lib/dates';
 import { bodyWeightText } from '../../lib/format';
 import { iphoneApp, keyHere } from '../../lib/iphone';
@@ -147,15 +147,11 @@ function Connect({ first }: { first: boolean }) {
   );
 }
 
-const IPHONE_GUIDE = 'https://github.com/adbsmith/smidgen/blob/main/docs/iphone-app.md';
+const IPHONE_GUIDE = 'https://github.com/adbsmith/smidgen/blob/release/docs/iphone-app.md';
 
 const address = () => `${window.location.origin}/api/health/import`;
 
 const Steps = ({ children }: { children: ReactNode }) => <ol className="list-decimal space-y-5 pl-5 marker:font-bold">{children}</ol>;
-
-const External = ({ href, children }: { href: string; children: ReactNode }) => (
-  <a href={href} target="_blank" rel="noreferrer" className="font-bold text-berry underline underline-offset-4">{children}</a>
-);
 
 const OnlyOnce = () => (
   <p className="bg-wash p-3">This page shows the key only once. If you lose it, disconnect the phone and set it up again.</p>

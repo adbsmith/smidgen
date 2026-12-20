@@ -35,6 +35,9 @@ class Settings:
     # Load the USDA foods when the database doesn't have them yet
     load_foods: bool = field(default_factory=lambda: _flag("LOAD_FOODS", True))
 
+    # Whether this is a release, which the Dockerfile says, or built from the code
+    released: bool = field(default_factory=lambda: _flag("RELEASED"))
+
     @property
     def database_path(self) -> Path:
         return self.data_dir / "nutrition.db"

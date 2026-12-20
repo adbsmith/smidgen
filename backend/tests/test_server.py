@@ -1,8 +1,6 @@
 """The server around the API: pages, headers, errors, and migrations."""
 import pytest
-from alembic import command
 from alembic.autogenerate import compare_metadata
-from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import select
 
@@ -106,23 +104,6 @@ def test_search_index_follows_the_foods_table(session):
     session.delete(food)
     session.flush()
     assert found("membrillo") == 0
-
-
-@pytest.fixture
-def older_database(tmp_path):
-    """Updates a database from an earlier version, with some rows in it."""
-    def update(version, *rows):
-        db.use_database(tmp_path / "older.db")
-        config = Config()
-        config.set_main_option("script_location", str(db.MIGRATIONS))
-        with db.engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, version)
-            for row in rows:
-                connection.exec_driver_sql(row)
-        db.migrate()
-
-    return update
 
 
 def test_keys_made_before_the_iphone_app_still_only_send(older_database):

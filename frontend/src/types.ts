@@ -27,6 +27,8 @@ export type UnitSystem = 'us' | 'metric';
 export interface Session {
   setup_needed: boolean;
   version: string;
+  /** False when someone built it from the code, which can have more in it than the version says */
+  released: boolean;
   user: User | null;
   welcomed?: boolean;
   units?: UnitSystem;

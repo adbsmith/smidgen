@@ -50,6 +50,11 @@ export function ButtonLink({
 }
 
 /** A button that's only an icon. The label is read out, and shows on hover. */
+/** A link to another website */
+export const External = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a href={href} target="_blank" rel="noreferrer" className="font-bold text-berry underline underline-offset-4">{children}</a>
+);
+
 export function IconButton({ icon: Icon, label, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & {
   icon: LucideIcon;
   label: string;

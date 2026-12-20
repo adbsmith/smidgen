@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { changeServer, useChangePassword, usePhoneTokens, useSession, useSignOut, useTargets } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
-import { Button, ErrorNote, PageHeader, TextField } from '../../components/ui';
+import { Button, ErrorNote, External, PageHeader, TextField } from '../../components/ui';
 import { momentText } from '../../lib/dates';
 import { count, round } from '../../lib/format';
 import { iphoneApp } from '../../lib/iphone';
@@ -84,12 +84,17 @@ export function Settings() {
         </div>
       </Section>
 
-      <p className="rule-medium pt-3 text-sm text-quiet">
-        Smidgen {session.version}
-        {session.foods?.status === 'ready' && session.foods.count
-          ? `, with ${round(session.foods.count)} foods from USDA FoodData Central` : ''}.
-        Barcodes are looked up in Open Food Facts.
-      </p>
+      <div className="rule-medium space-y-2 pt-3 text-sm text-quiet">
+        <p>
+          Smidgen {session.version}{session.released ? '' : ', built from the code'}.{' '}
+          <External href="https://github.com/adbsmith/smidgen/releases">What’s new</External>
+        </p>
+        <p>
+          {session.foods?.status === 'ready' && session.foods.count
+            ? `Its ${round(session.foods.count)} foods come from USDA FoodData Central. ` : ''}
+          Barcodes are looked up in Open Food Facts.
+        </p>
+      </div>
 
       {params.get('change') === 'password' && <PasswordDialog onClose={close} />}
     </div>

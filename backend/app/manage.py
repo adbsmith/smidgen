@@ -4,6 +4,7 @@ Chores for whoever runs the server.
     python -m app.manage password NAME     give someone a new password
     python -m app.manage backup > FILE     copy the database, even while the app is running
     python -m app.manage restore < FILE    put a copy back
+    python -m app.manage restore NAME      put back the copy from before an update
 
 docs/deployment.md has the commands for Docker.
 """
@@ -51,10 +52,7 @@ def change_password(name: str, ask: Callable[[str], str] = getpass.getpass) -> s
 def backup(out: BinaryIO) -> None:
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "copy.db"
-        with closing(sqlite3.connect(db.engine.url.database)) as source, closing(sqlite3.connect(copy)) as target:
-            source.backup(target)
-            # So it's all in one file
-            target.execute("PRAGMA journal_mode = DELETE")
+        db.copy_to(copy)
         with copy.open("rb") as file:
             shutil.copyfileobj(file, out)
 
@@ -72,14 +70,28 @@ def restore(incoming: BinaryIO) -> str:
                 raise Problem("That isn't a copy of this app's database. Nothing has changed.") from error
             if not healthy:
                 raise Problem("That copy is damaged. Nothing has changed.")
+            if db.revision_of(copy) not in db.known_revisions():
+                raise Problem("That copy is from a newer version of Smidgen. Nothing has changed.")
             db.engine.dispose()
             with closing(sqlite3.connect(db.engine.url.database)) as target:
                 source.backup(target)
     # The copy may come from an older version of the app
-    db.migrate()
+    db.migrate(keep_copy=False)
     with db.SessionLocal() as session:
         people, entries = session.scalar(select(func.count(User.id))), session.scalar(select(func.count(DiaryEntry.id)))
     return f"Restored. Accounts: {people}. Foods logged: {entries}."
+
+
+def from_before_an_update(name: str) -> Path:
+    copies = {copy.stem: copy for copy in db.copies()}
+    if copy := copies.get(Path(name).stem):
+        return copy
+    raise Problem(f"There's no copy named {name}. " + names_of_copies())
+
+
+def names_of_copies() -> str:
+    names = ", ".join(copy.stem for copy in db.copies())
+    return f"From before updates, there are: {names}" if names else "No update has made one yet."
 
 
 def main(arguments: list[str]) -> int:
@@ -93,8 +105,11 @@ def main(arguments: list[str]) -> int:
                 backup(sys.stdout.buffer)
             case ["restore"]:
                 if sys.stdin.isatty():
-                    raise Problem("Say which copy to put back: python -m app.manage restore < nutrition.db")
+                    raise Problem(f"Say which copy to put back. {names_of_copies()}")
                 print(restore(sys.stdin.buffer))
+            case ["restore", name]:
+                with from_before_an_update(name).open("rb") as copy:
+                    print(restore(copy))
             case _:
                 print(__doc__, file=sys.stderr)
                 return 2
