@@ -173,8 +173,8 @@ day with many of them can look lower in vitamins than it was.
 
 Omega-3 has two lines below its total. The recommended amount is only for
 **ALA**, the kind in plants such as walnuts, flaxseed, and canola oil. **EPA and
-DHA** are in fish. They have no recommended amount, so a fish oil capsule doesn't
-make up for missing ALA here.
+DHA** are in fish. They have no recommended amount, so a fish oil capsule
+doesn't make up for missing ALA here.
 
 ## Make a recipe
 

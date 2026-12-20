@@ -66,9 +66,10 @@ export function Targets() {
             </section>
           ))}
           <p className="text-sm text-quiet">
-            These come from the Dietary Reference Intakes of the US National Academies. Where it says “supplements”, what’s
-            naturally in food doesn’t count, so it’s only compared with what you log under Supplements. Vitamin A has a
-            limit that isn’t shown, because it leaves out the kind that’s in plants, which the app can’t tell apart.
+            The ranges, vitamins, and minerals come from the Dietary Reference Intakes of the US National Academies. Where it
+            says “supplements”, what’s naturally in food doesn’t count, so it’s only compared with what you log under
+            Supplements. Vitamin A has a limit that isn’t shown, because it leaves out the kind that’s in plants, which the
+            app can’t tell apart.
           </p>
         </div>
       )}
