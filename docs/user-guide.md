@@ -167,9 +167,13 @@ what you need, so it only shows once you're over it.
 Calories don't turn green or red. They're an estimate, and whether more or less
 is good depends on your goal.
 
-Press a nutrient to see which foods it came from, and which ones have no data
-for it. Products from a barcode usually only have what's on their label, so a
-day with many of them can look lower in vitamins than it was.
+Press a nutrient to read what it does and where you get it, and to see which
+foods it came from and which ones have no data for it. For vitamins, minerals,
+and omega-3s, **More from the NIH** opens the fact sheet that the US National
+Institutes of Health writes about it.
+
+Products from a barcode usually only have what's on their label, so a day with
+many of them can look lower in vitamins than it was.
 
 Omega-3 has two lines below its total. The recommended amount is only for
 **ALA**, the kind in plants such as walnuts, flaxseed, and canola oil. **EPA and

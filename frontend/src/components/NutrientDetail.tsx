@@ -1,13 +1,13 @@
 import { useHelpfulFoods } from '../api';
 import { currentMeal, today } from '../lib/dates';
-import { nutrientText, originText, round, servingText, short } from '../lib/format';
+import { nutrientInText, nutrientText, originText, round, servingText, short } from '../lib/format';
 import { standing, useNutrientIndex, type Standing } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
 import type { Day, Entry, Target } from '../types';
 import { Dialog } from './Dialog';
 import { FillRule } from './FactsLabel';
 import { HelpfulFoods, toLog } from './Helpful';
-import { ButtonLink, cx } from './ui';
+import { ButtonLink, External, cx } from './ui';
 
 const BASIS: Record<string, string> = {
   rda: 'The target is the recommended dietary allowance for your age and sex.',
@@ -72,6 +72,14 @@ export function NutrientDetail({ day, nutrient: key, onClose }: { day: Day; nutr
       <p className="mt-2">{target && aim ? <b>{ask(aim, target, amount)}</b> : 'There’s no recommended amount for this one.'}</p>
       {target && (BASIS[target.basis] || target.note) && (
         <p className="mt-1 text-sm text-quiet">{[BASIS[target.basis], target.note].filter(Boolean).join(' ')}</p>
+      )}
+
+      {nutrient.about && (
+        <>
+          <h3 className="rule-medium mt-5 pt-2 text-lg">About {nutrientInText(nutrient.name)}</h3>
+          <p className="mt-1">{nutrient.about}</p>
+          {nutrient.fact_sheet && <p className="mt-2"><External href={nutrient.fact_sheet}>More from the NIH</External></p>}
+        </>
       )}
 
       <h3 className="rule-medium mt-5 pt-2 text-lg">Where it came from</h3>

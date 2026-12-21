@@ -15,7 +15,7 @@ and a Nutrition Facts label fills up toward your own daily targets.
 
 - **Food diary:** search about 13,000 foods and restaurant dishes from the USDA,
   type or dictate a whole meal at once, or log again what you had before. Each
-  food has up to 58 nutrients.
+  food has up to 58 nutrients, and Smidgen explains what each one does.
 - **Your own targets:** calories from your body, activity, and goal, a range for
   protein, carbohydrate, and fat, and the recommended amount of each vitamin and
   mineral for your age and sex. Any of them can be changed.

@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__, db
+from .about import ABOUT, fact_sheet
 from .config import settings
 from .models import User
 from .nutrients import GROUPS, NUTRIENTS
@@ -100,6 +101,8 @@ def list_nutrients() -> dict:
             {
                 "key": n.key, "name": n.name, "unit": n.unit, "group": n.group,
                 "parent": n.parent, "daily_value": n.daily_value,
+                # What it does, for the panel that opens when it's picked
+                "about": ABOUT[n.key], "fact_sheet": fact_sheet(n.key),
             }
             for n in NUTRIENTS
         ],

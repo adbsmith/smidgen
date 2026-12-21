@@ -98,6 +98,7 @@ backend/
     models.py          the database tables
     schemas.py         what the API accepts
     nutrients.py       every nutrient, with its USDA and Open Food Facts names
+    about.py           what each nutrient does, in a few sentences
     targets.py         recommended amounts and the calorie estimate
     foods.py           creating, describing, and adding up foods and recipes
     search.py          search and its ranking
@@ -258,7 +259,8 @@ that they work.
 
 Add it to `NUTRIENTS` in `nutrients.py`, with its USDA number, and to
 `LABEL_SECTIONS` in `frontend/src/lib/nutrients.ts`, which has the order on the
-label. If there's a recommended amount, add it to `targets.py`.
+label. Say what it does in `about.py`. If there's a recommended amount, add it to
+`targets.py`.
 
 Then raise `EDITION` in `sources/usda.py`, so that servers load the USDA foods
 again. To fill it in on days that are already logged, add it to `ADDED_LATER` in

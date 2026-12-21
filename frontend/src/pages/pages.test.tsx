@@ -189,6 +189,32 @@ describe('the diary', () => {
     expect(within(dialog).getByRole('heading', { name: 'No data' }).parentElement).toHaveTextContent('Cake');
   });
 
+  it('says what a nutrient does', async () => {
+    const user = userEvent.setup();
+    answers['GET /diary/2026-12-01'] = {
+      ...emptyDay('2026-12-01'), meals: { ...emptyDay('').meals, lunch: [entry()] }, totals: { energy: 159, iron: 3.2, fat: 5 },
+    };
+    open('/day/2026-12-01');
+    const label = await screen.findByRole('region', { name: 'Nutrition facts' });
+
+    await user.click(within(label).getByRole('button', { name: /^Iron/ }));
+    const iron = await screen.findByRole('dialog', { name: 'Iron' });
+    const about = within(iron).getByRole('heading', { name: 'About iron' });
+    expect(about.nextElementSibling).toHaveTextContent('Iron carries oxygen in your blood.');
+    // Before the foods, so it's there without scrolling
+    expect(about.compareDocumentPosition(within(iron).getByRole('heading', { name: 'Where it came from' })))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const more = within(iron).getByRole('link', { name: 'More from the NIH' });
+    expect(more).toHaveAttribute('href', 'https://ods.od.nih.gov/factsheets/Iron-Consumer/');
+    expect(more).toHaveAttribute('target', '_blank');
+    await user.click(within(iron).getByRole('button', { name: 'Close' }));
+
+    await user.click(within(label).getByRole('button', { name: /^Total fat/ }));
+    const fat = await screen.findByRole('dialog', { name: 'Total fat' });
+    expect(within(fat).getByRole('heading', { name: 'About total fat' }).nextElementSibling).toHaveTextContent('Fat stores energy.');
+    expect(within(fat).queryByRole('link', { name: 'More from the NIH' })).not.toBeInTheDocument();
+  });
+
   it('has a range for what makes up the calories', async () => {
     const user = userEvent.setup();
     answers['GET /diary/2026-12-01'] = {

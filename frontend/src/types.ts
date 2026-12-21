@@ -9,6 +9,10 @@ export interface Nutrient {
   group: string;
   parent: string | null;
   daily_value: number | null;
+  /** What it does, in a few sentences */
+  about: string;
+  /** The NIH's fact sheet about it, if there is one */
+  fact_sheet: string | null;
 }
 
 export interface NutrientList {
