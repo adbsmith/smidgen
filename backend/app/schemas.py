@@ -86,6 +86,29 @@ class TargetChange(Body):
         return self
 
 
+class DietChange(Body):
+    diet: Literal["everything", "pescatarian", "vegetarian", "vegan"] = "everything"
+    avoid: list[Literal[
+        "milk", "egg", "fish", "shellfish", "tree_nut", "peanut", "wheat", "gluten", "soy", "sesame", "pork", "beef",
+    ]] = Field(default_factory=list, max_length=12)
+    # Other foods, in someone's own words
+    words: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]] = Field(
+        default_factory=list, max_length=20,
+    )
+
+    @field_validator("words")
+    @classmethod
+    def once_each(cls, words: list[str]) -> list[str]:
+        seen: set[str] = set()
+        result = []
+        for word in words:
+            word = " ".join(word.split())
+            if word.lower() not in seen:
+                seen.add(word.lower())
+                result.append(word)
+        return result
+
+
 # --- Foods ---
 
 class ServingIn(Body):

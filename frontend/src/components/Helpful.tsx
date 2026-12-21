@@ -1,11 +1,13 @@
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { useShortages } from '../api';
+import { useDiet, useShortages } from '../api';
 import { shortDay } from '../lib/dates';
+import { avoidsAnything } from '../lib/diets';
 import { listText, nutrientInText, round, servingText } from '../lib/format';
 import { useNutrientIndex } from '../lib/nutrients';
 import type { HelpfulFood } from '../types';
+import { cx } from './ui';
 
 const WHY = {
   eaten: ({ last }: HelpfulFood) => `you had this ${shortDay(last!)}`,
@@ -43,6 +45,18 @@ export function HelpfulFoods({ foods, targets, onPick }: {
         );
       })}
     </ul>
+  );
+}
+
+/** That suggestions leave out what someone doesn't eat, with the way to change it */
+export function DietNote({ className }: { className?: string }) {
+  const { data } = useDiet();
+  if (!data || !avoidsAnything(data)) return null;
+  return (
+    <p className={cx('text-sm text-quiet', className)}>
+      Foods that don’t fit your{' '}
+      <Link to="/settings/diet" className="font-bold text-berry hover:underline">diet and allergies</Link> are left out.
+    </p>
   );
 }
 

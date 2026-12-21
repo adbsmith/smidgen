@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { today } from './lib/dates';
 import { DIARY_NEWS, HEALTH_NEWS, MEAL_NEWS, iphoneApp, keyHere, type WaitingMeal } from './lib/iphone';
 import type {
-  BarcodeResult, Day, Entry, Food, FoodInput, FoodSummary, HelpfulFood, LabelReading, MatchedMeal, Meal, MealieDraft,
+  BarcodeResult, Day, Diet, Entry, Food, FoodInput, FoodSummary, HelpfulFood, LabelReading, MatchedMeal, Meal, MealieDraft,
   MealiePage, NutrientList, Nutrients, PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput,
   RecipeSummary, Session, Shortages, TargetSetting, Trends, UnitOption, User, IngredientInput,
 } from './types';
@@ -169,6 +169,8 @@ export const useHelpfulFoods = (nutrient: string, enabled = true) =>
   });
 
 export const useProfile = () => useQuery({ queryKey: ['profile'], queryFn: () => api<Profile>('/profile') });
+
+export const useDiet = () => useQuery({ queryKey: ['diet'], queryFn: () => api<Diet>('/diet') });
 
 export const useProfilePreview = (profile: ProfileInput | null) =>
   useQuery({
@@ -346,6 +348,8 @@ export const useImportMealieLabel = (slug: string) =>
 
 export const useSaveProfile = () =>
   useChange((body: ProfileInput) => api<Profile>('/profile', 'PUT', body), 'profile', 'session', 'targets', 'day', 'trends', 'shortages');
+
+export const useSaveDiet = () => useChange((body: Diet) => api<Diet>('/diet', 'PUT', body), 'diet', 'shortages');
 
 export const useSetTarget = () =>
   useChange(

@@ -200,3 +200,35 @@ def test_suggested_foods_are_listed_once():
     items = json.loads(shortages.HELPFUL_FOODS.read_text())
     assert len({item["ref"] for item in items}) == len({item["name"] for item in items}) == len(items) > 70
     assert all(item["amount"] > 0 and item["unit"] for item in items)
+
+
+def test_what_someone_does_not_eat_is_not_suggested(client, foods, add_food, eat, ideas):
+    ideas(("onions", "sr:11282", 4, "cup"), ("garlic", "sr:11215", 1, "oz"), ("bananas", "sr:9040", 2, "cup"))
+    eat(add_food("Stew", vitamin_c=1), 1000)
+    eat(add_food("Oranges", vitamin_c=60), 100, days=(2,))
+    client.post("/api/recipes", json={
+        "name": "Fruit salad", "servings": 2, "ingredients": [
+            {"food_id": foods("Bananas"), "amount": 500, "unit": "g"},
+            {"food_id": foods("Cheese, cheddar"), "amount": 20, "unit": "g", "original_text": "20 g cheddar"},
+        ],
+    })
+
+    def names():
+        return [food["name"] for food in client.get("/api/shortages/vitamin_c", params={"today": TODAY}).json()]
+
+    everything = names()
+    assert {"Oranges", "Onions", "Fruit salad"} <= set(everything)
+    client.put("/api/diet", json={"words": ["onion"]})
+    # Nobody knows what's in someone's own oranges
+    assert names() == [name for name in everything if name not in ("Oranges", "Onions", "Stew")]
+    client.put("/api/diet", json={"diet": "vegan"})
+    assert names() == [name for name in everything if name not in ("Oranges", "Fruit salad", "Stew")]
+    client.put("/api/diet", json={"diet": "vegetarian"})
+    assert "Fruit salad" in names()
+    client.put("/api/diet", json={"avoid": ["milk"]})
+    assert "Fruit salad" not in names()
+    # The overview leaves out the same
+    eat(add_food("Kiwis", vitamin_c=90), 100, days=(3,))
+    assert "Kiwis" not in [food["name"] for food in look(client)["foods"]]
+    client.put("/api/diet", json={})
+    assert "Kiwis" in [food["name"] for food in look(client)["foods"]]

@@ -2,11 +2,12 @@ import { ChevronRight, Download } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { changeServer, useChangePassword, usePhoneTokens, useSession, useSignOut, useTargets } from '../../api';
+import { changeServer, useChangePassword, useDiet, usePhoneTokens, useSession, useSignOut, useTargets } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
 import { Button, ErrorNote, External, PageHeader, TextField } from '../../components/ui';
 import { momentText } from '../../lib/dates';
+import { dietText } from '../../lib/diets';
 import { count, round } from '../../lib/format';
 import { iphoneApp } from '../../lib/iphone';
 import { useOverlay } from '../../lib/overlay';
@@ -14,6 +15,7 @@ import { useOverlay } from '../../lib/overlay';
 export function Settings() {
   const { data: session } = useSession();
   const targets = useTargets();
+  const diet = useDiet();
   const phones = usePhoneTokens();
   const signOut = useSignOut();
   const navigate = useNavigate();
@@ -35,6 +37,7 @@ export function Settings() {
         <Row to="/settings/targets" name="Daily targets">
           {changed !== undefined && (changed ? `${count(changed, 'nutrient')} set by you` : 'The recommended amounts')}
         </Row>
+        <Row to="/settings/diet" name="Diet and allergies">{diet.data && dietText(diet.data)}</Row>
       </Section>
 
       <Section title="Connections">

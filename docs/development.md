@@ -104,6 +104,7 @@ backend/
     search.py          search and its ranking
     matching.py        finding the food that a few words mean
     shortages.py       what someone is short on, and which foods would help
+    diets.py           what's in a food, to leave out what someone doesn't eat
     meals.py           turning a photo of a meal, or words about one, into foods
     spoken.py          taking a sentence about a meal apart
     labels/            making sense of the text on a nutrition label
@@ -213,6 +214,18 @@ Suggestions come from what someone ate before, from recipes, and from
 Ranked by weight alone, the USDA's best source of iron is dried thyme. A food
 scores by how much of each gap a portion fills, for its calories, and loses out
 if it's high in sodium, saturated fat, or added sugars.
+
+Suggestions also leave out what doesn't fit someone's diet, allergies, and
+other foods they avoid. `diets.py` works out what a USDA food may have in it,
+such as milk or tree nuts, from its food group and the words in its name, and a
+recipe's from its ingredients. Only groups of plain foods count, such as
+vegetables or fish. Dishes, brands, and anything else are unknown, and so are
+scanned products and people's own foods, whose ingredients nobody knows here.
+Unknown foods aren't suggested to anyone who avoids anything. The survey's
+names leave out what people didn't say, such as the fat that eggs were fried
+in, so its foods only count when the name says enough. `test_diets.py` has the
+real names of the everyday foods and of many that look like something else,
+such as kidney beans or butternut squash.
 
 ### Nutrition labels
 

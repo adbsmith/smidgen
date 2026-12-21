@@ -15,6 +15,7 @@ import { MealieRecipes } from './pages/MealieRecipes';
 import { RecipeEditor } from './pages/RecipeEditor';
 import { RecipePage } from './pages/RecipePage';
 import { Recipes } from './pages/Recipes';
+import { DietSettings } from './pages/settings/Diet';
 import { People } from './pages/settings/People';
 import { Phone } from './pages/settings/Phone';
 import { ProfileSettings } from './pages/settings/Profile';
@@ -88,6 +89,7 @@ export const routes: RouteObject[] = [
       { path: '/settings', element: <Settings /> },
       { path: '/settings/profile', element: <ProfileSettings /> },
       { path: '/settings/targets', element: <Targets /> },
+      { path: '/settings/diet', element: <DietSettings /> },
       { path: '/settings/phone', element: <Phone /> },
       { path: '/settings/people', element: <People /> },
       { path: '/sign-in', element: <Navigate to="/" replace /> },

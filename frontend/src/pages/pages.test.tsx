@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -12,7 +12,7 @@ import { addDays, today } from '../lib/dates';
 import { food, nutrientList } from '../test-data';
 import { DIARY_NEWS, MEAL_NEWS, type AppleHealth, type LabelPhoto, type WaitingMeal } from '../lib/iphone';
 import type {
-  BarcodeResult, Day, Entry, HelpfulFood, LabelReading, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session, Shortages,
+  BarcodeResult, Day, Diet, Entry, HelpfulFood, LabelReading, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session, Shortages,
 } from '../types';
 
 type Answer = unknown | ((body: never) => unknown);
@@ -394,6 +394,61 @@ describe('what someone is short on', () => {
     expect(await within(dialog).findByRole('heading', { name: 'What would help' })).toBeVisible();
     expect(within(dialog).getByRole('button', { name: /^Almonds/ })).toBeVisible();
     expect((await screen.findAllByRole('link', { name: 'Short lately: iron and total fat', hidden: true })).length).toBe(1);
+  });
+});
+
+describe('diet and allergies', () => {
+  const nothing: Diet = { diet: 'everything', avoid: [], words: [] };
+
+  it('leaves out what someone doesn’t eat', async () => {
+    const user = userEvent.setup();
+    answers['GET /diet'] = nothing;
+    answers['PUT /diet'] = (body: Diet) => body;
+    const router = open('/settings/diet');
+    await user.click(await screen.findByRole('radio', { name: 'Vegetarian' }));
+    expect(screen.getByRole('radio', { name: 'Vegetarian' })).toHaveAccessibleDescription('No meat, poultry, fish, or seafood.');
+    await user.click(screen.getByRole('checkbox', { name: 'Sesame' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Peanuts' }));
+    await user.type(screen.getByRole('textbox', { name: 'Anything else' }), ' mushrooms,, kiwi  fruit ,');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
+    expect(sent).toEqual([
+      { request: 'PUT /diet', body: { diet: 'vegetarian', avoid: ['peanut', 'sesame'], words: ['mushrooms', 'kiwi fruit'] } },
+    ]);
+  });
+
+  it('says what’s wrong with a word before saving', async () => {
+    const user = userEvent.setup();
+    answers['GET /diet'] = { ...nothing, words: ['mushrooms'] };
+    open('/settings/diet');
+    const field = await screen.findByRole('textbox', { name: 'Anything else' });
+    expect(field).toHaveValue('mushrooms');
+    await user.type(field, ', a very long name for a food that nobody eats');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(field).toHaveAccessibleDescription(/“a very long name for a food th…” is too long/);
+    expect(sent).toEqual([]);
+  });
+
+  it('shows in Settings, and under what would help', async () => {
+    const user = userEvent.setup();
+    answers['GET /diet'] = { diet: 'vegetarian', avoid: ['peanut', 'tree_nut'], words: ['mushrooms', 'kiwi'] };
+    open('/settings');
+    expect(await screen.findByRole('link', { name: /^Diet and allergiesVegetarian/ }))
+      .toHaveTextContent('Diet and allergiesVegetarian, without tree nuts, peanuts, mushrooms, and kiwi');
+
+    answers['GET /shortages'] = {
+      start: '2026-12-05', end: '2026-12-18', days: 12, days_needed: 3, left_out: 0,
+      short: [{ nutrient: 'iron', average: 3.2, supplements: 0, target: 8, known: 1 }], unclear: [], covered: [], foods: [],
+    } satisfies Shortages;
+    answers['GET /shortages/iron'] = [];
+    cleanup();
+    open('/trends/short');
+    const helpful = await screen.findByRole('region', { name: 'What would help' });
+    expect(helpful).toHaveTextContent('Nothing that fits what you eat would help much.');
+    expect(within(helpful).getByRole('link', { name: 'diet and allergies' })).toHaveAttribute('href', '/settings/diet');
+    await user.click(screen.getByRole('button', { name: /^Iron/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Iron' });
+    expect(await within(dialog).findByText(/don’t fit your/)).toHaveTextContent('Foods that don’t fit your diet and allergies are left out.');
   });
 });
 

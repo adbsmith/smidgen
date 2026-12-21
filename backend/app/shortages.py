@@ -21,6 +21,7 @@ from typing import Any, Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .diets import avoided_by, fits
 from .foods import describe, find_unit
 from .models import SUPPLEMENTS, DiaryEntry, Food, User
 from .nutrients import NUTRIENTS
@@ -225,10 +226,13 @@ def suggest(db: Session, user: User, today: date, review: Review, gaps: dict[str
     food, and what one has plenty of counts for less in the next, so that the
     list helps with everything and still leaves a choice.
     """
-    for_two = get_profile(db, user).life_stage != "none"
+    profile = get_profile(db, user)
+    for_two = profile.life_stage != "none"
+    # Leaving out what someone doesn't eat, and what nobody can tell
+    avoided = avoided_by(profile)
     options: dict[int, Portion] = {}
     for portion in [*eaten_before(db, user, today), *recipes(db), *ideas(db)]:
-        if is_sensible(portion, review, for_two):
+        if is_sensible(portion, review, for_two) and fits(portion.food, avoided, portion.name):
             options.setdefault(portion.food.id, portion)
 
     left = dict(gaps)

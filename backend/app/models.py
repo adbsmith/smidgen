@@ -70,6 +70,11 @@ class UserProfile(Base):
     use_phone_weight: Mapped[bool] = mapped_column(default=True)
     # False until someone has filled in or skipped the welcome page
     welcomed: Mapped[bool] = mapped_column(default=False)
+    # What someone doesn't eat, so that it isn't suggested: a diet from diets.DIETS, what they're
+    # allergic to or avoid from diets.AVOIDABLE, and other foods in their own words
+    diet: Mapped[str] = mapped_column(default="everything")
+    avoid: Mapped[list[str]] = mapped_column(JSON, default=list)
+    avoid_words: Mapped[list[str]] = mapped_column(JSON, default=list)
 
 
 class TargetOverride(Base):

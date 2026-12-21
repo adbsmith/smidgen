@@ -241,6 +241,28 @@ Having 80% of a target counts as enough, because the recommended amounts are
 more than most people need. And this is only about what's in your diary: whether
 your body is short of something, only a test can tell.
 
+### Leave out what you don't eat
+
+Under **Settings > Diet and allergies**, say whether you're vegetarian, vegan,
+or pescatarian, tick what you're allergic to or avoid, such as peanuts, gluten,
+or pork, and type any other foods, such as "mushrooms, kiwi". **What would
+help** then leaves out every food that doesn't fit. You can still find and log
+any food.
+
+Smidgen goes by the names of foods and what recipes are made of, so it errs on
+the safe side:
+
+- It leaves out what it can't tell: scanned products, foods you added yourself,
+  most dishes, and recipes with any of those in them.
+- Bread from a store counts as having milk, eggs, soy, and sesame, because it
+  often does.
+- The words you type count wherever they're in a food's name, or in a recipe's
+  ingredients: "corn" leaves out popcorn too. Words shorter than four letters,
+  like "pea", only count on their own.
+- Coconut isn't counted as a tree nut. Type "coconut" if you avoid it.
+
+Always check the label of what you buy.
+
 ## Put it on your phone's home screen
 
 - **Android (Chrome):** open the app's address, then pick **Add to Home

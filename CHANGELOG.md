@@ -10,6 +10,7 @@ What's new in each version of Smidgen, with the newest first. Every version befo
 **iPhone app:** It hasn't changed, so you don't have to install it again.
 
 - **What each nutrient does:** Press a nutrient on the day's label, and it now says in a few sentences what the nutrient does, where you get it, and what's worth knowing about it. For vitamins, minerals, and omega-3s, it links to the fact sheet that the US National Institutes of Health writes about it.
+- **Diet and allergies:** Under **Settings > Diet and allergies**, you can say whether you're vegetarian, vegan, or pescatarian, what you're allergic to or avoid, such as peanuts, gluten, or pork, and any other foods you don't eat. The foods that would help with what you're short on then leave out what doesn't fit. Smidgen goes by the names of foods and what recipes are made of, so to be safe it also leaves out what it can't tell, such as scanned products and most dishes. Always check the label.
 
 ## 0.1.1 (2026-12-20)
 

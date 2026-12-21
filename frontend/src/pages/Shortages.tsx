@@ -1,13 +1,14 @@
 import { ChevronLeft } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { useHelpfulFoods, useShortages } from '../api';
+import { useDiet, useHelpfulFoods, useShortages } from '../api';
 import { AddFood } from '../components/AddFood';
 import { Dialog } from '../components/Dialog';
 import { FillRule } from '../components/FactsLabel';
-import { HelpfulFoods, toLog } from '../components/Helpful';
+import { DietNote, HelpfulFoods, toLog } from '../components/Helpful';
 import { ButtonLink, Empty, ErrorNote, Loading } from '../components/ui';
 import { currentMeal, shortDay, today } from '../lib/dates';
+import { avoidsAnything } from '../lib/diets';
 import { count, listText, nutrientInText, nutrientText, originText, round } from '../lib/format';
 import { useNutrientIndex } from '../lib/nutrients';
 import { useOverlay } from '../lib/overlay';
@@ -16,6 +17,7 @@ import { SECTIONS, type Meal, type Shortage } from '../types';
 /** The nutrients someone has had too little of in the last two weeks, and foods that would help */
 export function Shortages() {
   const { data, error, refetch } = useShortages();
+  const diet = useDiet();
   const nutrients = useNutrientIndex();
   const { params, open, close } = useOverlay();
   const nameOf = (key: string) => nutrientInText(nutrients.get(key)?.name ?? key);
@@ -56,14 +58,19 @@ export function Shortages() {
             </ul>
           )}
 
-          {data.foods.length > 0 && (
+          {(data.foods.length > 0 || (data.short.length > 0 && diet.data && avoidsAnything(diet.data))) && (
             <section aria-labelledby="helpful" className="rule-medium mb-8 pt-2">
               <h2 id="helpful" className="text-xl">What would help</h2>
-              <p className="pb-2 text-quiet">Foods for all of these together, with how much of a day’s target a portion has.</p>
-              <HelpfulFoods
-                foods={data.foods} onPick={(item) => open(toLog(item, currentMeal()))}
-                targets={Object.fromEntries(data.short.map(({ nutrient, target }) => [nutrient, target]))}
-              />
+              {data.foods.length > 0 ? (
+                <>
+                  <p className="pb-2 text-quiet">Foods for all of these together, with how much of a day’s target a portion has.</p>
+                  <HelpfulFoods
+                    foods={data.foods} onPick={(item) => open(toLog(item, currentMeal()))}
+                    targets={Object.fromEntries(data.short.map(({ nutrient, target }) => [nutrient, target]))}
+                  />
+                </>
+              ) : <p className="pt-1">Nothing that fits what you eat would help much.</p>}
+              <DietNote className="mt-2" />
             </section>
           )}
 
@@ -137,6 +144,7 @@ function Sources({ shortage, onClose }: { shortage: Shortage; onClose: () => voi
         <>
           <h3 className="pb-1 text-lg">{data.length ? 'Good sources' : 'No good sources among the foods here'}</h3>
           <HelpfulFoods foods={data} targets={{ [shortage.nutrient]: shortage.target }} onPick={(item) => open(toLog(item, currentMeal()))} />
+          <DietNote className="mt-2" />
         </>
       )}
     </Dialog>

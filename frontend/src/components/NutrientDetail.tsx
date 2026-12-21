@@ -6,7 +6,7 @@ import { useOverlay } from '../lib/overlay';
 import type { Day, Entry, Target } from '../types';
 import { Dialog } from './Dialog';
 import { FillRule } from './FactsLabel';
-import { HelpfulFoods, toLog } from './Helpful';
+import { DietNote, HelpfulFoods, toLog } from './Helpful';
 import { ButtonLink, External, cx } from './ui';
 
 const BASIS: Record<string, string> = {
@@ -118,6 +118,7 @@ function WouldHelp({ nutrient, target }: { nutrient: string; target: number }) {
     <>
       <h3 className="rule-medium mt-6 pt-2 pb-1 text-lg">What would help</h3>
       <HelpfulFoods foods={data.slice(0, 5)} targets={{ [nutrient]: target }} onPick={(item) => open(toLog(item, currentMeal()))} />
+      <DietNote className="mt-2" />
     </>
   );
 }

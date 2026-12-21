@@ -20,7 +20,8 @@ and a Nutrition Facts label fills up toward your own daily targets.
   protein, carbohydrate, and fat, and the recommended amount of each vitamin and
   mineral for your age and sex. Any of them can be changed.
 - **What you're short on:** the nutrients you've had too little of over the last
-  two weeks, and foods that would help.
+  two weeks, and foods that would help, without what your diet or allergies
+  rule out.
 - **Supplements:** they're kept apart from your meals, so you can see how much
   of each nutrient comes from food.
 - **Barcodes:** scan a product with your phone, and its label comes from

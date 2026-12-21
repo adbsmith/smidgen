@@ -7,10 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..diets import AVOIDABLE
 from ..models import TargetOverride, User, UserProfile
 from ..nutrients import BY_KEY, NUTRIENTS
 from ..profiles import for_calculation, get_overrides, get_profile, phone_weight, targets_for
-from ..schemas import ProfileChange, TargetChange
+from ..schemas import DietChange, ProfileChange, TargetChange
 from ..security import current_user
 from ..targets import ADULT_AGE, MIN_AGE, age_on, calculate_targets, estimate_energy
 
@@ -119,3 +120,22 @@ def reset_target(nutrient: str, user: User = Depends(current_user), db: Session 
     if row:
         db.delete(row)
         db.commit()
+
+
+@router.get("/diet")
+def read_diet(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """What someone doesn't eat, which suggestions leave out."""
+    row = get_profile(db, user)
+    db.commit()
+    return {"diet": row.diet, "avoid": list(row.avoid), "words": list(row.avoid_words)}
+
+
+@router.put("/diet")
+def change_diet(body: DietChange, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    row = get_profile(db, user)
+    row.diet = body.diet
+    # In the order of the settings, once each
+    row.avoid = [key for key in AVOIDABLE if key in body.avoid]
+    row.avoid_words = body.words
+    db.commit()
+    return {"diet": row.diet, "avoid": list(row.avoid), "words": list(row.avoid_words)}

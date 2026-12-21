@@ -259,6 +259,18 @@ export interface Profile extends ProfileInput {
   energy: EnergyEstimate | null;
 }
 
+export type DietName = 'everything' | 'pescatarian' | 'vegetarian' | 'vegan';
+export type Avoidable =
+  'milk' | 'egg' | 'fish' | 'shellfish' | 'tree_nut' | 'peanut' | 'wheat' | 'gluten' | 'soy' | 'sesame' | 'pork' | 'beef';
+
+/** What someone doesn't eat, which suggestions leave out */
+export interface Diet {
+  diet: DietName;
+  avoid: Avoidable[];
+  /** Other foods, in their own words */
+  words: string[];
+}
+
 export interface ProfilePreview {
   energy: EnergyEstimate | null;
   targets: Record<'energy' | 'protein' | 'carbs' | 'fat' | 'fiber', Pick<Target, 'target' | 'limit'>>;
