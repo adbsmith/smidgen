@@ -2,6 +2,7 @@
 import httpx2
 import pytest
 
+from app import __version__
 from app.barcodes import normalize_barcode
 from app.config import settings
 from app.sources import barcode_lookup
@@ -220,7 +221,7 @@ def test_the_app_says_who_it_is_and_keeps_the_key_out_of_logs(monkeypatch, caplo
     monkeypatch.setattr(settings, "fdc_api_key", "secret")
     with pytest.raises(barcode_lookup.LookupFailed):
         barcode_lookup.find_in_usda_branded(BARS)
-    assert seen["user-agent"] == "smidgen/0.1.0 (me@example.com)"
+    assert seen["user-agent"] == f"smidgen/{__version__} (me@example.com)"
     assert seen["x-api-key"] == "secret"
     assert "secret" not in seen["url"]
     assert "secret" not in caplog.text
