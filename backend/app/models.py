@@ -286,3 +286,82 @@ class AppState(Base):
 
     key: Mapped[str] = mapped_column(primary_key=True)
     value: Mapped[Any] = mapped_column(JSON)
+
+
+# --- AI assistants, which connect over MCP ---
+
+class AssistantClient(Base):
+    """
+    An AI app that can ask to be connected. Apps that register themselves get
+    a random ID. Others, like Claude, are known by the address of a document
+    that describes them, which is then their ID.
+    """
+    __tablename__ = "assistant_clients"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    redirect_uris: Mapped[list[str]] = mapped_column(JSON)
+    # How the app proves who it is when it gets its tokens: none, client_secret_post, or client_secret_basic
+    auth_method: Mapped[str] = mapped_column(default="none")
+    secret_hash: Mapped[Optional[str]]
+    website: Mapped[Optional[str]]
+    # True for an app that described itself at its ID's address
+    described: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # When that description was last read
+    checked_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AssistantConnection(Base):
+    """An AI app that someone connected, by signing in from it or with a key they made."""
+    __tablename__ = "assistant_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("assistant_clients.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str]
+    # Whether it may log food and add to the Mealie meal plan, or only read
+    can_change: Mapped[bool] = mapped_column(default=False)
+    # A key someone made for an app that can't sign in. Only a hash is kept.
+    key_hash: Mapped[Optional[str]] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    last_used_at: Mapped[Optional[datetime]]
+
+
+class AssistantToken(Base):
+    """What a connected app signs in with: an access token for an hour, or a refresh token to get the next one."""
+    __tablename__ = "assistant_tokens"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("assistant_connections.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str]
+    expires_at: Mapped[datetime]
+
+
+class AssistantRequest(Base):
+    """
+    An app asking to be connected, while someone decides. After a yes, it
+    holds the code that the app swaps for its tokens.
+    """
+    __tablename__ = "assistant_requests"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    client_id: Mapped[str] = mapped_column(ForeignKey("assistant_clients.id", ondelete="CASCADE"))
+    redirect_uri: Mapped[str]
+    state: Mapped[Optional[str]]
+    code_challenge: Mapped[str]
+    # Where the app means to use the tokens, if it said
+    resource: Mapped[Optional[str]]
+    # The address the app asked at, which says who answered (RFC 9207)
+    issuer: Mapped[str]
+    # Whether it asked to make changes
+    wants_changes: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    can_change: Mapped[bool] = mapped_column(default=False)
+    code_hash: Mapped[Optional[str]] = mapped_column(unique=True)
+    code_expires_at: Mapped[Optional[datetime]]

@@ -7,6 +7,7 @@ import { Layout } from './components/Layout';
 import { ToastProvider } from './components/Toast';
 import { Button, ButtonLink, Empty, ErrorNote, Loading } from './components/ui';
 import { CheckMeal } from './pages/CheckMeal';
+import { Connect } from './pages/Connect';
 import { Diary } from './pages/Diary';
 import { FoodEditor } from './pages/FoodEditor';
 import { Foods } from './pages/Foods';
@@ -15,6 +16,7 @@ import { MealieRecipes } from './pages/MealieRecipes';
 import { RecipeEditor } from './pages/RecipeEditor';
 import { RecipePage } from './pages/RecipePage';
 import { Recipes } from './pages/Recipes';
+import { Assistants } from './pages/settings/Assistants';
 import { DietSettings } from './pages/settings/Diet';
 import { People } from './pages/settings/People';
 import { Phone } from './pages/settings/Phone';
@@ -91,6 +93,8 @@ export const routes: RouteObject[] = [
       { path: '/settings/targets', element: <Targets /> },
       { path: '/settings/diet', element: <DietSettings /> },
       { path: '/settings/phone', element: <Phone /> },
+      { path: '/settings/assistants', element: <Assistants /> },
+      { path: '/connect/:id?', element: <Connect /> },
       { path: '/settings/people', element: <People /> },
       { path: '/sign-in', element: <Navigate to="/" replace /> },
       { path: '*', element: <NotFound /> },

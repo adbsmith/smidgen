@@ -271,3 +271,39 @@ def describe_portion(portion: Portion, gaps: Iterable[str], targets: dict[str, T
             key: amount for key in gaps if (amount := portion.amount_of(key)) >= targets[key].target * 0.05
         },
     }
+
+
+def overview(db: Session, user: User, today: date) -> dict[str, Any]:
+    """The nutrients someone has had too little of lately, and foods that have them."""
+    review = look_back(db, user, today)
+    result: dict[str, Any] = {
+        "start": review.start, "end": review.end, "days": review.days, "days_needed": ENOUGH_DAYS,
+        "left_out": review.left_out, "short": [], "unclear": [], "covered": [], "foods": [],
+    }
+    if review.days < ENOUGH_DAYS:
+        return result
+
+    def describe(key: str) -> dict[str, Any]:
+        standing = review.standings[key]
+        return {
+            "nutrient": key, "average": standing.average, "supplements": standing.supplements,
+            "target": standing.target, "known": round(standing.known, 2),
+        }
+
+    verdicts = {key: standing.verdict for key, standing in review.standings.items()}
+    short = sorted(
+        (key for key, verdict in verdicts.items() if verdict == "short"),
+        key=lambda key: review.standings[key].average / review.standings[key].target,
+    )
+    gaps = {key: review.standings[key].target - review.standings[key].average for key in short}
+    portions = suggest(db, user, today, review, gaps, count=8) if gaps else []
+    return result | {
+        "short": [describe(key) for key in short],
+        "unclear": [key for key, verdict in verdicts.items() if verdict == "unclear"],
+        # Food alone wouldn't be enough of these
+        "covered": [
+            describe(key) for key, verdict in verdicts.items()
+            if verdict == "enough" and review.standings[key].food < SHORT * review.standings[key].target
+        ],
+        "foods": [describe_portion(portion, gaps, review.targets) for portion in portions],
+    }

@@ -109,6 +109,18 @@ class DietChange(Body):
         return result
 
 
+class AssistantKeyIn(Body):
+    """A key for an AI app that can't sign in"""
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    can_change: bool = False
+
+
+class AssistantAnswer(Body):
+    """Whether to connect an app that asked, and whether it may make changes"""
+    allow: bool
+    can_change: bool = False
+
+
 # --- Foods ---
 
 class ServingIn(Body):

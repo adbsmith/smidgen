@@ -5,6 +5,12 @@ What's new in each version of Smidgen, with the newest first. Every version befo
 <!-- What's under "Not released yet" becomes the notes of the next release. An
      item is one long line, because GitHub keeps line breaks in release notes. -->
 
+## Not released yet
+
+**iPhone app:** It hasn't changed, so you don't have to install it again.
+
+- **AI assistants:** You can now connect Claude, ChatGPT, or an app for a model on your own computer to Smidgen, and ask it about what you eat in plain words, such as how much protein you had yesterday or what you've been short on this month. If you let it make changes when you connect it, it can also log food for you, and plan meals from your Mealie recipes that cover what you're short on and put them on Mealie's meal plan. Smidgen never changes anything else in Mealie. Claude and ChatGPT need an `https` address for Smidgen that works from the internet. Open **Settings > AI assistants** to start, and see [AI assistants](docs/ai-assistants.md) for each app's steps.
+
 ## 0.2.0 (2026-12-21)
 
 **iPhone app:** It hasn't changed, so you don't have to install it again.

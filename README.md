@@ -30,6 +30,8 @@ and a Nutrition Facts label fills up toward your own daily targets.
   dish and log it by the serving.
 - **Mealie:** bring over recipes from [Mealie](https://mealie.io), with each
   ingredient matched to a food.
+- **AI assistants:** ask Claude, ChatGPT, or a model on your own computer about
+  what you eat, have it log food, or plan meals from your Mealie recipes.
 - **Phone health data:** steps, active calories, weight, and workouts from
   Health Connect or Apple Health.
 - **iPhone app:** the same pages with the iPhone's own barcode scanner, labels
@@ -40,7 +42,8 @@ and a Nutrition Facts label fills up toward your own daily targets.
   shared, so a product only has to be added once.
 
 It works on phones, where you can put it on the home screen, and follows your
-light or dark preference. Your diary never leaves your server.
+light or dark preference. Your diary stays on your server, unless you connect
+an AI app to it.
 
 ![On a phone: the diary, the day's nutrients, what you're short on, and trends](docs/images/phone.png)
 
@@ -77,6 +80,7 @@ Mealie, use HTTPS, or change other settings, see the
 | [User guide](docs/user-guide.md) | Targets, logging, barcodes, foods, supplements, recipes, Mealie, and trends |
 | [Phone health data](docs/phone-health.md) | Connecting an Android phone or an iPhone, and sending data from a script |
 | [iPhone app](docs/iphone-app.md) | Installing it with Xcode, photos of meals and labels, Siri, and Apple Health |
+| [AI assistants](docs/ai-assistants.md) | Connecting Claude, ChatGPT, or a model on your own computer, and what they can do |
 | [Deployment guide](docs/deployment.md) | Installing, every setting, HTTPS, backups, and updates |
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for common problems, including a forgotten password |
 | [Development guide](docs/development.md) | Running the app and its tests, making a release, the project layout, and how the data works |
@@ -111,4 +115,5 @@ Swift, with Apple's HealthKit, Vision, and VisionKit.
 [MIT](LICENSE). The food data has its own terms, listed under
 [Where the numbers come from](#where-the-numbers-come-from).
 
-Smidgen isn't connected to Cronometer, the USDA, Open Food Facts, or Mealie.
+Smidgen isn't made by or affiliated with Cronometer, the USDA, Open Food Facts,
+Mealie, Anthropic, or OpenAI.

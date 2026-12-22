@@ -6,13 +6,14 @@ import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeQueryClient } from '../api';
+import { browser } from '../lib/browser';
 import { routes } from '../App';
 import { ToastProvider } from '../components/Toast';
 import { addDays, today } from '../lib/dates';
 import { food, nutrientList } from '../test-data';
 import { DIARY_NEWS, MEAL_NEWS, type AppleHealth, type LabelPhoto, type WaitingMeal } from '../lib/iphone';
 import type {
-  BarcodeResult, Day, Diet, Entry, HelpfulFood, LabelReading, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session, Shortages,
+  AssistantConnection, BarcodeResult, ConnectRequest, Day, Diet, Entry, HelpfulFood, LabelReading, MatchedMeal, MealieDraft, MealieIngredient, Profile, Session, Shortages,
 } from '../types';
 
 type Answer = unknown | ((body: never) => unknown);
@@ -44,6 +45,7 @@ beforeEach(() => {
     if (method !== 'GET') sent.push({ request, body: data });
     const answer = answers[request] ?? answers[request.split('?')[0]!];
     if (answer === undefined) return Response.json({ detail: `No answer for ${request}` }, { status: 404 });
+    if (answer instanceof Response) return answer;
     return Response.json(typeof answer === 'function' ? await answer(data) : answer);
   });
 });
@@ -449,6 +451,77 @@ describe('diet and allergies', () => {
     await user.click(screen.getByRole('button', { name: /^Iron/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Iron' });
     expect(await within(dialog).findByText(/don’t fit your/)).toHaveTextContent('Foods that don’t fit your diet and allergies are left out.');
+  });
+});
+
+describe('AI assistants', () => {
+  const claude: AssistantConnection = {
+    id: 7, name: 'Claude', kind: 'app', from: 'claude.ai', can_change: true,
+    created_at: '2026-12-20T15:00:00', last_used_at: '2026-12-22T14:30:00',
+  };
+
+  it('shows the address, what’s connected, and how to connect', async () => {
+    const user = userEvent.setup();
+    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', connections: [claude] };
+    answers['DELETE /assistants/7'] = null;
+    open('/settings/assistants');
+    expect(await screen.findByRole('textbox', { name: 'Address' })).toHaveValue('https://food.example.com/mcp');
+    const connected = screen.getByRole('list', { name: 'Connected' });
+    expect(connected).toHaveTextContent('Claude from claude.ai');
+    expect(connected).toHaveTextContent('Can read and make changes. Last used Dec 22');
+    await user.click(screen.getByRole('button', { name: 'Disconnect Claude' }));
+    await waitFor(() => expect(sent).toEqual([{ request: 'DELETE /assistants/7', body: undefined }]));
+    await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
+    expect(screen.getByRole('link', { name: 'chatgpt.com/plugins' })).toHaveAttribute('href', 'https://chatgpt.com/plugins');
+  });
+
+  it('makes a key for an app that can’t sign in', async () => {
+    const user = userEvent.setup();
+    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', connections: [] };
+    answers['POST /assistants/keys'] = (body: { name: string; can_change: boolean }) => (
+      { ...claude, id: 8, kind: 'key', from: null, name: body.name, can_change: body.can_change, key: 'sm_ai_secret' }
+    );
+    open('/settings/assistants');
+    await user.click(await screen.findByRole('button', { name: 'Another app' }));
+    await user.type(screen.getByRole('textbox', { name: 'Which app it’s for' }), 'Open WebUI');
+    await user.click(screen.getByRole('checkbox', { name: 'It can make changes' }));
+    await user.click(screen.getByRole('button', { name: 'Make a key' }));
+    expect(await screen.findByRole('textbox', { name: 'Header value' })).toHaveValue('Bearer sm_ai_secret');
+    expect(sent).toEqual([{ request: 'POST /assistants/keys', body: { name: 'Open WebUI', can_change: false } }]);
+  });
+
+  it('asks before an app is connected', async () => {
+    const user = userEvent.setup();
+    const go = vi.spyOn(browser, 'go').mockImplementation(() => undefined);
+    answers['GET /assistants/requests/abc'] = {
+      app: 'Claude', from: 'claude.ai', website: null, returns_to: 'claude.ai', wants_changes: true, connected: false,
+    } satisfies ConnectRequest;
+    answers['POST /assistants/requests/abc'] = { redirect: 'https://claude.ai/api/mcp/auth_callback?code=xyz' };
+    open('/connect/abc');
+    expect(await screen.findByRole('heading', { name: 'Connect Claude?' })).toBeInTheDocument();
+    expect(screen.getByText(/wants to use your Smidgen/)).toHaveTextContent('Claude from claude.ai wants to use your Smidgen as alex.');
+    await user.click(screen.getByRole('checkbox', { name: 'Make changes' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith('https://claude.ai/api/mcp/auth_callback?code=xyz'));
+    expect(sent).toEqual([{ request: 'POST /assistants/requests/abc', body: { allow: true, can_change: false } }]);
+    expect(screen.getByRole('heading', { name: 'Claude is connected' })).toBeInTheDocument();
+  });
+
+  it('says when an app can’t be connected', async () => {
+    answers['GET /assistants/requests/old'] = Response.json(
+      { detail: 'This request to connect an app has expired. Go back to the app and connect again.' }, { status: 404 },
+    );
+    open('/connect/old');
+    expect(await screen.findByText(/has expired/)).toBeInTheDocument();
+    cleanup();
+    open('/connect?problem=wrong-address');
+    expect(await screen.findByText(/didn’t register/)).toBeInTheDocument();
+  });
+
+  it('shows in Settings', async () => {
+    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', connections: [claude, { ...claude, id: 8, name: 'Goose' }] };
+    open('/settings');
+    expect(await screen.findByRole('link', { name: /^AI assistants.*connected$/ })).toHaveTextContent('Claude and Goose connected');
   });
 });
 

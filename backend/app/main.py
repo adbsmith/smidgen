@@ -5,21 +5,24 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.routing import Route
 
-from . import __version__, db
+from . import __version__, connector, db
 from .about import ABOUT, fact_sheet
 from .config import settings
 from .models import User
 from .nutrients import GROUPS, NUTRIENTS
-from .routes import accounts, diary, foods, mealie, phone, profile, recipes, shortages, trends
+from .routes import accounts, assistants, diary, foods, mealie, phone, profile, recipes, shortages, trends
 from .security import current_admin, current_user
 from .sources import usda
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 # One line for every request to Mealie or a food database is too many
 logging.getLogger("httpx2").setLevel(logging.WARNING)
+# Nor one for every request from an AI app
+logging.getLogger("mcp").setLevel(logging.WARNING)
 
 # Python doesn't know this one, and the Docker image has no list of its own
 mimetypes.add_type("font/woff2", ".woff2")
@@ -33,7 +36,8 @@ async def lifespan(_app: FastAPI):
     db.migrate()
     if settings.load_foods:
         usda.load_in_background()
-    yield
+    async with connector.running():
+        yield
 
 
 app = FastAPI(title="Smidgen", version=__version__, lifespan=lifespan, docs_url="/api/docs",
@@ -56,8 +60,27 @@ CONTENT_SECURITY_POLICY = "; ".join((
 ))
 
 
+# What AI apps reach from anywhere, including a page in a browser. They sign in
+# with tokens, not cookies, so no website can use someone's session through them.
+OPEN_TO_ANY_SITE = {
+    "/mcp", "/oauth/token", "/oauth/register", "/oauth/revoke", "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+}
+CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, "
+                                    "Last-Event-ID, X-API-Key",
+    "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id, MCP-Protocol-Version",
+    "Access-Control-Max-Age": "86400",
+}
+
+
 @app.middleware("http")
 async def protect(request: Request, call_next):
+    open_to_all = request.url.path in OPEN_TO_ANY_SITE
+    if open_to_all and request.method == "OPTIONS":
+        return Response(status_code=204, headers=CORS_HEADERS)
     length = request.headers.get("content-length", "")
     if length.isdigit() and int(length) > MAX_BODY_BYTES:
         return JSONResponse({"detail": "That's too much data to send at once."}, status_code=413)
@@ -73,6 +96,8 @@ async def protect(request: Request, call_next):
         headers.setdefault("Cache-Control", "no-store")
     if settings.force_https:
         headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    if open_to_all:
+        headers.update(CORS_HEADERS)
     return response
 
 
@@ -88,8 +113,11 @@ async def explain_invalid_request(_request: Request, error: RequestValidationErr
     return JSONResponse({"detail": text.rstrip(".") + ".", "field": field}, status_code=422)
 
 
-for module in (accounts, profile, foods, recipes, diary, trends, shortages, phone, mealie):
+for module in (accounts, profile, foods, recipes, diary, trends, shortages, phone, mealie, assistants):
     app.include_router(module.router)
+app.include_router(assistants.oauth)
+# The MCP server, which checks each request's token itself
+app.router.routes.append(Route("/mcp", endpoint=connector.Connector(), methods=["GET", "POST", "DELETE"]))
 
 
 @app.get("/api/nutrients", tags=["reference"])
@@ -132,6 +160,9 @@ def unknown_api_path(path: str, _: User = Depends(current_user)):
 @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def front_end(path: str) -> FileResponse:
     """The front end's files, and its page for every other address, which it handles itself."""
+    # Apps look for these, and a page instead of a 404 would confuse them
+    if path.startswith((".well-known/", "oauth/", "mcp/")):
+        raise HTTPException(404, "Not found.")
     root = settings.static_dir.resolve()
     file = (root / path).resolve()
     if path and file.is_file() and file.is_relative_to(root):

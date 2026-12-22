@@ -100,16 +100,18 @@ ports:
     docker compose up -d
     ```
 
-**Recipes** now has a **From Mealie** button. The app only reads from Mealie
-and never changes anything there. Everyone with an account here can see the
-recipes the token can see.
+**Recipes** now has a **From Mealie** button. The app reads recipes from
+Mealie and never changes them. The one thing it adds there is a meal on Mealie's
+meal plan, when an [AI app](ai-assistants.md) that may make changes asks it to.
+Everyone with an account here can see the recipes the token can see.
 
 ## Use HTTPS
 
-The app works over plain HTTP on your own network, with two limits: browsers
-only give the live camera to pages with an `https` address, and phones only
-install such pages as an app. Use HTTPS if people reach the app from the
-internet, too.
+The app works over plain HTTP on your own network, with three limits:
+browsers only give the live camera to pages with an `https` address, phones only
+install such pages as an app, and [AI apps](ai-assistants.md) such as Claude and
+ChatGPT only connect to an `https` address on the internet. Use HTTPS if people
+reach the app from the internet, too.
 
 The usual way is a reverse proxy such as Caddy, nginx, or Traefik, which keeps
 the certificate up to date for you. Then do both of the following:
@@ -345,3 +347,4 @@ wrong passwords is kept in memory, so several would each have their own.
 - If the app can be reached from the internet, use HTTPS, or keep it behind a
   VPN.
 - Back up regularly, and update the app so that it gets security fixes.
+- Disconnect AI apps you no longer use, under **Settings > AI assistants**.

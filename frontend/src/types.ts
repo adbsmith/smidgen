@@ -339,6 +339,38 @@ export interface Shortages {
   foods: HelpfulFood[];
 }
 
+/** An AI app someone connected, by signing in from it or with a key */
+export interface AssistantConnection {
+  id: number;
+  name: string;
+  kind: 'app' | 'key';
+  /** Where an app that describes itself lives, such as claude.ai */
+  from: string | null;
+  /** Whether it may log food and add to Mealie's meal plan */
+  can_change: boolean;
+  created_at: string;
+  last_used_at: string | null;
+  /** Only there right after a key is made */
+  key?: string;
+}
+
+export interface Assistants {
+  /** What to paste into an AI app */
+  address: string;
+  connections: AssistantConnection[];
+}
+
+/** An AI app asking to be connected */
+export interface ConnectRequest {
+  app: string;
+  from: string | null;
+  website: string | null;
+  /** Where the browser goes back to */
+  returns_to: string;
+  wants_changes: boolean;
+  connected: boolean;
+}
+
 export interface PhoneToken {
   id: number;
   name: string;

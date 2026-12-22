@@ -1,4 +1,6 @@
 """Bringing recipes over from Mealie."""
+from datetime import date
+
 import httpx2
 import pytest
 
@@ -231,3 +233,36 @@ def test_lines_without_a_food_are_still_read(session, foods):
 ])
 def test_servings(fields, servings):
     assert mealie.servings_of(fields) == servings
+
+
+def test_reading_the_meal_plan(server):
+    server["/api/households/mealplans"] = {"total_pages": 1, "items": [
+        {"date": "2026-12-24", "entryType": "dinner", "title": "Roast"},
+        {"date": "2026-12-23", "entryType": "side", "title": "Salad"},
+        {"date": "2026-12-23", "entryType": "breakfast", "title": "Oats"},
+        # Older versions of Mealie don't filter by date
+        {"date": "2027-01-15", "entryType": "lunch", "title": "Later"},
+    ]}
+    planned = mealie.meal_plan(date(2026, 12, 23), date(2026, 12, 29))
+    assert [(item["date"], item["title"]) for item in planned] == [
+        ("2026-12-23", "Oats"), ("2026-12-23", "Salad"), ("2026-12-24", "Roast"),
+    ]
+
+
+def test_adding_to_the_meal_plan(server, monkeypatch):
+    sent = []
+
+    def post(url, params=None, json=None, headers=None, timeout=None):
+        sent.append((url, json))
+        if json["entryType"] == "snack":
+            return httpx2.Response(422, json={"detail": [{"msg": "Input should be 'breakfast', 'lunch', 'dinner' or 'side'"}]})
+        return httpx2.Response(201, json={"id": "plan-1", **json})
+
+    monkeypatch.setattr(httpx2, "post", post)
+    assert mealie.add_to_meal_plan(date(2026, 12, 23), "dinner", "uuid-1")["id"] == "plan-1"
+    assert sent[0] == ("http://mealie.test/api/households/mealplans", {
+        "date": "2026-12-23", "entryType": "dinner", "title": "", "text": "", "recipeId": "uuid-1",
+    })
+    # What Mealie said is passed on, for an older version without snacks
+    with pytest.raises(mealie.MealieError, match="answered with an error \\(422\\): Input should be 'breakfast'"):
+        mealie.add_to_meal_plan(date(2026, 12, 23), "snack", title="Apple")

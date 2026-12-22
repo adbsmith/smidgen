@@ -116,6 +116,14 @@ The app says what went wrong when you open **Recipes > From Mealie**.
 
 After you change `.env`, run `docker compose up -d`.
 
+## An AI app doesn't connect
+
+[AI assistants](ai-assistants.md#if-something-doesnt-work) covers the usual
+problems. In the app's log, an AI app that gets through shows up as
+`"POST /mcp HTTP/1.1"`: first with `401`, which makes it sign in, and then with
+`200`. If there's nothing, the app's requests don't reach Smidgen. Check the
+address, and any proxy in between.
+
 ## Phone data doesn't arrive
 
 Open **Settings > Phone health data** to see what each phone last sent.

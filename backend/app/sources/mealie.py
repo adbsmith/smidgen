@@ -7,6 +7,7 @@ result before it's saved, because "1 pack" can't be turned into grams without
 asking.
 """
 import re
+from datetime import date
 from functools import lru_cache
 from typing import Any, Optional
 
@@ -26,12 +27,18 @@ class MealieError(Exception):
     """Mealie couldn't be reached or didn't answer as expected. The message is for the person using the app."""
 
 
-def _request(path: str, params: Optional[dict[str, Any]] = None) -> httpx2.Response:
+def _request(
+    path: str, params: Optional[dict[str, Any]] = None, method: str = "GET", body: Optional[dict[str, Any]] = None
+) -> httpx2.Response:
     if not settings.mealie_configured:
         raise MealieError("Mealie isn't connected. Set MEALIE_URL and MEALIE_API_TOKEN on the server.")
     headers = {"Authorization": f"Bearer {settings.mealie_api_token}"}
     try:
-        response = httpx2.get(f"{settings.mealie_url}{path}", params=params, headers=headers, timeout=15)
+        url = f"{settings.mealie_url}{path}"
+        if method == "POST":
+            response = httpx2.post(url, params=params, json=body, headers=headers, timeout=15)
+        else:
+            response = httpx2.get(url, params=params, headers=headers, timeout=15)
     except httpx2.HTTPError as error:
         raise MealieError(f"Couldn't reach Mealie at {settings.mealie_url}. Check that it's running.") from error
     if response.status_code in (401, 403):
@@ -39,8 +46,21 @@ def _request(path: str, params: Optional[dict[str, Any]] = None) -> httpx2.Respo
     if response.status_code == 404:
         raise MealieError("Mealie doesn't have that recipe anymore.")
     if response.is_error:
-        raise MealieError(f"Mealie answered with an error ({response.status_code}).")
+        raise MealieError(f"Mealie answered with an error ({response.status_code}){_reason(response)}.")
     return response
+
+
+def _reason(response: httpx2.Response) -> str:
+    """What Mealie said was wrong, if it said, such as which field it didn't take"""
+    try:
+        detail = response.json().get("detail")
+    except (ValueError, AttributeError):
+        return ""
+    if isinstance(detail, list) and detail and isinstance(detail[0], dict):
+        detail = detail[0].get("msg")
+    if isinstance(detail, dict):
+        detail = detail.get("message")
+    return f": {detail}" if isinstance(detail, str) and detail else ""
 
 
 def _json(path: str, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -71,6 +91,48 @@ def fetch_image(recipe_id: str, _version: str) -> bytes:
 
 def fetch_recipe(slug: str) -> dict[str, Any]:
     return _json(f"/api/recipes/{slug}")
+
+
+# --- The meal plan ---
+
+# The kinds of meal Mealie's meal plan has. Versions before 2 only have the first four.
+MEAL_PLAN_TYPES = ("breakfast", "lunch", "dinner", "side", "snack")
+
+
+def meal_plan(start: date, end: date) -> list[dict[str, Any]]:
+    """What's planned from one day to another, earliest first"""
+    found: list[dict[str, Any]] = []
+    for page in range(1, 11):
+        data = _json("/api/households/mealplans", {
+            "start_date": start.isoformat(), "end_date": end.isoformat(), "page": page, "perPage": 100,
+            "orderBy": "date", "orderDirection": "asc",
+        })
+        items = data.get("items")
+        if not isinstance(items, list):
+            raise MealieError(f"The answer from {settings.mealie_url} isn't from Mealie. Check MEALIE_URL.")
+        # Older versions of Mealie don't filter by date
+        found += [
+            item for item in items
+            if isinstance(item, dict) and start.isoformat() <= str(item.get("date")) <= end.isoformat()
+        ]
+        if not items or page >= (data.get("total_pages") or 1):
+            break
+    return sorted(found, key=lambda item: (str(item.get("date")), MEAL_PLAN_TYPES.index(item["entryType"])
+                                            if item.get("entryType") in MEAL_PLAN_TYPES else 9))
+
+
+def add_to_meal_plan(
+    day: date, entry_type: str, recipe_id: Optional[str] = None, title: str = "", text: str = ""
+) -> dict[str, Any]:
+    """Put a recipe, or a meal with only a title, on Mealie's meal plan"""
+    body: dict[str, Any] = {"date": day.isoformat(), "entryType": entry_type, "title": title, "text": text}
+    if recipe_id:
+        body["recipeId"] = recipe_id
+    try:
+        data = _request("/api/households/mealplans", method="POST", body=body).json()
+    except ValueError as error:
+        raise MealieError(f"The answer from {settings.mealie_url} isn't from Mealie. Check MEALIE_URL.") from error
+    return data if isinstance(data, dict) else {}
 
 
 # --- Servings and the recipe's own nutrition facts ---

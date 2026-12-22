@@ -183,6 +183,8 @@ class RateLimiter:
 rate_limits = {
     "sign_in": RateLimiter(attempts=10, seconds=15 * 60),
     "token": RateLimiter(attempts=30, seconds=15 * 60),
+    # AI apps registering themselves. Each one counts, so nobody can fill the database with them.
+    "register": RateLimiter(attempts=20, seconds=60 * 60),
 }
 
 

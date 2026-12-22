@@ -277,11 +277,17 @@ If you have a Mac, you can install the [iPhone app](iphone-app.md) instead. Its
 scanner works without `https`, it reads labels from a photo, it takes meals from
 a photo or through Siri, and it exchanges data with Apple Health.
 
+## Ask an AI app
+
+You can connect an AI app, such as Claude or ChatGPT, to ask it about what you
+eat, have it log food, or plan meals with your Mealie recipes. See
+[AI assistants](ai-assistants.md).
+
 ## Let other people use it
 
 Admins can add people under **Settings > People**. Everyone has their own
-diary, targets, and phone data. Nobody else can see those in the app, not even
-an admin.
+diary, targets, phone data, and AI apps. Nobody else can see those in the app,
+not even an admin.
 Foods and recipes are shared. Only the person who added one, or an admin, can
 change it.
 

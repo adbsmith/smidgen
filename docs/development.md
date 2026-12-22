@@ -110,6 +110,8 @@ backend/
     labels/            making sense of the text on a nutrition label
     manage.py          commands for backups and forgotten passwords
     apple_health.py    what the iPhone app puts into Apple Health
+    connector.py       the tools AI apps use, at /mcp
+    assistants.py      AI apps signing in with OAuth, and keys for the rest
     routes/            the API, one file per subject
     sources/           USDA, Open Food Facts, Mealie, and phones
     data/              everyday food names, and foods that are rich in something
@@ -245,6 +247,26 @@ it.
 To improve it, start from a real label that went wrong: add what was read from
 it to `tests/data/labels.json`, with the right amounts, and then make that test
 pass.
+
+### AI assistants
+
+AI apps use Smidgen through MCP, at `/mcp`. `connector.py` has the tools, made
+with the MCP Python SDK. They call the same functions as the API, so their
+numbers match the website's, and their descriptions tell the model what those
+mean, such as which targets are limits. Annotations say which tools change
+something. The connector keeps no state between requests and answers in JSON.
+
+To sign apps in, `assistants.py` and `routes/assistants.py` are a small OAuth
+2.1 server for that one resource. An app learns about it from the `401` at
+`/mcp` and the metadata under `/.well-known/`. It registers itself, or names
+the address of a document that describes it, as Claude does. That document is
+only read from addresses on the internet, never from your network. The person
+says yes on the website's `/connect/:id` page, and the app gets a token for an
+hour, and one to renew it, which lasts 90 days. Apps that can't sign in use a
+key instead. Only hashes of tokens, codes, and keys are stored.
+
+`test_assistants.py` goes through signing in, and `test_connector.py` calls
+each tool the way an app would.
 
 ### Change the database
 

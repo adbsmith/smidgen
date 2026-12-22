@@ -4,9 +4,10 @@ import { useEffect } from 'react';
 import { today } from './lib/dates';
 import { DIARY_NEWS, HEALTH_NEWS, MEAL_NEWS, iphoneApp, keyHere, type WaitingMeal } from './lib/iphone';
 import type {
-  BarcodeResult, Day, Diet, Entry, Food, FoodInput, FoodSummary, HelpfulFood, LabelReading, MatchedMeal, Meal, MealieDraft,
-  MealiePage, NutrientList, Nutrients, PhoneToken, Profile, ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput,
-  RecipeSummary, Session, Shortages, TargetSetting, Trends, UnitOption, User, IngredientInput,
+  Assistants, AssistantConnection, BarcodeResult, ConnectRequest, Day, Diet, Entry, Food, FoodInput, FoodSummary,
+  HelpfulFood, LabelReading, MatchedMeal, Meal, MealieDraft, MealiePage, NutrientList, Nutrients, PhoneToken, Profile,
+  ProfileInput, ProfilePreview, RecentFood, Recipe, RecipeInput, RecipeSummary, Session, Shortages, TargetSetting,
+  Trends, UnitOption, User, IngredientInput,
 } from './types';
 
 /** Something went wrong, with a message that can be shown to the person using the app. */
@@ -171,6 +172,12 @@ export const useHelpfulFoods = (nutrient: string, enabled = true) =>
 export const useProfile = () => useQuery({ queryKey: ['profile'], queryFn: () => api<Profile>('/profile') });
 
 export const useDiet = () => useQuery({ queryKey: ['diet'], queryFn: () => api<Diet>('/diet') });
+
+export const useAssistants = () => useQuery({ queryKey: ['assistants'], queryFn: () => api<Assistants>('/assistants') });
+
+/** An AI app's request to be connected, which ends once it's answered */
+export const useConnectRequest = (id: string) =>
+  useQuery({ queryKey: ['connect', id], queryFn: () => api<ConnectRequest>(`/assistants/requests/${id}`), retry: false });
 
 export const useProfilePreview = (profile: ProfileInput | null) =>
   useQuery({
@@ -350,6 +357,17 @@ export const useSaveProfile = () =>
   useChange((body: ProfileInput) => api<Profile>('/profile', 'PUT', body), 'profile', 'session', 'targets', 'day', 'trends', 'shortages');
 
 export const useSaveDiet = () => useChange((body: Diet) => api<Diet>('/diet', 'PUT', body), 'diet', 'shortages');
+
+export const useDisconnect = () => useChange((id: number) => api(`/assistants/${id}`, 'DELETE'), 'assistants');
+
+export const useMakeKey = () =>
+  useChange((body: { name: string; can_change: boolean }) => api<AssistantConnection>('/assistants/keys', 'POST', body), 'assistants');
+
+export const useAnswerConnect = (id: string) =>
+  useMutation({
+    mutationFn: (body: { allow: boolean; can_change: boolean }) =>
+      api<{ redirect: string }>(`/assistants/requests/${id}`, 'POST', body),
+  });
 
 export const useSetTarget = () =>
   useChange(

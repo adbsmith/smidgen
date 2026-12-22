@@ -2,13 +2,15 @@ import { ChevronRight, Download } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { changeServer, useChangePassword, useDiet, usePhoneTokens, useSession, useSignOut, useTargets } from '../../api';
+import {
+  changeServer, useAssistants, useChangePassword, useDiet, usePhoneTokens, useSession, useSignOut, useTargets,
+} from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
 import { Button, ErrorNote, External, PageHeader, TextField } from '../../components/ui';
 import { momentText } from '../../lib/dates';
 import { dietText } from '../../lib/diets';
-import { count, round } from '../../lib/format';
+import { count, listText, round } from '../../lib/format';
 import { iphoneApp } from '../../lib/iphone';
 import { useOverlay } from '../../lib/overlay';
 
@@ -16,6 +18,7 @@ export function Settings() {
   const { data: session } = useSession();
   const targets = useTargets();
   const diet = useDiet();
+  const assistants = useAssistants();
   const phones = usePhoneTokens();
   const signOut = useSignOut();
   const navigate = useNavigate();
@@ -51,6 +54,11 @@ export function Settings() {
             Not connected. Set MEALIE_URL and MEALIE_API_TOKEN on the server to bring your recipes over.
           </Line>
         )}
+        <Row to="/settings/assistants" name="AI assistants">
+          {assistants.data && (assistants.data.connections.length
+            ? `${listText(assistants.data.connections.map(({ name }) => name))} connected`
+            : 'Ask Claude, ChatGPT, or another AI app about what you eat')}
+        </Row>
         {iphoneApp() && (
           <Line name="Server">
             <span className="flex flex-wrap items-center justify-between gap-x-5">
