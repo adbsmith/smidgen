@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from app import assistants
+from app import assistants, config
 from app.config import settings
 from app.main import app
 
@@ -441,3 +441,111 @@ def test_the_app_starts_with_the_connector(client):
     answer = TestClient(app).post("/mcp", headers={"Authorization": f"Bearer {made['key']}", **ACCEPT}, json={})
     assert answer.status_code == 503
 
+
+
+# --- An address of the connector's own ---
+
+AI = "https://ai.food.example.com"
+
+
+@pytest.fixture
+def apart(apps, monkeypatch):
+    """The connector at a public address of its own, and the website at food.example.com, where only people go"""
+    monkeypatch.setattr(settings, "connector_url", AI)
+    monkeypatch.setattr(settings, "website_url", "https://food.example.com")
+    return TestClient(app, base_url=AI, follow_redirects=False)
+
+
+def test_apps_are_told_the_connectors_own_address(apart):
+    resource = apart.get("/.well-known/oauth-protected-resource/mcp").json()
+    assert (resource["resource"], resource["authorization_servers"]) == (AI + "/mcp", [AI])
+    server = apart.get("/.well-known/oauth-authorization-server").json()
+    assert (server["issuer"], server["token_endpoint"], server["registration_endpoint"]) == (
+        AI, AI + "/oauth/token", AI + "/oauth/register"
+    )
+    # People say yes on the website, which the app's servers never need to reach
+    assert server["authorization_endpoint"] == "https://food.example.com/oauth/authorize"
+    challenge = apart.post("/mcp", headers=ACCEPT, json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
+    assert challenge.status_code == 401
+    assert f'resource_metadata="{AI}/.well-known/oauth-protected-resource/mcp"' in challenge.headers["www-authenticate"]
+
+
+@pytest.mark.parametrize(("method", "path"), [
+    ("GET", "/"), ("GET", "/settings/assistants"), ("GET", "/api/session"), ("POST", "/api/sign-in"),
+    ("GET", "/oauth/authorize"), ("GET", "/connect/abc"), ("GET", "/api/docs"), ("OPTIONS", "/api/session"),
+])
+def test_only_ai_apps_get_answers_at_the_connectors_address(apart, method, path):
+    answer = apart.request(method, path)
+    assert answer.status_code == 404
+    assert answer.text == "Only AI apps connect here. Open Smidgen at its own address."
+
+
+def test_connecting_at_the_connectors_own_address(apps, apart, client):
+    client_id = register(apart)["client_id"]
+    location = ask(apps, client_id, resource=AI + "/mcp", scope="read write")
+    answer = client.post(f"/api/assistants/requests/{location.removeprefix('/connect/')}",
+                         json={"allow": True, "can_change": False})
+    back = query_of(answer.json()["redirect"])
+    assert back["iss"] == AI
+    tokens = apart.post("/oauth/token", data={
+        "grant_type": "authorization_code", "code": back["code"], "redirect_uri": CLAUDE, "client_id": client_id,
+        "code_verifier": VERIFIER, "resource": AI + "/mcp",
+    })
+    assert tokens.status_code == 200, tokens.text
+    listed = apart.post("/mcp", headers={"Authorization": f"Bearer {tokens.json()['access_token']}", **ACCEPT},
+                        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert len(listed.json()["result"]["tools"]) == 14
+    # The website's own address isn't where tokens are for
+    assert query_of(ask(apps, client_id, resource="https://food.example.com/mcp"))["error"] == "invalid_target"
+    page = client.get("/api/assistants").json()
+    assert (page["address"], page["apart"]) == (AI + "/mcp", True)
+
+
+def test_a_connector_address_on_its_own(apps, monkeypatch):
+    """Without WEBSITE_URL, the website is at the connector's address too, and all of it answers there"""
+    monkeypatch.setattr(settings, "connector_url", AI)
+    there = TestClient(app, base_url=AI, follow_redirects=False)
+    assert there.get("/api/session").status_code == 200
+    assert there.get("/.well-known/oauth-authorization-server").json()["authorization_endpoint"] == (
+        AI + "/oauth/authorize"
+    )
+
+
+@pytest.mark.parametrize(("value", "address"), [
+    ("https://ai.example.com", "https://ai.example.com"),
+    ("https://ai.example.com/", "https://ai.example.com"),
+    ("https://ai.example.com/mcp", "https://ai.example.com"),
+    ("", ""),
+])
+def test_reading_an_address_from_the_settings(monkeypatch, value, address):
+    monkeypatch.setenv("CONNECTOR_URL", value)
+    assert config._address("CONNECTOR_URL") == address
+
+
+@pytest.mark.parametrize("value", ["ai.example.com", "https://ai.example.com/smidgen", "ftp://ai.example.com"])
+def test_settings_that_arent_addresses(monkeypatch, value):
+    monkeypatch.setenv("CONNECTOR_URL", value)
+    with pytest.raises(ValueError, match="CONNECTOR_URL should be an address such as https://food.example.com"):
+        config._address("CONNECTOR_URL")
+
+
+@pytest.mark.parametrize(("found", "private"), [
+    (["100.86.238.48"], "100.86.238.48"),
+    (["fd7a:115c:a1e0::1", "192.168.1.20"], "192.168.1.20"),
+    (["100.86.238.48", "140.82.114.4"], None),
+    ([], None),
+])
+def test_telling_a_private_address(monkeypatch, found, private):
+    def look_up(*_args, **_kwargs):
+        if not found:
+            raise OSError("Name or service not known")
+        return [(2, 1, 6, "", (address, 443)) for address in found]
+
+    monkeypatch.setattr(assistants.socket, "getaddrinfo", look_up)
+    assert assistants.private_address("smidgen.example.com") == private
+
+
+def test_the_page_hears_of_a_private_address(client, monkeypatch):
+    monkeypatch.setattr(assistants.socket, "getaddrinfo", lambda *_args, **_kwargs: [(2, 1, 6, "", ("100.86.238.48", 443))])
+    page = client.get("/api/assistants").json()
+    assert (page["private_address"], page["apart"]) == ("100.86.238.48", False)

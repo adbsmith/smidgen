@@ -20,7 +20,9 @@ from Smidgen, the same as on its own pages.
   reach Smidgen from their own servers, not from your computer or phone. Put
   Smidgen behind a reverse proxy with HTTPS, as in
   [Use HTTPS](deployment.md#use-https), and set `FORCE_HTTPS=true`, so the
-  address Smidgen gives out starts with `https`.
+  address Smidgen gives out starts with `https`. If you only reach Smidgen at
+  home or over a VPN, see
+  [If Smidgen is only on your own network](#if-smidgen-is-only-on-your-own-network).
 - **The address can't have a port number in it**, such as
   `https://food.example.com:8443`, because Claude only uses the usual HTTPS
   port.
@@ -29,6 +31,50 @@ from Smidgen, the same as on its own pages.
 - **Apps for models on your own computer** don't need any of this, as long as
   they can reach Smidgen. Ollama can't use tools from a server by itself, so it
   needs an app such as LM Studio, Open WebUI, or Goose.
+
+## If Smidgen is only on your own network
+
+If you only reach Smidgen at home, or over a VPN such as Tailscale, Claude's and
+ChatGPT's servers can't reach it. **Settings > AI assistants** says so when the
+address points to a private one. You don't have to put all of Smidgen on the
+internet for them, though: the connector can have a public address of its own.
+There, only AI apps get answers, and only to what they need. Smidgen's pages,
+your sign-in, and everything else stay at your own address, which is also where
+you say yes to each app.
+
+1. Make a public address that leads to Smidgen, with a tunnel. A tunnel needs
+   no open ports on your router.
+
+   - **Cloudflare Tunnel,** if Cloudflare runs your domain: in the Cloudflare
+     dashboard, go to **Networking > Tunnels**, create a tunnel, and run its
+     connector as the dashboard shows, on a computer that can reach Smidgen.
+     Then, under **Routes**, add a published application with a new name, such
+     as `smidgen-ai.example.com`, and Smidgen's own address as the service URL,
+     such as `http://192.168.1.20:8082`.
+   - **Tailscale Funnel:** on the computer that runs Smidgen, run
+     `tailscale funnel --bg 8082`. It gives an address that ends in `.ts.net`.
+     See [Tailscale Funnel](https://tailscale.com/kb/1223/funnel).
+
+1. Add the new address and the one you open Smidgen at to `.env`:
+
+    ```bash
+    CONNECTOR_URL=https://smidgen-ai.example.com
+    WEBSITE_URL=https://smidgen.example.com
+    ```
+
+    If your `docker-compose.yml` is from before 0.3.1, also add these two lines
+    under `environment:` in it:
+
+    ```yaml
+          - CONNECTOR_URL=${CONNECTOR_URL:-}
+          - WEBSITE_URL=${WEBSITE_URL:-}
+    ```
+
+1. Run `docker compose up -d`. **Settings > AI assistants** now shows the new
+   address, which ends in `/mcp`. Connect Claude or ChatGPT with that one.
+
+When you connect an app, your browser goes to your own address to ask you. So
+connect from a phone or computer that can reach it, such as one on your VPN.
 
 ## Connect Claude
 
@@ -143,11 +189,13 @@ can't use Smidgen from then on. Remove the connector in the app, too.
 ## If something doesn't work
 
 - **Claude or ChatGPT can't reach Smidgen.** On a phone that's not on your
-  Wi-Fi, open your address with `/.well-known/oauth-protected-resource` added,
-  such as `https://food.example.com/.well-known/oauth-protected-resource`. It
-  should show a line of text that starts with `{"resource":`, with the address
-  ending in `/mcp` after it. If that address starts with `http:`, set
-  `FORCE_HTTPS=true`. If you only let some addresses reach Smidgen, Anthropic
+  Wi-Fi or VPN, open the address from **Settings > AI assistants**, with `mcp`
+  at the end replaced by `.well-known/oauth-protected-resource`, such as
+  `https://food.example.com/.well-known/oauth-protected-resource`. It should
+  show a line of text that starts with `{"resource":`, with the address ending
+  in `/mcp` after it. If that address starts with `http:`, set
+  `FORCE_HTTPS=true`. If the page doesn't open, Smidgen isn't on the internet:
+  see [If Smidgen is only on your own network](#if-smidgen-is-only-on-your-own-network). If you only let some addresses reach Smidgen, Anthropic
   lists the ones Claude connects from on its
   [IP addresses](https://platform.claude.com/docs/en/api/ip-addresses) page.
 - **"This request to connect an app has expired."** Saying yes has to happen

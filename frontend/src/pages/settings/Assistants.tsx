@@ -28,8 +28,14 @@ export function Assistants() {
           <>
             <section>
               <Heading>The address to connect to</Heading>
-              <Reachable />
+              <Reachable address={data.address} apart={data.apart} privateAddress={data.private_address} />
               <CopyField label="Address" value={data.address} />
+              {data.apart && (
+                <p className="mt-2 text-sm text-quiet">
+                  This address is the connector’s own. Only AI apps get answers there, and the rest of Smidgen stays
+                  where it is.
+                </p>
+              )}
             </section>
             {data.connections.length > 0 && <Connected connections={data.connections} />}
             <HowTo />
@@ -48,22 +54,41 @@ const Heading = ({ id, children }: { id?: string; children: ReactNode }) => (
   <h2 id={id} className="rule-medium mb-2 pt-2 text-xl">{children}</h2>
 );
 
-/** Claude and ChatGPT reach Smidgen from the internet, which an address like localhost can't be */
-function Reachable() {
-  const { hostname, protocol } = window.location;
+/**
+ * Claude and ChatGPT reach Smidgen from the internet, which an address like
+ * localhost can't be. Without an address of the connector's own, apps get the
+ * one this page is open at.
+ */
+function Reachable({ address, apart, privateAddress }: { address: string; apart: boolean; privateAddress: string | null }) {
+  const { hostname, protocol } = new URL(address);
   if (isOnlyThisComputer(hostname)) {
     return (
       <p className="mb-4 bg-wash p-3">
-        You’ve opened Smidgen as <b>{hostname}</b>, which only works on this computer. Apps like Claude and ChatGPT reach
-        Smidgen from the internet, at the address you use for it elsewhere.
+        {apart
+          ? <>The connector’s address, <b>{hostname}</b>, only works on this computer. Claude and ChatGPT need one that
+            works from the internet.</>
+          : <>You’ve opened Smidgen as <b>{hostname}</b>, which only works on this computer. Apps like Claude and ChatGPT
+            reach Smidgen from the internet, at the address you use for it elsewhere.</>}
+      </p>
+    );
+  }
+  if (privateAddress) {
+    return (
+      <p className="mb-4 bg-wash p-3">
+        {hostname === privateAddress
+          ? <><b>{hostname}</b> is a private address</>
+          : <><b>{hostname}</b> points to {privateAddress}, which is a private address</>}, so Claude and ChatGPT probably
+        can’t reach Smidgen. You can{' '}
+        <External href={`${GUIDE}#if-smidgen-is-only-on-your-own-network`}>give them an address of their own</External>,
+        without putting the rest of Smidgen on the internet.
       </p>
     );
   }
   if (protocol !== 'https:') {
     return (
       <p className="mb-4 bg-wash p-3">
-        Claude and ChatGPT only connect over HTTPS, and this page is open over plain HTTP. The deployment guide explains
-        how to add HTTPS.
+        Claude and ChatGPT only connect over HTTPS, and {apart ? 'the connector’s address' : 'this page'} starts with
+        http. The deployment guide explains how to add HTTPS.
       </p>
     );
   }

@@ -265,6 +265,12 @@ says yes on the website's `/connect/:id` page, and the app gets a token for an
 hour, and one to renew it, which lasts 90 days. Apps that can't sign in use a
 key instead. Only hashes of tokens, codes, and keys are stored.
 
+With `CONNECTOR_URL` and `WEBSITE_URL`, the connector has an address of its
+own, for a Smidgen that isn't on the internet. The metadata then names that
+address everywhere but in `authorization_endpoint`, which is on the website,
+where people say yes. At the connector's address, `main.py` answers only the
+paths in `OPEN_TO_ANY_SITE`.
+
 `test_assistants.py` goes through signing in, and `test_connector.py` calls
 each tool the way an app would.
 

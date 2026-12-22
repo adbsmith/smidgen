@@ -462,7 +462,7 @@ describe('AI assistants', () => {
 
   it('shows the address, what’s connected, and how to connect', async () => {
     const user = userEvent.setup();
-    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', connections: [claude] };
+    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', apart: false, private_address: null, connections: [claude] };
     answers['DELETE /assistants/7'] = null;
     open('/settings/assistants');
     expect(await screen.findByRole('textbox', { name: 'Address' })).toHaveValue('https://food.example.com/mcp');
@@ -475,9 +475,28 @@ describe('AI assistants', () => {
     expect(screen.getByRole('link', { name: 'chatgpt.com/plugins' })).toHaveAttribute('href', 'https://chatgpt.com/plugins');
   });
 
+  it('says when the address is a private one', async () => {
+    answers['GET /assistants'] = {
+      address: 'https://smidgen.example.com/mcp', apart: false, private_address: '100.86.238.48', connections: [],
+    };
+    open('/settings/assistants');
+    expect(await screen.findByText(/points to 100\.86\.238\.48/)).toHaveTextContent(
+      'smidgen.example.com points to 100.86.238.48, which is a private address, so Claude and ChatGPT probably can’t reach Smidgen.',
+    );
+    expect(screen.getByRole('link', { name: 'give them an address of their own' }))
+      .toHaveAttribute('href', expect.stringContaining('#if-smidgen-is-only-on-your-own-network'));
+  });
+
+  it('says when the connector has an address of its own', async () => {
+    answers['GET /assistants'] = { address: 'https://ai.example.com/mcp', apart: true, private_address: null, connections: [] };
+    open('/settings/assistants');
+    expect(await screen.findByText(/This address is the connector’s own/)).toBeInTheDocument();
+    expect(screen.queryByText(/private address|only works on this computer|only connect over HTTPS/)).not.toBeInTheDocument();
+  });
+
   it('makes a key for an app that can’t sign in', async () => {
     const user = userEvent.setup();
-    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', connections: [] };
+    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', apart: false, private_address: null, connections: [] };
     answers['POST /assistants/keys'] = (body: { name: string; can_change: boolean }) => (
       { ...claude, id: 8, kind: 'key', from: null, name: body.name, can_change: body.can_change, key: 'sm_ai_secret' }
     );
@@ -519,7 +538,10 @@ describe('AI assistants', () => {
   });
 
   it('shows in Settings', async () => {
-    answers['GET /assistants'] = { address: 'https://food.example.com/mcp', connections: [claude, { ...claude, id: 8, name: 'Goose' }] };
+    answers['GET /assistants'] = {
+      address: 'https://food.example.com/mcp', apart: false, private_address: null,
+      connections: [claude, { ...claude, id: 8, name: 'Goose' }],
+    };
     open('/settings');
     expect(await screen.findByRole('link', { name: /^AI assistants.*connected$/ })).toHaveTextContent('Claude and Goose connected');
   });

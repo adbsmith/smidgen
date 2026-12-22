@@ -15,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import assistants
-from ..assistants import AUTH_METHODS, SCOPES, OAuthError, connector_url, public_base
+from ..assistants import AUTH_METHODS, SCOPES, OAuthError, connector_base, connector_url, website_base
+from ..config import settings
 from ..db import get_db
 from ..models import AssistantClient, AssistantConnection, User
 from ..schemas import AssistantAnswer, AssistantKeyIn
@@ -38,7 +39,7 @@ def oauth_error(error: OAuthError) -> JSONResponse:
 @oauth.get("/.well-known/oauth-protected-resource/mcp")
 def resource_metadata(request: Request) -> JSONResponse:
     """What the connector is and who gives out its tokens (RFC 9728)"""
-    base = public_base(request)
+    base = connector_base(request)
     return JSONResponse({
         "resource": base + "/mcp",
         "authorization_servers": [base],
@@ -51,11 +52,11 @@ def resource_metadata(request: Request) -> JSONResponse:
 
 @oauth.get("/.well-known/oauth-authorization-server")
 def server_metadata(request: Request) -> JSONResponse:
-    """How to sign in (RFC 8414)"""
-    base = public_base(request)
+    """How to sign in (RFC 8414). People say yes on the website, which may be at another address than the rest."""
+    base = connector_base(request)
     return JSONResponse({
         "issuer": base,
-        "authorization_endpoint": base + "/oauth/authorize",
+        "authorization_endpoint": website_base(request) + "/oauth/authorize",
         "token_endpoint": base + "/oauth/token",
         "registration_endpoint": base + "/oauth/register",
         "revocation_endpoint": base + "/oauth/revoke",
@@ -123,7 +124,7 @@ def authorize(request: Request, db: Session = Depends(get_db)) -> RedirectRespon
     try:
         row = assistants.start_request(db, client, params, request)
     except OAuthError as error:
-        back = assistants.back_to(redirect_uri, public_base(request), error=error.error,
+        back = assistants.back_to(redirect_uri, connector_base(request), error=error.error,
                                   error_description=error.description, state=params.get("state"))
         return RedirectResponse(back, status_code=302)
     return RedirectResponse(f"/connect/{row.id}", status_code=302)
@@ -164,7 +165,18 @@ async def revoke(request: Request, db: Session = Depends(get_db)) -> JSONRespons
 @router.get("")
 def list_connections(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """The address to connect apps to, and the apps and keys someone has connected"""
-    return {"address": connector_url(request), "connections": assistants.connections_of(db, user)}
+    address = connector_url(request)
+    return {
+        "address": address,
+        # Whether the connector has an address of its own, set by whoever runs Smidgen
+        "apart": settings.connector_apart,
+        # So the page can say that Claude's servers can't reach a private address. Not for an address set on
+        # purpose: inside a VPN, a name can point to a private address that the internet sees another way.
+        "private_address": None if settings.connector_apart else assistants.private_address(
+            urlsplit(address).hostname or ""
+        ),
+        "connections": assistants.connections_of(db, user),
+    }
 
 
 @router.delete("/{connection_id}", status_code=204)

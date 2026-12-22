@@ -357,6 +357,10 @@ export interface AssistantConnection {
 export interface Assistants {
   /** What to paste into an AI app */
   address: string;
+  /** Whether the connector has an address of its own, set on the server */
+  apart: boolean;
+  /** What the address's name points to, if the internet can't reach that */
+  private_address: string | null;
   connections: AssistantConnection[];
 }
 

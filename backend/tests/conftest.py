@@ -10,7 +10,8 @@ import zipfile
 # Before anything from the app is imported, so it never touches a real database
 os.environ["DATA_DIR"] = tempfile.mkdtemp()
 os.environ["LOAD_FOODS"] = "false"
-for name in ("MEALIE_URL", "MEALIE_API_TOKEN", "FDC_API_KEY", "FORCE_HTTPS", "OPEN_FOOD_FACTS", "CONTACT_EMAIL"):
+for name in ("MEALIE_URL", "MEALIE_API_TOKEN", "FDC_API_KEY", "FORCE_HTTPS", "OPEN_FOOD_FACTS", "CONTACT_EMAIL",
+             "CONNECTOR_URL", "WEBSITE_URL"):
     os.environ.pop(name, None)
 
 import bcrypt

@@ -75,9 +75,19 @@ def public_base(request: Request) -> str:
     return f"{'https' if secure else request.url.scheme}://{host}"
 
 
+def connector_base(request: Request) -> str:
+    """Where AI apps reach Smidgen: CONNECTOR_URL, or else wherever the request came to"""
+    return settings.connector_url or public_base(request)
+
+
+def website_base(request: Request) -> str:
+    """Where people sign in and say yes to an app: WEBSITE_URL, or else wherever the request came to"""
+    return settings.website_url or public_base(request)
+
+
 def connector_url(request: Request) -> str:
     """The address an AI app connects to"""
-    return public_base(request) + "/mcp"
+    return connector_base(request) + "/mcp"
 
 
 def is_this_server(resource: str, request: Request) -> bool:
@@ -86,7 +96,7 @@ def is_this_server(resource: str, request: Request) -> bool:
     Only the host and path count, since a proxy may hide that it's HTTPS.
     """
     parts = urlsplit(resource)
-    ours = urlsplit(public_base(request))
+    ours = urlsplit(connector_base(request))
     return parts.netloc.lower() == ours.netloc.lower() and parts.path.rstrip("/") in ("", "/mcp")
 
 
@@ -213,16 +223,30 @@ def is_description_address(client_id: str) -> bool:
     )
 
 
+def _addresses(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """Every address a name points to, IPv4 first, or none if it can't be looked up"""
+    try:
+        found = {info[4][0].split("%")[0] for info in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
+        return sorted((ipaddress.ip_address(address) for address in found), key=lambda ip: (ip.version, ip))
+    except (OSError, UnicodeError, ValueError):
+        return []
+
+
 def _public_host(host: str) -> bool:
     """Whether every address a name points to is on the internet, so reading it can't reach this network"""
-    try:
-        addresses = {info[4][0] for info in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
-    except (OSError, UnicodeError):
-        return False
-    try:
-        return bool(addresses) and all(ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses)
-    except ValueError:
-        return False
+    addresses = _addresses(host)
+    return bool(addresses) and all(address.is_global for address in addresses)
+
+
+def private_address(host: str) -> Optional[str]:
+    """
+    The address a name points to if the internet can't reach it, such as
+    192.168.1.20 or a VPN's 100.86.238.48. None if it can, or if it's unknown.
+    """
+    addresses = _addresses(host)
+    if not addresses or any(address.is_global for address in addresses):
+        return None
+    return str(addresses[0])
 
 
 def read_description(client_id: str) -> dict[str, Any]:
@@ -325,7 +349,7 @@ def start_request(db: Session, client: AssistantClient, params: dict[str, str], 
     db.execute(delete(AssistantRequest).where(AssistantRequest.created_at < utcnow() - REQUEST_LENGTH))
     row = AssistantRequest(
         id=secrets.token_urlsafe(16), client_id=client.id, redirect_uri=params["redirect_uri"],
-        state=params.get("state"), code_challenge=challenge, resource=resource, issuer=public_base(request),
+        state=params.get("state"), code_challenge=challenge, resource=resource, issuer=connector_base(request),
         # Without a scope it may ask for anything, and the person decides
         wants_changes="write" in known or not known,
     )

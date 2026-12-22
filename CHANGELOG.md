@@ -5,6 +5,12 @@ What's new in each version of Smidgen, with the newest first. Every version befo
 <!-- What's under "Not released yet" becomes the notes of the next release. An
      item is one long line, because GitHub keeps line breaks in release notes. -->
 
+## Not released yet
+
+**iPhone app:** It hasn't changed, so you don't have to install it again.
+
+- **AI apps when Smidgen is only on your own network:** If you reach Smidgen only at home or over a VPN such as Tailscale, Claude and ChatGPT can't reach it, so connecting them failed. You can now give the connector a public address of its own, with a tunnel such as Cloudflare Tunnel or Tailscale Funnel, without putting the rest of Smidgen on the internet: at that address, only AI apps get answers, and you still say yes to each one at your own address. Set the new address as `CONNECTOR_URL` and your own as `WEBSITE_URL`. If your `docker-compose.yml` is from an earlier version, add the two lines for them that [the guide](docs/ai-assistants.md#if-smidgen-is-only-on-your-own-network) shows. **Settings > AI assistants** also says now when Smidgen's address is a private one.
+
 ## 0.3.0 (2026-12-22)
 
 **iPhone app:** It hasn't changed, so you don't have to install it again.

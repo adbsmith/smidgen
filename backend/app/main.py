@@ -2,6 +2,7 @@
 import logging
 import mimetypes
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -76,9 +77,20 @@ CORS_HEADERS = {
 }
 
 
+def only_for_ai_apps(request: Request) -> bool:
+    """
+    Whether the request came to the connector's own address, where nothing but
+    what AI apps need answers. That address can be on the internet while the
+    rest of Smidgen isn't.
+    """
+    return settings.connector_apart and request.url.hostname == urlsplit(settings.connector_url).hostname
+
+
 @app.middleware("http")
 async def protect(request: Request, call_next):
     open_to_all = request.url.path in OPEN_TO_ANY_SITE
+    if not open_to_all and only_for_ai_apps(request):
+        return PlainTextResponse("Only AI apps connect here. Open Smidgen at its own address.", status_code=404)
     if open_to_all and request.method == "OPTIONS":
         return Response(status_code=204, headers=CORS_HEADERS)
     length = request.headers.get("content-length", "")

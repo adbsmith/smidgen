@@ -28,7 +28,7 @@ from starlette.responses import JSONResponse
 
 from . import __version__
 from . import db as database
-from .assistants import Caller, caller_for, public_base
+from .assistants import Caller, caller_for, connector_base
 from .config import settings
 from .diets import Avoided, avoided_by, contents, fits
 from .foods import find_unit, unit_options
@@ -775,7 +775,7 @@ class Connector:
         token = token_from(request)
         caller, expired = await anyio.to_thread.run_sync(_who, token)
         if caller is None:
-            base = public_base(request)
+            base = connector_base(request)
             metadata = f"{base}/.well-known/oauth-protected-resource/mcp"
             challenge = f'Bearer resource_metadata="{metadata}", scope="read write"'
             if token:

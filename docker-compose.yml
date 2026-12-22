@@ -21,6 +21,9 @@ services:
       - FORCE_HTTPS=${FORCE_HTTPS:-}
       # Which address may say who a request is really from. See .env.example.
       - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Only for AI apps, if Smidgen isn't on the internet. See .env.example.
+      - CONNECTOR_URL=${CONNECTOR_URL:-}
+      - WEBSITE_URL=${WEBSITE_URL:-}
     restart: unless-stopped
 
 volumes:

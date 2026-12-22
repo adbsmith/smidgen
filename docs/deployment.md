@@ -61,6 +61,8 @@ of them.
 | `CONTACT_EMAIL` | Sent to Open Food Facts with each lookup, so they can reach you about your use of their service. | Not set |
 | `FORCE_HTTPS` | Set to `true` when people reach the app over HTTPS. It marks cookies as HTTPS-only and tells browsers to keep using HTTPS. | Not set |
 | `FORWARDED_ALLOW_IPS` | The address of your reverse proxy. See [Set FORWARDED_ALLOW_IPS](#set-forwarded_allow_ips). | `127.0.0.1` |
+| `CONNECTOR_URL` | A public address of the AI connector's own, if Smidgen isn't on the internet. See [If Smidgen is only on your own network](ai-assistants.md#if-smidgen-is-only-on-your-own-network). | Not set |
+| `WEBSITE_URL` | The address you open Smidgen at, which goes with `CONNECTOR_URL` | Not set |
 | `SMIDGEN_VERSION` | Stays at one version, such as `0.1.0`. See [Go back to an older version](#go-back-to-an-older-version). | The newest |
 
 These are for running the app [without Docker](#run-without-docker):
