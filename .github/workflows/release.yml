@@ -12,6 +12,10 @@ on:
         description: Publish it. Without this, it only tries everything out.
         type: boolean
         default: true
+      iphone:
+        description: Test the iPhone app. Leave it out only when GitHub has no Macs, and nothing the app uses changed.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -51,12 +55,15 @@ jobs:
   iphone:
     name: iPhone app
     needs: notes
+    if: inputs.iphone
     uses: ./.github/workflows/iphone.yml
 
   # One image for PCs and most servers, and one for a Raspberry Pi and newer Macs
   image:
     name: Image for ${{ matrix.processor }}
     needs: [tests, iphone]
+    # Also when the iPhone app's tests were left out on purpose
+    if: ${{ !cancelled() && needs.tests.result == 'success' && (needs.iphone.result == 'success' || (needs.iphone.result == 'skipped' && !inputs.iphone)) }}
     strategy:
       matrix:
         include:
@@ -94,7 +101,8 @@ jobs:
   # Everything that people get to see happens here, once all of the above has worked
   publish:
     name: Publish
-    if: inputs.publish
+    # Said in full, because with the iPhone app's tests left out, a job before this one was skipped
+    if: ${{ !cancelled() && inputs.publish && needs.notes.result == 'success' && needs.image.result == 'success' }}
     needs: [notes, image]
     runs-on: ubuntu-latest
     permissions:
@@ -140,6 +148,7 @@ jobs:
   # What anyone gets who follows the quick start from now on
   install:
     name: Install it
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     needs: publish
     runs-on: ubuntu-latest
     permissions: {}

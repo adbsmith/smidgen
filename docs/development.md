@@ -83,7 +83,9 @@ the notes, and move the branch `release`, which people install from. To try all
 that without publishing anything, uncheck **Publish it**.
 
 If a part of it fails for no good reason, such as a simulator that got stuck,
-press **Re-run failed jobs**.
+press **Re-run failed jobs**. If GitHub has no Macs for the iPhone tests for
+hours, and nothing that the iPhone app uses has changed, you can run it again
+with **Test the iPhone app** unchecked.
 
 Make a release now and then even if there's little new. Each image has the
 security fixes for Python and the operating system from the day it was built.
