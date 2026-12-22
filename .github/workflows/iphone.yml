@@ -39,10 +39,8 @@ jobs:
       matrix:
         include:
           - { ios: 27, machine: xcode-27 }
-          # GitHub's Apple-silicon Macs of these kinds were all taken for hours at a time. Its Intel ones have the
-          # same Xcode and simulators.
-          - { ios: 26, machine: macos-26-intel }
-          - { ios: 18, machine: macos-15-intel }
+          - { ios: 26, machine: macos-26 }
+          - { ios: 18, machine: macos-15 }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
