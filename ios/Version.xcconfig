@@ -1,4 +1,4 @@
 // The version of the iPhone app, which is the same as the server's. It has a
 // file of its own so that a release doesn't change the project, where people
 // choose their own team. scripts/release.py sets both.
-MARKETING_VERSION = 0.2.0
+MARKETING_VERSION = 0.3.0
