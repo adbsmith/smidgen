@@ -39,7 +39,8 @@ jobs:
       matrix:
         include:
           - { ios: 27, machine: xcode-27 }
-          - { ios: 26, machine: macos-26 }
+          # GitHub's macos-26 Macs are often all taken. This kind has Xcode 26 and the iOS 26 simulator too.
+          - { ios: 26, machine: macos-15 }
           - { ios: 18, machine: macos-15 }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.machine }}
@@ -60,7 +61,7 @@ jobs:
           # Searching the disk isn't needed, and takes a share of a small machine
           sudo mdutil -a -i off > /dev/null 2>&1 || true
       - name: Use the newest Xcode 26 on an older machine
-        if: matrix.ios == 18
+        if: matrix.machine == 'macos-15'
         run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - run: ios/scripts/test.sh ${{ matrix.ios }}
       - name: Keep the pictures and logs
