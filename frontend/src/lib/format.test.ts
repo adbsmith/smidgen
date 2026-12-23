@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   amountText, caloriesLeft, distanceText, fromFeet, listText, nutrientInText, originText, parseAmount, servingText, short, toFeet,
+  unitNames,
 } from './format';
 
 describe('reading amounts', () => {
@@ -64,3 +65,17 @@ describe('writing about nutrients', () => {
     expect(listText(['iron, 5%', 'zinc, 6%'], ';')).toBe('iron, 5%; and zinc, 6%');
   });
 });
+
+it('names each unit with what one weighs', () => {
+  const unit = (label: string, grams: number | null, own = false) => ({ label, grams, default_amount: 1, own });
+  expect(unitNames([unit('slice', 28, true), unit('tbsp', 14.78), unit('g', 1), unit('oz', 28.35), unit('lb', 453.6)]))
+    .toEqual(['slice (28 g)', 'tbsp (15 g)', 'g', 'oz (28 g)', 'lb (454 g)']);
+  expect(unitNames([unit('bottle', 296, true), unit('ml', 1), unit('tsp', 4.93)])).toEqual(['bottle (296 ml)', 'ml', 'tsp (4.9 ml)']);
+  // Without a weight, a serving is all there is to say
+  expect(unitNames([unit('bar', 1, true), unit('serving', 1)])).toEqual(['bar', 'serving']);
+  // A serving size of 30 g is one of the food's own, and still grams
+  expect(unitNames([unit('g', 1, true), unit('oz', 28.35)])).toEqual(['g', 'oz (28 g)']);
+  // A unit that a recipe brought in, which nobody has weighed
+  expect(unitNames([unit('pack', null), unit('g', 1)])).toEqual(['pack', 'g']);
+});
+

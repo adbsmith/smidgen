@@ -34,8 +34,18 @@ const FRACTIONS: Record<string, number> = {
   '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8,
 };
 
-/** Enough digits to get the same number back, without the noise of dividing and multiplying */
-export const tidy = (value: number) => String(Number(value.toPrecision(4)));
+/** The unit a food's amounts are kept in, from the units it can be logged in: the one that is one of itself */
+function baseOf(units: UnitOption[]): string | undefined {
+  const base = (unit: UnitOption) => unit.grams === 1 && ['g', 'ml', 'serving'].includes(unit.label);
+  return (units.find((unit) => !unit.own && base(unit)) ?? units.find(base))?.label;
+}
+
+/** Each unit with what one weighs, as labels write it: "slice (28 g)". Not grams themselves, or for a food without a weight. */
+export function unitNames(units: UnitOption[]): string[] {
+  const base = baseOf(units);
+  return units.map(({ label, grams }) =>
+    (base === 'g' || base === 'ml') && label !== base && grams ? `${label} (${short(grams)} ${base})` : label);
+}
 
 /** Read an amount the way people write them: "1.5", "1/2", "1 1/2", "1½", "1,5". Null if it isn't one. */
 export function parseAmount(text: string): number | null {

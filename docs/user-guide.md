@@ -103,11 +103,11 @@ Open **Foods > New food** and copy the label. In the [iPhone
 app](iphone-app.md#photograph-a-label), you can photograph the label instead,
 and only check the numbers.
 
-- **Serving size** is what the label says, such as `2/3 cup (55 g)`. Each unit
-  in it is a way to log the food, so give all that the label does, with a `/`
-  between them: `1 oz (28 g / about 23 almonds)`. Smidgen works out more from
-  them, such as tablespoons from a cup, and ounces from grams. Without a
-  weight, you can only log the food by the serving.
+- **Serving size** is what the label says, such as 2 cookies that weigh 30 g.
+  Without a weight, you can only log the food by the serving.
+- **Add a serving size** for each other way you'd log it, such as 1 slice or
+  the whole bag, with what that weighs. Smidgen works out more units from them:
+  tablespoons from a cup, and ounces from grams.
 - **Vitamins and minerals** can be typed as a percentage, such as `15%`, the
   way labels show them.
 - **Leave out** what the label doesn't say. The app then knows that it's

@@ -16,7 +16,7 @@ describe('filling in a label', () => {
   it('starts with nothing', () => {
     const draft = fillIn(emptyFood({ barcode: '123' }), reading({ energy: '190', iron: '15%' }, { serving: bars }), nutrients);
     expect(draft).toMatchObject({
-      barcode: '123', serving: '2 bars (42 g)', nutrients: { energy: '190', iron: '15%' },
+      barcode: '123', servingAmount: '2', servingUnit: 'bars', weight: '42', weightUnit: 'g', nutrients: { energy: '190', iron: '15%' },
     });
   });
 
@@ -26,19 +26,13 @@ describe('filling in a label', () => {
       units: [{ label: 'serving', grams: 100, default_amount: 1 }, { label: 'g', grams: 1, default_amount: 100 }],
     });
     const draft = fillIn(draftFrom(online), reading({ energy: '190', sodium: '140' }, { serving: bars }), nutrients);
-    expect(draft).toMatchObject({ name: 'Oat bars', serving: '2 bars (42 g)', nutrients: { energy: '190', sodium: '140', carbs: '28.98', omega_3: '0.84' } });
+    expect(draft).toMatchObject({ name: 'Oat bars', weight: '42', nutrients: { energy: '190', sodium: '140', carbs: '28.98', omega_3: '0.84' } });
   });
 
   it('adds to what an earlier photo showed', () => {
     const first = fillIn(emptyFood(), reading({ energy: '190', iron: '1' }, { serving: bars }), nutrients);
     const second = fillIn(first, reading({ iron: '1.4', sodium: '140' }, { supplement: true }), nutrients);
-    expect(second).toMatchObject({ serving: '2 bars (42 g)', supplement: true, nutrients: { energy: '190', iron: '1.4', sodium: '140' } });
-  });
-
-  it('keeps the weight from before when a photo doesn’t show it', () => {
-    const first = fillIn(emptyFood(), reading({ energy: '190' }, { serving: bars }), nutrients);
-    const second = fillIn(first, reading({}, { serving: { ...bars, amount: '1', unit: 'bar', weight: null, weight_unit: null } }), nutrients);
-    expect(second.serving).toBe('1 bar (42 g)');
+    expect(second).toMatchObject({ servingUnit: 'bars', weight: '42', supplement: true, nutrients: { energy: '190', iron: '1.4', sodium: '140' } });
   });
 
   it('keeps the size of a serving when the amounts are for 100 grams', () => {
@@ -46,7 +40,7 @@ describe('filling in a label', () => {
     const measures = [{ label: 'serving (2 biscuits)', weight: 25 }];
     const label = reading({ energy: '435' }, { serving: per100, measures });
     const draft = fillIn(fillIn(emptyFood(), label, nutrients), label, nutrients);
-    expect(draft).toMatchObject({ serving: '100 g', measures: [{ label: 'serving (2 biscuits)', weight: '25' }] });
+    expect(draft).toMatchObject({ weight: '100', measures: [{ amount: '1', label: 'serving (2 biscuits)', weight: '25' }] });
   });
 });
 

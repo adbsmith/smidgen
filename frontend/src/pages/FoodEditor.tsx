@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import { readLabel, useCanReadLabels, useDeleteFood, useFood, useSaveFood } from '../api';
 import { Dialog } from '../components/Dialog';
-import { Basics, Measures, Name, NutrientField, Serving, type Seen } from '../components/FoodFields';
+import { Basics, Name, NutrientField, Serving, type Seen } from '../components/FoodFields';
 import { LabelPhotos, PhotographAgain, PhotographLabel } from '../components/LabelPhoto';
 import { LeaveDialog } from '../components/LeaveDialog';
 import { useToast } from '../components/Toast';
@@ -17,7 +17,6 @@ import { listText, nutrientInText, round } from '../lib/format';
 import type { LabelPhoto as Photo } from '../lib/iphone';
 import { ON_A_SUPPLEMENT, ON_THE_LABEL, atTheThickLine, fillIn, toCheck } from '../lib/label';
 import { LABEL_SECTIONS, depthIn, useNutrientIndex } from '../lib/nutrients';
-import { readServing, servingName } from '../lib/serving';
 import { useOverlay } from '../lib/overlay';
 import { useUnsaved } from '../lib/useUnsaved';
 import { SECTIONS, type BarcodeResult, type Food, type LabelReading, type Meal, type Nutrients } from '../types';
@@ -108,7 +107,7 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
       .filter(([, value]) => value !== null),
   ) as Nutrients;
   const expected = caloriesDisagree(typed);
-  const serving = servingName(draft.serving);
+  const serving = [draft.servingAmount, draft.servingUnit].join(' ').trim() || 'serving';
   const row = (key: string, _: number, list: string[]) => (
     <NutrientField
       key={key} nutrient={nutrients.get(key)!} depth={depthIn(list, key, nutrients)} value={draft.nutrients[key] ?? ''}
@@ -126,9 +125,10 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
   function seen(key: string): Seen {
     return checking ? label.found.get(key) ?? (shown.has(key) ? null : undefined) : undefined;
   }
-  // Once it's been saved with a mistake in the serving size, the message goes as soon as that's right
-  const servingError = errors.serving && readServing(draft.serving).error;
-  const hasErrors = !!(errors.name || servingError || errors.measures || Object.keys(errors.nutrients).length);
+  // After saving with a mistake in the serving sizes, each message goes as soon as that's put right
+  const now = errors.serving || errors.weight || errors.measures ? readFood(draft, nutrients).errors : errors;
+  const live: FoodErrors = { ...errors, serving: now.serving, weight: now.weight, measures: now.measures };
+  const hasErrors = !!(live.name || live.serving || live.weight || live.measures || Object.keys(live.nutrients).length);
 
   const basics = <Basics draft={draft} set={set} photo={checking} />;
   return (
@@ -154,7 +154,7 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
             {draft.supplement ? 'Supplement Facts' : 'Nutrition Facts'}
           </h2>
         </div>
-        <Serving draft={draft} set={set} error={servingError} seen={checking ? label.serving : undefined} />
+        <Serving draft={draft} set={set} errors={live} seen={checking ? label.serving : undefined} />
         <div className="rule-thick pt-1.5">
           <p className="mb-1 text-sm font-extrabold">Amount per {serving}</p>
           {!checking && (
@@ -185,7 +185,6 @@ function Form({ start, food }: { start: FoodDraft; food: Food | null }) {
       </div>
 
       {checking && basics}
-      <Measures draft={draft} set={set} error={errors.measures} photo={checking} />
 
       <div className={cx('rule-medium space-y-4 pt-4', checking ? 'mt-5' : 'mt-8')}>
         {food && (

@@ -81,6 +81,9 @@ describe('the diary', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search foods' }), 'rice');
     await user.click(await screen.findByRole('button', { name: /Rice, white, cooked/ }));
     const amount = await screen.findByRole('textbox', { name: 'Amount' });
+    // Each unit says what it weighs
+    const units = within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option');
+    expect(units.map((option) => option.textContent)).toEqual(['cup (158 g)', 'g', 'oz (28 g)']);
     await user.clear(amount);
     await user.type(amount, '1 1/2');
     await user.click(screen.getByRole('button', { name: 'Add' }));
@@ -294,7 +297,8 @@ describe('the diary', () => {
     await user.click(screen.getByRole('button', { name: 'Create a supplement' }));
     expect(await screen.findByRole('heading', { name: 'Supplement Facts' })).toBeVisible();
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Iron');
-    await user.type(screen.getByRole('textbox', { name: 'Serving size' }), '1 tablet');
+    await user.clear(screen.getByRole('textbox', { name: 'Serving size, unit' }));
+    await user.type(screen.getByRole('textbox', { name: 'Serving size, unit' }), 'tablet');
     await user.type(screen.getByRole('textbox', { name: 'Iron' }), '100%');
     await user.click(screen.getByRole('button', { name: 'Add supplement' }));
 
@@ -306,34 +310,43 @@ describe('the diary', () => {
     });
   });
 
-  it('takes a serving size the way the label prints it', async () => {
+  it('adds a food with more than one serving size', async () => {
     const user = userEvent.setup();
-    const milk = food({ id: 22, name: 'Oat milk', source: 'custom' });
-    Object.assign(answers, { 'POST /foods': milk, 'GET /foods/22': milk });
+    const almonds = food({ id: 23, name: 'Almonds', source: 'custom' });
+    Object.assign(answers, { 'POST /foods': almonds, 'GET /foods/23': almonds });
     open('/foods/new');
-    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Oat milk');
-    const serving = screen.getByRole('textbox', { name: 'Serving size' });
-    expect(serving).toHaveAccessibleDescription(/^Write it like the label/);
-    expect(screen.getByText('Amount per 1 serving')).toBeVisible();
-    await user.type(serving, '1 cup (240)');
-    await user.type(screen.getByRole('textbox', { name: 'Calories' }), '120');
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Almonds');
+    const unit = screen.getByRole('textbox', { name: 'Serving size, unit' });
+    await user.clear(unit);
+    await user.type(unit, 'oz');
+    await user.type(screen.getByRole('textbox', { name: 'Weight of a serving' }), '28');
+    await user.type(screen.getByRole('textbox', { name: 'Calories' }), '164');
+
+    // A new one is ready to be named
+    await user.click(screen.getByRole('button', { name: 'Add a serving size' }));
+    expect(screen.getByRole('textbox', { name: 'Serving size 2, unit' })).toHaveFocus();
+    await user.keyboard('almonds');
+    await user.click(screen.getByRole('button', { name: 'Add a serving size' }));
+    await user.keyboard('box');
     await user.click(screen.getByRole('button', { name: 'Add food' }));
-    expect(serving).toHaveFocus();
-    expect(serving).toHaveAccessibleDescription(/^Write each amount with its unit, like 55\sg. “240” doesn’t have one./);
+    // What's wrong is where the cursor goes
+    expect(screen.getByRole('textbox', { name: 'Weight of serving size 2' })).toHaveFocus();
+    expect(screen.getByText('Give each serving size a name and a weight, like 1 slice, 28 g.')).toBeVisible();
     expect(sent).toEqual([]);
 
-    await user.clear(serving);
-    await user.type(serving, '1 cup (240 mL / 228 g)');
-    expect(serving).toHaveAccessibleDescription(/^Write it like the label/);
+    const amount = screen.getByRole('textbox', { name: 'Serving size 2, amount' });
+    await user.clear(amount);
+    await user.type(amount, '23');
+    await user.type(screen.getByRole('textbox', { name: 'Weight of serving size 2' }), '28');
+    await user.click(screen.getByRole('button', { name: 'Remove serving size 3' }));
+    expect(screen.queryByRole('textbox', { name: 'Serving size 3, unit' })).toBeNull();
+    // Once it's right, the message goes
+    expect(screen.queryByText(/Give each serving size/)).toBeNull();
     expect(screen.queryByText(/Something isn’t filled in right/)).toBeNull();
-    expect(screen.getByText('Amount per 1 cup')).toBeVisible();
-    // With a weight, it can have other measures too
-    expect(screen.getByRole('heading', { name: 'Other measures' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Add food' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toMatchObject({
-      base_unit: 'g', nutrients: { energy: (120 / 228) * 100 },
-      servings: [{ label: 'cup', grams: 228, default_amount: 1 }, { label: 'ml', grams: 0.95 }],
+      base_unit: 'g', servings: [{ label: 'oz', grams: 28, default_amount: 1 }, { label: 'almonds', grams: 28 / 23, default_amount: 23 }],
     });
   });
 
@@ -843,11 +856,11 @@ describe('in the iPhone app', () => {
       expect(sent).toEqual([{ request: 'POST /foods/label', body: { looks: photo.looks } }]);
       // Everything is where it is on the label
       expect(boxes()).toEqual([
-        'Name', 'Serving size', 'Calories', 'Protein', 'Sodium', 'Total fat', 'Iron',
+        'Name', 'Serving size, amount', 'Serving size, unit', 'Weight of a serving', 'Calories', 'Protein', 'Sodium', 'Total fat', 'Iron',
         'Brand', 'Barcode',
       ]);
       expect(screen.getByRole('textbox', { name: 'Barcode' })).toHaveValue('0012345678905');
-      expect(screen.getByRole('textbox', { name: 'Serving size' })).toHaveValue('2 bars (42 g)');
+      expect(screen.getByRole('textbox', { name: 'Weight of a serving' })).toHaveValue('42');
       expect(screen.getByRole('textbox', { name: 'Total fat' })).toHaveAccessibleDescription('“Less than” counts as half.');
       expect(screen.getAllByText('Not found on the photo')).toHaveLength(2);
       const sodium = screen.getByRole('textbox', { name: 'Sodium' });
@@ -857,7 +870,7 @@ describe('in the iPhone app', () => {
       expect(sodium).not.toHaveAccessibleDescription();
 
       const name = screen.getByRole('textbox', { name: 'Name' });
-      await user.type(screen.getByRole('textbox', { name: 'Serving size' }), '{Enter}');
+      await user.type(screen.getByRole('textbox', { name: 'Serving size, unit' }), '{Enter}');
       expect(name).not.toHaveAccessibleDescription();
       await user.click(screen.getByRole('button', { name: 'Add food' }));
       expect(name).toHaveFocus();
@@ -890,7 +903,7 @@ describe('in the iPhone app', () => {
       expect(await screen.findByDisplayValue('1.4')).toBeVisible();
       expect(screen.getByRole('textbox', { name: 'Sodium' })).toHaveValue('140');
       expect(screen.getByRole('textbox', { name: 'Calories' })).toHaveValue('190');
-      expect(boxes().slice(2, -2)).toEqual(['Calories', 'Protein', 'Sodium', 'Total fat', 'Total carbohydrate', 'Iron']);
+      expect(boxes().slice(4, -2)).toEqual(['Calories', 'Protein', 'Sodium', 'Total fat', 'Total carbohydrate', 'Iron']);
       expect(screen.queryByText('Hard to read:')).toBeNull();
       expect(screen.getByText('Not found:').parentElement).toHaveTextContent('Not found: protein and total carbohydrate');
       expect(asked.filter(({ ask }) => ask === 'label')).toHaveLength(2);

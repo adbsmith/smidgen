@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 
-import { amountText, mealName, parseAmount, scale, servingText } from '../lib/format';
+import { amountText, mealName, parseAmount, scale, servingText, unitNames } from '../lib/format';
 import { SECTIONS, type Meal, type Nutrients, type UnitOption } from '../types';
 import { FactsLabel, MacroLine } from './FactsLabel';
 import { SelectField, TextField } from './ui';
@@ -61,7 +61,7 @@ export function AmountForm({ formId, units, nutrients, start, onSubmit, children
           error={tried && !valid ? 'Enter a number, like 1.5 or 1/2.' : null}
         />
         <SelectField label="Unit" value={unit.label} onChange={(event) => pickUnit(event.target.value)}>
-          {units.map((option) => <option key={option.label}>{option.label}</option>)}
+          {unitNames(units).map((name, index) => <option key={units[index]!.label} value={units[index]!.label}>{name}</option>)}
         </SelectField>
       </div>
       <SelectField label="Meal" value={meal} onChange={(event) => setMeal(event.target.value as Meal)} className="mt-3">

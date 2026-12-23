@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { useFetchFood } from '../api';
-import { parseAmount, round, scale, short } from '../lib/format';
+import { parseAmount, round, scale, short, unitNames } from '../lib/format';
 import { asksWeight, gramsOf, rowFor, stateOf, unitOf, withFood, withUnit, type Row } from '../lib/ingredients';
 import { useOverlay } from '../lib/overlay';
 import type { BaseUnit, FoodSummary } from '../types';
@@ -124,7 +124,7 @@ function IngredientRow({ row, onChange, onPick, onRemove }: {
             className="field min-w-0 flex-1 sm:max-w-64"
           >
             {!unit && <option value={row.unit}>{row.unit || 'Pick a unit'}</option>}
-            {food.units.map((option) => <option key={option.label}>{option.label}</option>)}
+            {unitNames(food.units).map((name, index) => <option key={food.units[index]!.label} value={food.units[index]!.label}>{name}</option>)}
           </select>
           {grams !== null && food.base_unit !== 'serving' && row.unit !== food.base_unit && (
             <span className="text-sm text-quiet">{short(grams)} {food.base_unit}</span>

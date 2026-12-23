@@ -1,9 +1,8 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useId, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 
-import type { FoodDraft } from '../lib/foodForm';
+import { measureProblems, type FoodDraft, type FoodErrors, type Measure } from '../lib/foodForm';
 import { INDENT } from '../lib/nutrients';
-import { readServing } from '../lib/serving';
 import type { LabelReading, Nutrient } from '../types';
 import { LabelLines } from './LabelPhoto';
 import { Button, Checkbox, IconButton, Input, TextField, cx } from './ui';
@@ -32,8 +31,6 @@ const WHY: Record<NonNullable<NonNullable<Seen>['why']>, string> = {
   iu: 'Converted from IU.',
   old_percentage: 'Worked out from the percentage.',
 };
-/** An example that doesn't break across two lines */
-const together = (text: string) => text.replaceAll(' ', '\u00a0');
 const NotFound = () => <p className="text-sm text-quiet">Not found on the photo</p>;
 
 /** After a photo, there's more to check below a box. So the return key only closes the keyboard, and doesn't save yet. */
@@ -69,32 +66,119 @@ export function Basics({ draft, set, photo }: Part & { photo: boolean }) {
   );
 }
 
-export function Serving({ draft, set, error, seen }: Part & { seen: SeenServing }) {
+/**
+ * The serving size on the label, which the amounts are for, and any others
+ * the food can be logged by, such as a slice or the whole package
+ */
+export function Serving({ draft, set, errors, seen }: Omit<Part, 'error'> & { errors: FoodErrors; seen: SeenServing }) {
   const typing = seen === undefined;
-  const id = useId();
+  const { measures, weightUnit } = draft;
+  // A supplement seldom says what it weighs
+  const weighing = !draft.supplement || !!draft.weight.trim() || measures.length > 0;
+  const added = useRef(false);
+  const change = (index: number, changes: Partial<Measure>) =>
+    set({ measures: measures.map((measure, i) => (i === index ? { ...measure, ...changes } : measure)) });
+  const error = errors.serving ?? errors.weight;
+  // After a photo, the return key only closes the keyboard
+  const keys = typing ? {} : CLOSES_KEYBOARD;
   return (
     <div className="rule-thin mt-2 pt-2 pb-3">
-      <label htmlFor={id} className="mb-1 block font-bold">Serving size</label>
-      <Input
-        id={id} value={draft.serving} autoComplete="off" maxLength={200} aria-invalid={!!error}
-        aria-describedby={cx(error && `${id}-error`, typing && `${id}-hint`) || undefined}
-        onChange={(event) => set({ serving: event.target.value })} {...(!typing && CLOSES_KEYBOARD)}
-      />
+      <div className="flex flex-wrap gap-3">
+        <div className="min-w-38 flex-1">
+          <p className="mb-1 font-bold">Serving size</p>
+          <div className="flex gap-2">
+            <Input
+              aria-label="Serving size, amount" value={draft.servingAmount} inputMode="decimal" autoComplete="off"
+              aria-invalid={!!errors.serving} onChange={(event) => set({ servingAmount: event.target.value })} className="w-17 shrink-0"
+            />
+            <Input
+              aria-label="Serving size, unit" value={draft.servingUnit} autoComplete="off" maxLength={100}
+              onChange={(event) => set({ servingUnit: event.target.value })} className="min-w-0 flex-1" {...keys}
+            />
+          </div>
+        </div>
+        {weighing && (
+          <div className="w-36">
+            <p className="mb-1 font-bold">Weight of that</p>
+            <div className="flex gap-2">
+              <Input
+                aria-label="Weight of a serving" value={draft.weight} inputMode="decimal" autoComplete="off" aria-invalid={!!errors.weight}
+                onChange={(event) => set({ weight: event.target.value })} className="min-w-0 flex-1"
+              />
+              <select
+                aria-label="Weight unit" value={weightUnit} className="field w-18 shrink-0"
+                onChange={(event) => set({ weightUnit: event.target.value as 'g' | 'ml' })}
+              >
+                <option>g</option>
+                <option>ml</option>
+              </select>
+            </div>
+          </div>
+        )}
+      </div>
       {seen && <div className="mt-2"><LabelLines lines={seen.where} photo={seen.photo} className="gap-1" /></div>}
       {seen === null && <NotFound />}
       {seen && !seen.sure && <p className="text-sm font-bold">{HARD_TO_READ}</p>}
-      {error && <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-bold text-over">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-sm font-bold text-over">{error}</p>}
       {typing && (
-        <p id={`${id}-hint`} className="mt-1.5 text-sm text-quiet">
-          {draft.supplement ? (
-            <>Write it like the label, such as {together('1 softgel')} or {together('2 gummies')}.</>
-          ) : (
-            <>
-              Write it like the label, such as {together('2/3 cup (55 g)')} or {together('1 cup (240 ml / 228 g)')}. The
-              weight lets you log it in other units too, like tbsp or oz.
-            </>
-          )}
+        <p className="mt-1.5 text-sm text-quiet">
+          {draft.supplement
+            ? 'Write it like the label, such as 1 softgel or 2 gummies.'
+            : 'Write it like the label: 2 cookies, 30 g. Without a weight, you can only log it by the serving.'}
         </p>
+      )}
+
+      {measures.length > 0 && (
+        <ul aria-label="More serving sizes" className="mt-3 space-y-3">
+          {measures.map((measure, index) => {
+            const name = `serving size ${index + 2}`;
+            // Only after saving, and only what's wrong
+            const wrong = !!errors.measures && (measure.label.trim() || measure.weight.trim()) ? measureProblems(measure) : {};
+            return (
+              <li key={index} className="flex flex-wrap gap-x-3 gap-y-2">
+                <div className="flex min-w-38 flex-1 gap-2">
+                  <Input
+                    aria-label={`Serving size ${index + 2}, amount`} value={measure.amount} inputMode="decimal" autoComplete="off"
+                    aria-invalid={!!wrong.amount} onChange={(event) => change(index, { amount: event.target.value })}
+                    className="w-17 shrink-0" {...keys}
+                  />
+                  <Input
+                    aria-label={`Serving size ${index + 2}, unit`} value={measure.label} autoComplete="off" maxLength={100}
+                    aria-invalid={!!wrong.label} onChange={(event) => change(index, { label: event.target.value })}
+                    className="min-w-0 flex-1" {...keys}
+                    ref={(box: HTMLInputElement | null) => {
+                      // The one just added, ready to be named
+                      if (box && added.current && index === measures.length - 1) {
+                        added.current = false;
+                        box.focus();
+                      }
+                    }}
+                  />
+                </div>
+                <div className="flex w-36 gap-2">
+                  <Input
+                    aria-label={`Weight of ${name}`} value={measure.weight} unit={weightUnit} inputMode="decimal" autoComplete="off"
+                    aria-invalid={!!wrong.weight} onChange={(event) => change(index, { weight: event.target.value })}
+                    className="min-w-0 flex-1" {...keys}
+                  />
+                  <IconButton icon={Trash2} label={`Remove ${name}`} onClick={() => set({ measures: measures.filter((_, i) => i !== index) })} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {errors.measures && <p role="alert" className="mt-1 text-sm font-bold text-over">{errors.measures}</p>}
+      {weighing && (
+        <Button
+          look="quiet" icon={Plus} className="-ml-4 mt-1"
+          onClick={() => {
+            added.current = true;
+            set({ measures: [...measures, { amount: '1', label: '', weight: '' }] });
+          }}
+        >
+          Add a serving size
+        </Button>
       )}
     </div>
   );
@@ -142,44 +226,5 @@ export function NutrientField({ nutrient, depth, value, error, seen, onChange }:
       )}
       {error && <p id={`${id}-error`} className="col-span-2 text-right text-sm font-bold text-over">{error}</p>}
     </li>
-  );
-}
-
-/** Other ways to measure a food, beyond the serving on its label */
-export function Measures({ draft, set, error, photo }: Part & { photo: boolean }) {
-  const { measures } = draft;
-  const { weight, weightUnit } = readServing(draft.serving);
-  const change = (index: number, changes: Partial<FoodDraft['measures'][number]>) =>
-    set({ measures: measures.map((measure, i) => (i === index ? { ...measure, ...changes } : measure)) });
-  if (!weight) return null;
-  const list = (
-    <>
-      <p className="mb-3 text-quiet">For logging it another way, such as a slice, a cup, or the whole package.</p>
-      <ul className="space-y-2">
-        {measures.map((measure, index) => (
-          <li key={index} className="flex items-end gap-2">
-            <TextField label="One" aria-label="Measure" value={measure.label} onChange={(event) => change(index, { label: event.target.value })} className="flex-1" maxLength={100} />
-            <TextField label="Weighs" aria-label={`Weight of one ${measure.label}`} unit={weightUnit} value={measure.weight} onChange={(event) => change(index, { weight: event.target.value })} inputMode="decimal" className="w-32" />
-            <IconButton icon={Trash2} label="Remove this measure" onClick={() => set({ measures: measures.filter((_, i) => i !== index) })} />
-          </li>
-        ))}
-      </ul>
-      {error && <p role="alert" className="mt-1 text-sm font-bold text-over">{error}</p>}
-      <Button look="quiet" icon={Plus} className="-ml-4" onClick={() => set({ measures: [...measures, { label: '', weight: '' }] })}>
-        Add a measure
-      </Button>
-    </>
-  );
-  return photo ? (
-    <details className="rule-thin mt-5 -mb-3" open={measures.length > 0 || undefined}>
-      <summary className="py-2 font-extrabold text-berry">Other measures</summary>
-      {list}
-    </details>
-  ) : (
-    <fieldset className="rule-medium mt-8 pt-2">
-      <legend className="sr-only">Other measures</legend>
-      <h2 className="text-xl">Other measures</h2>
-      {list}
-    </fieldset>
   );
 }

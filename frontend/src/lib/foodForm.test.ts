@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { food, nutrients } from '../test-data';
+import type { FoodInput } from '../types';
 import { caloriesDisagree, draftFrom, emptyFood, parseNutrient, readFood } from './foodForm';
 
 describe('a food typed in from its label', () => {
   const cookies = emptyFood({
-    name: ' Ginger cookies ', serving: '2 cookies (30 g)', nutrients: { energy: '140', fat: '6', iron: '10%', sodium: '' },
+    name: ' Ginger cookies ', servingAmount: '2', servingUnit: 'cookies', weight: '30',
+    nutrients: { energy: '140', fat: '6', iron: '10%', sodium: '' },
   });
 
   it('is kept per 100 grams, with a serving of one cookie', () => {
@@ -21,73 +23,73 @@ describe('a food typed in from its label', () => {
   });
 
   it('can do without a weight', () => {
-    const { input } = readFood({ ...cookies, serving: '2 cookies', measures: [{ label: 'box', weight: '200' }] }, nutrients);
+    const { input } = readFood({ ...cookies, weight: '' }, nutrients);
     expect(input).toMatchObject({ base_unit: 'serving', servings: [{ label: 'cookies', grams: 1, default_amount: 2 }] });
     // Two cookies are 140 calories, so one is 70, and a hundred 7,000
     expect(input!.nutrients.energy).toBeCloseTo(7000);
+    // But not with other serving sizes, which can only be worked out from it
+    const { errors } = readFood({ ...cookies, weight: '', measures: [{ amount: '1', label: 'box', weight: '200' }] }, nutrients);
+    expect(errors.weight).toBe('Enter what this serving weighs too, or remove the other serving sizes.');
   });
 
   it('says what’s missing', () => {
     const { input, errors } = readFood(
-      emptyFood({ serving: '0 cookies (30 g)', nutrients: { fat: 'some', omega_3: '20%' }, measures: [{ label: 'box', weight: '' }] }),
+      emptyFood({ servingAmount: '', nutrients: { fat: 'some', omega_3: '20%' }, weight: '30', measures: [{ amount: '1', label: 'box', weight: '' }] }),
       nutrients,
     );
     expect(input).toBeNull();
     expect(errors.name).toBe('Enter a name.');
     expect(errors.serving).toMatch(/how much/);
-    expect(errors.measures).toMatch(/name and a weight/);
+    expect(errors.measures).toBe('Give each serving size a name and a weight, like 1 slice, 28 g.');
     expect(errors.nutrients).toEqual({
       energy: 'Enter the calories.', fat: 'Enter a number.', omega_3: 'This has no Daily Value. Enter it in g.',
     });
   });
 
   it('comes back the same when it’s changed later', () => {
-    const { input } = readFood({ ...cookies, measures: [{ label: 'box', weight: '200' }] }, nutrients);
+    const { input } = readFood({ ...cookies, measures: [{ amount: '1', label: 'box', weight: '200' }] }, nutrients);
     const saved = food({
       ...input!, base_unit: 'g',
       units: [...input!.servings.map((serving) => ({ default_amount: 1, ...serving })), { label: 'g', grams: 1, default_amount: 100 }],
     });
     expect(draftFrom(saved)).toMatchObject({
-      name: 'Ginger cookies', serving: '2 cookies (30 g)', nutrients: { energy: '140', fat: '6', iron: '1.8' }, measures: [{ label: 'box', weight: '200' }],
+      name: 'Ginger cookies', servingAmount: '2', servingUnit: 'cookies', weight: '30', weightUnit: 'g',
+      nutrients: { energy: '140', fat: '6', iron: '1.8' }, measures: [{ amount: '1', label: 'box', weight: '200' }],
     });
   });
 });
 
-describe('a serving size with more than one unit', () => {
-  const read = (serving: string) => readFood(emptyFood({ name: 'Milk', serving, nutrients: { energy: '150' } }), nutrients).input!;
-  const saved = (serving: string) => {
-    const input = read(serving);
-    return food({ ...input, units: input.servings.map((unit) => ({ default_amount: 1, ...unit, own: true })) });
-  };
+describe('more than one serving size', () => {
+  const almonds = emptyFood({
+    name: 'Almonds', servingAmount: '1', servingUnit: 'oz', weight: '28', nutrients: { energy: '164' },
+    measures: [{ amount: '23', label: 'almonds', weight: '28' }, { amount: '', label: 'bag', weight: '454' }],
+  });
+  // What the server sends back: the food's own serving sizes, and then the units that are worked out or that every food has
+  const saved = (input: FoodInput) => food({
+    ...input, units: [
+      ...input.servings.map((serving) => ({ default_amount: 1, ...serving, own: true })),
+      { label: 'g', grams: 1, default_amount: 100, own: false }, { label: 'lb', grams: 453.6, default_amount: 1, own: false },
+    ],
+  });
 
-  it('keeps each unit as a way to measure it', () => {
-    expect(read('1 cup (240 mL / 228 g)')).toMatchObject({
-      base_unit: 'g', servings: [{ label: 'cup', grams: 228, default_amount: 1 }, { label: 'ml', grams: 0.95 }],
-    });
-    expect(read('1 oz (28g/about 23 almonds)').servings).toEqual([
-      { label: 'oz', grams: 28, default_amount: 1 }, { label: 'almonds', grams: 28 / 23 },
+  it('keeps each one, with how many of it there are', () => {
+    const { input } = readFood(almonds, nutrients);
+    expect(input!.servings).toEqual([
+      { label: 'oz', grams: 28, default_amount: 1 }, { label: 'almonds', grams: 28 / 23, default_amount: 23 },
+      { label: 'bag', grams: 454, default_amount: 1 },
     ]);
-    expect(read('12 fl oz (355 mL)')).toMatchObject({ base_unit: 'ml', servings: [{ label: 'fl oz', default_amount: 12 }] });
+    expect(draftFrom(saved(input!))).toMatchObject({
+      servingAmount: '1', servingUnit: 'oz', weight: '28', nutrients: { energy: '164' },
+      measures: [{ amount: '23', label: 'almonds', weight: '28' }, { amount: '1', label: 'bag', weight: '454' }],
+    });
   });
 
   it('keeps a serving that’s a weight, unless it’s the 100 g that every food has', () => {
-    expect(read('30 g').servings).toEqual([{ label: 'g', grams: 1, default_amount: 30 }]);
-    expect(read('100 g').servings).toEqual([]);
-    expect(read('').servings).toEqual([]);
-  });
-
-  it('comes back with all of its units, with the weight first as on labels', () => {
-    expect(draftFrom(saved('1 cup (240 mL / 228 g)')).serving).toBe('1 cup (228 g / 240 ml)');
-    expect(draftFrom(saved('1 oz (28 g / about 23 almonds)')).serving).toBe('1 oz (28 g / 23 almonds)');
-    expect(draftFrom(saved('3 oz (85 g/about 1/2 cup)')).serving).toBe('3 oz (85 g / 1/2 cup)');
-    expect(draftFrom(saved('30 g'))).toMatchObject({ serving: '30 g', nutrients: { energy: '150' } });
-    expect(draftFrom(saved('1 packet (2 gummies)')).serving).toBe('1 packet (2 gummies)');
-  });
-
-  it('leaves a box it’s a fraction of for the other measures', () => {
-    const input = readFood(emptyFood({ name: 'Oat bar', serving: '1 bar (40 g)', nutrients: { energy: '190' }, measures: [{ label: 'box', weight: '240' }] }), nutrients).input!;
-    const bar = food({ ...input, units: input.servings.map((unit) => ({ default_amount: 1, ...unit, own: true })) });
-    expect(draftFrom(bar)).toMatchObject({ serving: '1 bar (40 g)', measures: [{ label: 'box', weight: '240' }] });
+    const read = (servingAmount: string, servingUnit: string) =>
+      readFood(emptyFood({ name: 'Crisps', servingAmount, servingUnit, nutrients: { energy: '160' } }), nutrients).input!;
+    expect(read('30', 'g')).toMatchObject({ base_unit: 'g', servings: [{ label: 'g', grams: 1, default_amount: 30 }] });
+    expect(read('100', 'ml')).toMatchObject({ base_unit: 'ml', servings: [] });
+    expect(draftFrom(saved(read('30', 'g')))).toMatchObject({ servingAmount: '30', servingUnit: 'g', weight: '30', nutrients: { energy: '160' } });
   });
 });
 

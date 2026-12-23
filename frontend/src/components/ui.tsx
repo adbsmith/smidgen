@@ -1,6 +1,6 @@
 import { CircleAlert, LoaderCircle, type LucideIcon } from 'lucide-react';
 import {
-  useId, type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttributes, type ReactNode,
+  useId, type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttributes, type ReactNode, type Ref,
   type SelectHTMLAttributes,
 } from 'react';
 import { Link } from 'react-router';
@@ -102,13 +102,14 @@ const describedBy = (id: string, { hint, error }: FieldProps) =>
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   /** Shown at the end of the box */
   unit?: string;
+  ref?: Ref<HTMLInputElement>;
 }
 
 /** A box on its own, for where one label covers two. Needs an aria-label. */
 export function Input({ unit, autoFocus, className, ...rest }: InputProps) {
   return (
     <div className={cx('relative', className)}>
-      <input {...rest} {...(autoFocus && focusFirst())} className={cx('field', unit && 'pr-12')} />
+      <input {...rest} {...(autoFocus && focusFirst())} className={cx('field', unit && (unit.length > 2 ? 'pr-12' : 'pr-9'))} />
       {unit && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-quiet">{unit}</span>}
     </div>
   );
