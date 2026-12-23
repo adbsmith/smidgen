@@ -5,6 +5,12 @@ What's new in each version of Smidgen, with the newest first. Every version befo
 <!-- What's under "Not released yet" becomes the notes of the next release. An
      item is one long line, because GitHub keeps line breaks in release notes. -->
 
+## Not released yet
+
+**iPhone app:** It hasn't changed, so you don't have to install it again.
+
+- **AI apps can add foods and recipes:** An AI app that you've let make changes can now add a food that Smidgen doesn't have, from its nutrition label, from the nutrition facts its maker or restaurant publishes, or from what you tell it. It gives the amounts in one serving, the way a label does, and Smidgen turns a "% Daily Value" into an amount, as its own form does. It can also add a recipe made of foods in Smidgen, which works out the nutrients. Smidgen asks the app to tell you what it will add first. Like the foods and recipes you add yourself, they're there for everyone who uses your Smidgen, and you can change them on their pages. Apps you've already connected with changes allowed can do this too.
+
 ## 0.3.1 (2026-12-22)
 
 **iPhone app:** It hasn't changed, so you don't have to install it again.

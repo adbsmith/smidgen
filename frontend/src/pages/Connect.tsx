@@ -73,7 +73,7 @@ function Ask({ id }: { id: string }) {
           <li className="pl-0.5">
             <Checkbox
               label="Make changes" checked={canChange} onChange={(event) => setCanChange(event.target.checked)}
-              hint="Log and remove food, and add meals to Mealie’s meal plan. The app should check with you first."
+              hint="Log and remove food, add foods and recipes, and add meals to Mealie’s meal plan. The app should check with you first."
             />
           </li>
         )}

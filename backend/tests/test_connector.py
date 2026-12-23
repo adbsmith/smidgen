@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app import connector
 from app.config import settings
 from app.main import app
-from app.models import Recipe
+from app.models import Food, Recipe
+from app.nutrients import BY_KEY
 from app.sources import mealie
 
 ACCEPT = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18"}
@@ -19,9 +20,9 @@ def tool(client):
     """Calls a tool as an app connected with a key that may make changes. Gives the result."""
     key = client.post("/api/assistants/keys", json={"name": "Test", "can_change": True}).json()["key"]
     with TestClient(app) as apps:
-        def call(name, **arguments):
+        def call(tool_name, /, **arguments):
             answer = apps.post("/mcp", headers={"Authorization": f"Bearer {key}", **ACCEPT}, json={
-                "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments},
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool_name, "arguments": arguments},
             })
             assert answer.status_code == 200, answer.text
             result = answer.json()["result"]
@@ -49,10 +50,10 @@ def test_what_the_connector_offers(tool):
     assert set(tools) == {
         "get_day", "get_days", "get_targets", "get_shortages", "search_foods", "get_food", "list_recipes",
         "get_recipe", "check_meal_plan", "find_mealie_recipes", "get_mealie_meal_plan", "log_food",
-        "remove_logged_food", "add_to_mealie_meal_plan",
+        "remove_logged_food", "create_food", "create_recipe", "add_to_mealie_meal_plan",
     }
     changes = {name for name, t in tools.items() if not t["annotations"].get("readOnlyHint")}
-    assert changes == {"log_food", "remove_logged_food", "add_to_mealie_meal_plan"}
+    assert changes == {"log_food", "remove_logged_food", "create_food", "create_recipe", "add_to_mealie_meal_plan"}
     assert tools["remove_logged_food"]["annotations"]["destructiveHint"] is True
     # The meals and nutrients to choose from are spelled out for the app
     assert tools["log_food"]["inputSchema"]["properties"]["meal"]["enum"] == [
@@ -158,6 +159,114 @@ def test_recipes(tool, client, foods):
     # And logged by the serving
     assert tool("log_food", meal="dinner", items=[{"food_id": made["id"], "amount": 1, "unit": "serving"}])[
         "logged"][0]["calories"] == 219
+
+
+def test_adding_a_food_from_its_label(tool, client, session):
+    added = tool(
+        "create_food", name="Oat bar", brand="Trail Co", barcode="0036000291452",
+        serving={"amount": 2, "unit": "bars", "weight": 42},
+        nutrients={"energy": 190, "protein": 4, "carbs": 29, "fat": 7, "sodium": 140},
+        percent_daily_value={"iron": 10, "calcium": 2, "sodium": 50},
+        other_measures=[{"unit": "box", "weight": 252}],
+    )
+    assert (added["name"], added["brand"]) == ("Oat bar", "Trail Co") and "warning" not in added
+    assert added["per_serving_size"] == {"Calories": 190, "Protein": 4, "Total carbohydrate": 29, "Total fat": 7}
+    units = {unit["unit"]: unit["grams"] for unit in added["units"]}
+    assert units["bars"] == 21 and units["box"] == 252
+    food = session.get(Food, added["food_id"])
+    assert (food.source, food.base_unit, food.barcode) == ("custom", "g", "0036000291452")
+    # Per 100 g, and the % Daily Value as an amount. An amount that's given wins over a percentage.
+    assert food.nutrients["energy"] == pytest.approx(190 / 42 * 100, rel=1e-4)
+    assert food.nutrients["iron"] == pytest.approx(0.10 * BY_KEY["iron"].daily_value / 42 * 100, rel=1e-4)
+    assert food.nutrients["sodium"] == pytest.approx(140 / 42 * 100, rel=1e-4)
+    # It's like any food someone added on the website, and can be logged in its own unit
+    assert client.get(f"/api/foods/{food.id}").json()["can_edit"] is True
+    logged = tool("log_food", meal="snacks", items=[{"food_id": food.id, "amount": 1, "unit": "bars"}])
+    assert logged["logged"][0]["calories"] == 95
+    # A second one with the same barcode isn't added
+    assert tool("create_food", name="Oat bar", barcode="036000291452", serving={}, nutrients={"energy": 1}) == (
+        f"Error executing tool create_food: Smidgen has that barcode already, as Oat bar (food_id {food.id})."
+    )
+
+
+def test_adding_foods_of_other_kinds(tool, session):
+    # A restaurant's dish, whose weight nobody knows
+    burrito = tool(
+        "create_food", name="Chicken burrito", brand="Taqueria Sol", serving={"unit": "burrito"},
+        nutrients={"energy": 1050, "protein": 52, "carbs": 120, "fat": 38},
+    )
+    assert session.get(Food, burrito["food_id"]).base_unit == "serving"
+    assert tool("log_food", meal="lunch", items=[
+        {"food_id": burrito["food_id"], "amount": 1, "unit": "burrito"},
+    ])["logged"][0]["calories"] == 1050
+    # Figures per 100 g
+    tofu = tool("create_food", name="Firm tofu", serving={"amount": 100, "unit": "g"}, nutrients={"energy": 144})
+    tofu_food = session.get(Food, tofu["food_id"])
+    assert (tofu_food.base_unit, tofu_food.nutrients) == ("g", {"energy": 144})
+    # A supplement doesn't need calories
+    vitamin = tool("create_food", name="Vitamin D", serving={"unit": "softgel"}, nutrients={"vitamin_d": 25},
+                   supplement=True)
+    assert session.get(Food, vitamin["food_id"]).supplement is True
+    assert tool("log_food", meal="supplements", items=[
+        {"food_id": vitamin["food_id"], "amount": 1, "unit": "softgel"},
+    ])["logged"][0]["calories"] == 0
+    # Calories that protein, carbohydrate, and fat don't add up to
+    odd = tool("create_food", name="Odd bar", serving={"unit": "bar", "weight": 40},
+               nutrients={"energy": 50, "protein": 10, "carbs": 20, "fat": 9})
+    assert odd["warning"].startswith("Protein, carbohydrate, and fat come to about 201 kcal, not 50.")
+
+
+@pytest.mark.parametrize(("arguments", "problem"), [
+    ({"nutrients": {"protein": 4}}, "Give the calories in one serving size, as energy."),
+    ({"nutrients": {"energy": 90}, "percent_daily_value": {"caffeine": 10}},
+     "Caffeine has no Daily Value. Give it in mg instead."),
+    ({"nutrients": {"energy": 90}, "barcode": "123"}, "That barcode isn't right. Check the number under the bars."),
+    ({"nutrients": {"energy": -1}}, "validation error"),
+    ({"nutrients": {"energy": 90, "vitamin_x": 1}}, "Smidgen has no nutrient called vitamin_x. It knows: energy, water,"),
+    ({"nutrients": {"energy": 90}, "percent_daily_value": {"iron_pct": 5}}, "no nutrient called iron_pct."),
+])
+def test_foods_that_arent_added(tool, session, arguments, problem):
+    answer = tool("create_food", name="Something", serving={"unit": "piece"}, **arguments)
+    assert isinstance(answer, str) and problem in answer
+    assert session.query(Food).filter_by(name="Something").count() == 0
+
+
+def test_adding_a_recipe(tool, foods, client):
+    oat_milk = tool("create_food", name="Oat milk", serving={"amount": 1, "unit": "cup", "weight": 240, "weight_unit": "ml"},
+                    nutrients={"energy": 120, "protein": 3, "carbs": 16, "fat": 5})
+    made = tool("create_recipe", name="Banana smoothie", servings=2, notes="Blend until smooth.", ingredients=[
+        {"food_id": foods("Bananas"), "amount": 2, "unit": "medium", "text": "2 bananas"},
+        {"food_id": oat_milk["food_id"], "amount": 1, "unit": "cup"},
+    ])
+    # A banana is 105 kcal, and the cup of oat milk 120
+    assert made["name"] == "Banana smoothie" and made["servings"] == 2
+    assert made["per_serving"]["Calories"] == round((2 * 105.02 + 120) / 2)
+    assert "Vitamin C" in made["incomplete"]
+    recipe = tool("get_recipe", recipe_id=made["recipe_id"])
+    assert recipe["ingredients"] == ["2 bananas", "1 cup Oat milk"] and recipe["notes"] == "Blend until smooth."
+    assert client.get(f"/api/recipes/{made['recipe_id']}").json()["name"] == "Banana smoothie"
+    assert tool("log_food", meal="breakfast", items=[
+        {"food_id": made["recipe_id"], "amount": 1, "unit": "serving"},
+    ])["logged"][0]["calories"] == made["per_serving"]["Calories"]
+    # An ingredient in a unit the food doesn't come in
+    wrong = tool("create_recipe", name="Banana bread", servings=8, ingredients=[
+        {"food_id": foods("Bananas"), "amount": 1, "unit": "loaf"},
+    ])
+    assert wrong.startswith("Error executing tool create_recipe: Bananas, raw can't be measured in “loaf”. Use one of:")
+    assert tool("create_recipe", name="Nothing", servings=1, ingredients=[{"food_id": 999999, "amount": 1, "unit": "g"}]) == (
+        "Error executing tool create_recipe: That food doesn't exist anymore."
+    )
+
+
+def test_only_apps_that_may_make_changes_add_foods(client, foods):
+    key = client.post("/api/assistants/keys", json={"name": "Reader", "can_change": False}).json()["key"]
+    with TestClient(app) as apps:
+        answer = apps.post("/mcp", headers={"Authorization": f"Bearer {key}", **ACCEPT}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "create_recipe", "arguments": {
+                "name": "Bananas", "servings": 1, "ingredients": [{"food_id": foods("Bananas"), "amount": 1, "unit": "g"}],
+            }},
+        }).json()["result"]
+    assert answer["isError"] and "without permission to make changes" in answer["content"][0]["text"]
 
 
 def test_checking_a_meal_plan(tool, client, foods):

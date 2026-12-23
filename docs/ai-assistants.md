@@ -7,6 +7,7 @@ plain words:
 - "How much protein did I get yesterday?"
 - "What have I been short on this month, and what would help?"
 - "Log two scrambled eggs and a slice of toast for breakfast."
+- "Add this protein bar from the photo of its label, and log one."
 - "Plan five dinners from my Mealie recipes that help with my iron, and put
   them on next week's meal plan."
 
@@ -87,8 +88,9 @@ connect from a phone or computer that can reach it, such as one on your VPN.
    sign in by itself, so keep what it picks.
 1. Choose **Connect**. Claude sends you to Smidgen, which asks whether to
    connect Claude. Sign in first if Smidgen asks you to.
-1. Leave **Make changes** checked if Claude may log food and add meals to
-   Mealie's meal plan. Then choose **Connect**, and you're back in Claude.
+1. Leave **Make changes** checked if Claude may log food, add foods and
+   recipes, and add meals to Mealie's meal plan. Then choose **Connect**, and
+   you're back in Claude.
 
 The connector then also works in Claude's phone apps. The free plan has room
 for one custom connector. On a Team or Enterprise plan, an owner of the
@@ -152,11 +154,19 @@ With **Make changes**, it can also:
 
 - Log food, in a meal on any day
 - Remove food that's logged
+- Add a food that Smidgen doesn't have, from its nutrition label, from the
+  nutrition facts that its maker or restaurant publishes, or from what you
+  tell it
+- Add a recipe made of foods in Smidgen, which works out its nutrients
 - Add a meal to Mealie's meal plan
 
-It can't change your targets, profile, diet, foods, or recipes, and it can't
-remove anything from Mealie. Smidgen tells the app which tools change
-something, and to log food only when you've said what you ate.
+It can't change your targets, profile, or diet, or change or delete foods and
+recipes that are already there, and it can't remove anything from Mealie.
+Smidgen tells the app which tools change something, to log food only when
+you've said what you ate, and to tell you what it will add, with its numbers
+and where they came from, before it adds a food or recipe. Like the ones you
+add yourself, foods and recipes that an app adds are there for everyone who
+uses your Smidgen, and you can change them on their pages.
 
 ## Plan meals with Mealie
 
