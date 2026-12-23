@@ -8,6 +8,7 @@ plain words:
 - "What have I been short on this month, and what would help?"
 - "Log two scrambled eggs and a slice of toast for breakfast."
 - "Add this protein bar from the photo of its label, and log one."
+- "My granola says 230 calories on the new bag. Correct it in Smidgen."
 - "Plan five dinners from my Mealie recipes that help with my iron, and put
   them on next week's meal plan."
 
@@ -158,15 +159,19 @@ With **Make changes**, it can also:
   nutrition facts that its maker or restaurant publishes, or from what you
   tell it
 - Add a recipe made of foods in Smidgen, which works out its nutrients
+- Correct a food or recipe, with the same rules as on the website: the ones
+  that you added, or any if you're an admin, but not a USDA food
 - Add a meal to Mealie's meal plan
 
-It can't change your targets, profile, or diet, or change or delete foods and
-recipes that are already there, and it can't remove anything from Mealie.
-Smidgen tells the app which tools change something, to log food only when
+It can't change your targets, profile, or diet, or delete foods and recipes,
+and it can't remove anything from Mealie. Smidgen tells the app which tools
+change something, to use them only for what you asked, to log food only when
 you've said what you ate, and to tell you what it will add, with its numbers
-and where they came from, before it adds a food or recipe. Like the ones you
-add yourself, foods and recipes that an app adds are there for everyone who
-uses your Smidgen, and you can change them on their pages.
+and where they came from, before it adds a food or recipe. When it corrects a
+food or recipe, what's already in your diary stays as it was, unless you ask
+it to correct that too. Like the ones you add yourself, foods and recipes that
+an app adds are there for everyone who uses your Smidgen, and you can change
+them on their pages.
 
 ## Plan meals with Mealie
 

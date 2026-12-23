@@ -330,7 +330,7 @@ def test_keys_for_apps_that_cant_sign_in(apps, client):
     answer = apps.post("/mcp", headers={"X-API-Key": key, **ACCEPT}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/list",
     })
-    assert answer.status_code == 200 and len(answer.json()["result"]["tools"]) == 16
+    assert answer.status_code == 200 and len(answer.json()["result"]["tools"]) == 18
     listed = client.get("/api/assistants").json()["connections"]
     assert [(c["name"], c["kind"]) for c in listed] == [("Open WebUI", "key")] and "key" not in listed[0]
     client.delete(f"/api/assistants/{listed[0]['id']}")
@@ -494,7 +494,7 @@ def test_connecting_at_the_connectors_own_address(apps, apart, client):
     assert tokens.status_code == 200, tokens.text
     listed = apart.post("/mcp", headers={"Authorization": f"Bearer {tokens.json()['access_token']}", **ACCEPT},
                         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-    assert len(listed.json()["result"]["tools"]) == 16
+    assert len(listed.json()["result"]["tools"]) == 18
     # The website's own address isn't where tokens are for
     assert query_of(ask(apps, client_id, resource="https://food.example.com/mcp"))["error"] == "invalid_target"
     page = client.get("/api/assistants").json()

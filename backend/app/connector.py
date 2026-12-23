@@ -2,8 +2,8 @@
 The connector that AI apps, such as Claude and ChatGPT, use over MCP.
 
 Its tools read someone's diary, targets, and recipes, check what a meal plan
-adds up to, log food, add foods and recipes, and read and add to Mealie's
-meal plan. Every request comes with a token or a key, which says whose diary
+adds up to, log food, add and change foods and recipes, and read and add to
+Mealie's meal plan. Every request comes with a token or a key, which says whose diary
 it is and whether the app may change anything.
 """
 import datetime as dt
@@ -32,7 +32,7 @@ from .assistants import Caller, caller_for, connector_base
 from .barcodes import normalize_barcode
 from .config import settings
 from .diets import Avoided, avoided_by, contents, fits
-from .foods import find_unit, unit_options
+from .foods import can_edit, find_unit, require_editable, unit_options, update_past_entries, update_recipes_using
 from .foods import get_food as food_by_id
 from .models import MEALS, SECTIONS, SUPPLEMENTS, DiaryEntry, Food, Recipe, User
 from .nutrients import BY_KEY, NUTRIENTS, clean, scale
@@ -76,9 +76,13 @@ help them plan meals.
   create_recipe adds a recipe made of foods in Smidgen, and Smidgen works out
   its nutrients. Everyone who uses this Smidgen can find what you add, so tell
   the user what you'll add, with its numbers and where they came from, first.
-- log_food, remove_logged_food, create_food, create_recipe, and
-  add_to_mealie_meal_plan change the user's data. Use them only for what the
-  user asked for, and never log food that the user didn't say they ate.
+- update_food and update_recipe correct a food or recipe that someone added,
+  under the same rules as Smidgen's website. Give only what changes. What's
+  already logged stays as it was, unless the user asks to correct it too.
+- log_food, remove_logged_food, create_food, update_food, create_recipe,
+  update_recipe, and add_to_mealie_meal_plan change the user's data. Use them
+  only for what the user asked for, and never log food that the user didn't
+  say they ate.
 - Smidgen's targets are general recommendations, not medical advice.
 """
 
@@ -468,6 +472,14 @@ def get_food(ctx: Context, food_id: int) -> dict[str, Any]:
             else "unknown: Smidgen can't tell what's in this food",
             **_fit(food, avoided),
         }
+        if food.source != "recipe":
+            serving, per_serving, others = _label_of(food)
+            result |= {
+                "serving_size": serving.model_dump(exclude_none=True),
+                "per_serving_size": {key: number(amount) for key, amount in per_serving.items()},
+                "other_measures": [measure.model_dump() for measure in others],
+                "can_change": can_edit(food, user),
+            }
         if food.incomplete or len(food.nutrients) < 10:
             result["note"] = "This food doesn't have data for every nutrient."
         db.commit()
@@ -518,11 +530,18 @@ def get_recipe(ctx: Context, recipe_id: int) -> dict[str, Any]:
             "recipe_id": recipe.food_id, "name": recipe.food.name, "servings": number(recipe.servings),
             "serving_grams": number(serving_grams(recipe)),
             "ingredients": [
-                ingredient.original_text or f"{number(ingredient.amount):g} {ingredient.unit} {ingredient.food.name}"
+                {
+                    "text": ingredient.original_text
+                    or f"{number(ingredient.amount):g} {ingredient.unit} {ingredient.food.name}",
+                    "food_id": ingredient.food_id, "food": ingredient.food.name,
+                    "amount": number(ingredient.amount), "unit": ingredient.unit,
+                }
                 for ingredient in recipe.ingredients
             ],
+            "cooked_weight_g": recipe.cooked_weight_g,
             "per_serving": nutrient_rows(serving, {}),
             "from_mealie": bool(recipe.mealie_id),
+            "can_change": can_edit(recipe.food, user),
             **_fit(recipe.food, avoided),
         }
         if recipe.notes:
@@ -707,9 +726,10 @@ def remove_logged_food(ctx: Context, entry_id: Annotated[int, Field(description=
         return {"removed": removed}
 
 
-# --- Tools that add foods and recipes ---
+# --- Tools that add and change foods and recipes ---
 
 ADDS = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+CHANGES = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 
 
 class ServingSize(BaseModel):
@@ -730,12 +750,86 @@ class Measure(BaseModel):
 
 
 UNITS_OF_NUTRIENTS = ", ".join(f"{n.key} ({n.unit})" for n in NUTRIENTS)
+NUTRIENTS_IN_A_SERVING = "The amount of each nutrient in one serving size, in these units: " + UNITS_OF_NUTRIENTS
+PERCENTS = "Nutrients a label gives only as a % Daily Value, such as {\"iron\": 10}. Smidgen turns them into amounts."
+OTHER_MEASURES = "Other ways to measure it, with what one weighs. Only with the serving's weight."
+SUPPLEMENT = "A vitamin pill or a powder, say, which goes under Supplements"
+UPDATE_DIARY = "Correct what's already been logged with it, too. Ask the user first."
 
 
 def _problems(error: ValidationError) -> str:
     return "; ".join(
         f"{'.'.join(str(part) for part in problem['loc'])}: {problem['msg']}" for problem in error.errors()
     )
+
+
+def _known(*keys: Any) -> None:
+    unknown = sorted(set().union(*keys) - BY_KEY.keys())
+    if unknown:
+        raise ToolError(f"Smidgen has no nutrient called {', '.join(unknown)}. It knows: {', '.join(BY_KEY)}.")
+
+
+def _with_percents(amounts: dict[str, float], percents: Optional[dict[str, float]]) -> dict[str, float]:
+    """The amounts, and those a label gives as a % Daily Value. An amount that's given wins."""
+    amounts = dict(amounts)
+    for key, percent in (percents or {}).items():
+        daily_value = BY_KEY[key].daily_value
+        if daily_value is None:
+            raise ToolError(f"{BY_KEY[key].name} has no Daily Value. Give it in {BY_KEY[key].unit} instead.")
+        amounts.setdefault(key, percent / 100 * daily_value)
+    return amounts
+
+
+def _label_of(food: Food) -> tuple[ServingSize, dict[str, float], list[Measure]]:
+    """
+    A food the way its label gives it: its serving size, the nutrients in one,
+    and its other measures. As the website's form shows a food.
+    """
+    own = list(food.servings)
+    weighed = food.base_unit != "serving"
+    if own:
+        grams = own[0].grams * own[0].default_amount
+        serving = ServingSize(
+            amount=own[0].default_amount, unit=own[0].label, weight=grams if weighed else None,
+            weight_unit="ml" if food.base_unit == "ml" else "g",
+        )
+    else:
+        grams = 100 if weighed else 1
+        serving = ServingSize(amount=grams, unit=food.base_unit)
+    nutrients = {key: amount * grams / 100 for key, amount in food.nutrients.items()}
+    others = [Measure(unit=measure.label, weight=measure.grams) for measure in own[1:]] if weighed else []
+    return serving, nutrients, others
+
+
+def _food_in(
+    name: str, brand: Optional[str], barcode: Optional[str], serving: ServingSize, amounts: dict[str, float],
+    other_measures: Optional[list[Measure]], supplement: bool,
+) -> tuple[FoodIn, bool]:
+    """What the website's form would send for a food. Also whether other measures had to be left out."""
+    if "energy" not in amounts:
+        if not supplement:
+            raise ToolError("Give the calories in one serving size, as energy.")
+        amounts = {**amounts, "energy": 0}
+    unit = serving.unit.strip()
+    weight, weight_unit = serving.weight, serving.weight_unit
+    if weight is None and unit in ("g", "ml"):
+        weight, weight_unit = serving.amount, unit
+    # As the website's form: without a weight, one "gram" stands for one of whatever the serving is counted in
+    base_unit = weight_unit if weight else "serving"
+    total = weight or serving.amount
+    # Every food has 100 g already, but "30 g" is worth keeping as its serving size
+    usual = unit == base_unit and (base_unit == "serving" or serving.amount == 100)
+    measures = [] if usual else [{"label": unit, "grams": total / serving.amount, "default_amount": serving.amount}]
+    if weight:
+        measures += [{"label": measure.unit.strip(), "grams": measure.weight} for measure in other_measures or []]
+    try:
+        body = FoodIn(
+            name=name, brand=brand or None, barcode=barcode or None, base_unit=base_unit, supplement=supplement,
+            nutrients={key: amount / total * 100 for key, amount in amounts.items()}, servings=measures,
+        )
+    except ValidationError as error:
+        raise ToolError(f"That food isn't right: {_problems(error)}") from error
+    return body, bool(other_measures) and not weight
 
 
 def _calories_check(amounts: dict[str, float]) -> Optional[str]:
@@ -747,8 +841,30 @@ def _calories_check(amounts: dict[str, float]) -> Optional[str]:
         return None
     return (
         f"Protein, carbohydrate, and fat come to about {number(expected)} kcal, not {number(amounts['energy'])}. "
-        "Check the numbers with the user, and correct the food on its page in Smidgen if one is wrong."
+        "Check the numbers with the user, and correct the food if one is wrong."
     )
+
+
+def _same_barcode(db: Session, barcode: Optional[str], but: Optional[int] = None) -> None:
+    code = normalize_barcode(barcode) if barcode else None
+    known = db.scalar(select(Food).where(Food.barcode == code, Food.hidden.is_(False), Food.id != (but or 0))) \
+        if code else None
+    if known is not None:
+        raise ToolError(f"Smidgen has that barcode already, as {known.name} (food_id {known.id}).")
+
+
+def _food_result(food: Food, amounts: dict[str, float], note: str, measures_left_out: bool) -> dict[str, Any]:
+    result = {
+        "food_id": food.id, "name": food.name, "brand": food.brand, "units": _units(food),
+        "per_serving_size": {BY_KEY[key].name: number(amounts[key]) for key in MAIN if key in amounts},
+        "note": note,
+    }
+    if measures_left_out:
+        result["note"] += " Other measures need the serving size's weight, so they weren't kept."
+    warning = _calories_check(amounts)
+    if warning:
+        result["warning"] = warning
+    return result
 
 
 @server.tool(title="Add a food", annotations=ADDS)
@@ -757,24 +873,15 @@ def create_food(
     name: Annotated[str, Field(min_length=1, max_length=200)],
     serving: ServingSize,
     nutrients: Annotated[
-        dict[str, Annotated[float, Field(ge=0, le=100_000)]],
-        Field(description="The amount of each nutrient in one serving size, in these units: " + UNITS_OF_NUTRIENTS),
+        dict[str, Annotated[float, Field(ge=0, le=100_000)]], Field(description=NUTRIENTS_IN_A_SERVING)
     ],
     percent_daily_value: Annotated[
-        Optional[dict[str, Annotated[float, Field(ge=0, le=10_000)]]],
-        Field(description="Nutrients a label gives only as a % Daily Value, such as {\"iron\": 10}. Smidgen turns "
-                          "them into amounts."),
+        Optional[dict[str, Annotated[float, Field(ge=0, le=10_000)]]], Field(description=PERCENTS)
     ] = None,
     brand: Annotated[Optional[str], Field(max_length=200)] = None,
     barcode: Annotated[Optional[str], Field(max_length=20)] = None,
-    other_measures: Annotated[
-        Optional[list[Measure]],
-        Field(description="Other ways to measure it, with what one weighs. Only with the serving's weight.",
-              max_length=20),
-    ] = None,
-    supplement: Annotated[
-        bool, Field(description="A vitamin pill or a powder, say, which goes under Supplements")
-    ] = False,
+    other_measures: Annotated[Optional[list[Measure]], Field(description=OTHER_MEASURES, max_length=20)] = None,
+    supplement: Annotated[bool, Field(description=SUPPLEMENT)] = False,
 ) -> dict[str, Any]:
     """
     Add a food that Smidgen doesn't have, with its nutrients in one serving
@@ -784,58 +891,85 @@ def create_food(
     uses this Smidgen can find it, and log it by its food_id.
     """
     with visit(ctx, changes=True) as (db, user):
-        unknown = sorted((nutrients.keys() | (percent_daily_value or {}).keys()) - BY_KEY.keys())
-        if unknown:
-            raise ToolError(f"Smidgen has no nutrient called {', '.join(unknown)}. It knows: {', '.join(BY_KEY)}.")
-        amounts: dict[str, float] = dict(nutrients)
-        for key, percent in (percent_daily_value or {}).items():
-            daily_value = BY_KEY[key].daily_value
-            if daily_value is None:
-                raise ToolError(f"{BY_KEY[key].name} has no Daily Value. Give it in {BY_KEY[key].unit} instead.")
-            amounts.setdefault(key, percent / 100 * daily_value)
-        if "energy" not in amounts:
-            if not supplement:
-                raise ToolError("Give the calories in one serving size, as energy.")
-            amounts["energy"] = 0
-        if barcode:
-            code = normalize_barcode(barcode)
-            known = db.scalar(select(Food).where(Food.barcode == code, Food.hidden.is_(False))) if code else None
-            if known is not None:
-                raise ToolError(f"Smidgen has that barcode already, as {known.name} (food_id {known.id}).")
-
-        unit = serving.unit.strip()
-        weight, weight_unit = serving.weight, serving.weight_unit
-        if weight is None and unit in ("g", "ml"):
-            weight, weight_unit = serving.amount, unit
-        # As the website's form: without a weight, one "gram" stands for one of whatever the serving is counted in
-        base_unit = weight_unit if weight else "serving"
-        total = weight or serving.amount
-        measures = [] if unit == base_unit else [
-            {"label": unit, "grams": total / serving.amount, "default_amount": serving.amount}
-        ]
-        if weight:
-            measures += [{"label": measure.unit.strip(), "grams": measure.weight} for measure in other_measures or []]
-        try:
-            body = FoodIn(
-                name=name, brand=brand or None, barcode=barcode or None, base_unit=base_unit, supplement=supplement,
-                nutrients={key: amount / total * 100 for key, amount in amounts.items()}, servings=measures,
-            )
-        except ValidationError as error:
-            raise ToolError(f"That food isn't right: {_problems(error)}") from error
+        _known(nutrients, percent_daily_value or {})
+        amounts = _with_percents(nutrients, percent_daily_value)
+        _same_barcode(db, barcode)
+        body, left_out = _food_in(name, brand, barcode, serving, amounts, other_measures, supplement)
         food = Food(source="custom", created_by=user.id, incomplete=[])
         fill_in_food(food, body)
         db.add(food)
         db.flush()
-        result = {
-            "food_id": food.id, "name": food.name, "brand": food.brand, "units": _units(food),
-            "per_serving_size": {BY_KEY[key].name: number(amounts[key]) for key in MAIN if key in amounts},
-            "note": "Added to Smidgen. The user can change it on its page there.",
-        }
-        if other_measures and not weight:
-            result["note"] += " Other measures need the serving size's weight, so they weren't added."
-        warning = _calories_check(amounts)
-        if warning:
-            result["warning"] = warning
+        result = _food_result(food, amounts, "Added to Smidgen. The user can change it on its page there.", left_out)
+        db.commit()
+        return result
+
+
+@server.tool(title="Change a food", annotations=CHANGES)
+def update_food(
+    ctx: Context,
+    food_id: int,
+    name: Annotated[Optional[str], Field(min_length=1, max_length=200)] = None,
+    brand: Annotated[Optional[str], Field(max_length=200, description="An empty one takes the brand away")] = None,
+    barcode: Annotated[Optional[str], Field(max_length=20, description="An empty one takes the barcode away")] = None,
+    serving: Annotated[
+        Optional[ServingSize],
+        Field(description="A new serving size. The amounts in a serving stay as they were, unless you give them."),
+    ] = None,
+    nutrients: Annotated[
+        Optional[dict[str, Annotated[float, Field(ge=0, le=100_000)]]],
+        Field(description="Amounts that change, in one serving size: the new one, if you give it. Units: "
+                          + UNITS_OF_NUTRIENTS),
+    ] = None,
+    percent_daily_value: Annotated[
+        Optional[dict[str, Annotated[float, Field(ge=0, le=10_000)]]], Field(description=PERCENTS)
+    ] = None,
+    forget_nutrients: Annotated[
+        Optional[list[str]], Field(description="Nutrients whose amount isn't known after all", max_length=60)
+    ] = None,
+    other_measures: Annotated[
+        Optional[list[Measure]],
+        Field(description="All of its other measures, in place of the ones it has", max_length=20),
+    ] = None,
+    supplement: Annotated[Optional[bool], Field(description=SUPPLEMENT)] = None,
+    update_diary: Annotated[bool, Field(description=UPDATE_DIARY)] = False,
+) -> dict[str, Any]:
+    """
+    Change a food in Smidgen, such as a number that's wrong. Give only what
+    changes: get_food shows its serving size and the amounts in one. Foods
+    from the USDA can't be changed. Others can by whoever added them, or an
+    admin. Recipes change with update_recipe. Tell the user what you'll
+    change first.
+    """
+    with visit(ctx, changes=True) as (db, user):
+        food = food_by_id(db, food_id)
+        require_editable(food, user)
+        if food.source == "recipe":
+            raise ToolError(f"{food.name} is a recipe. Change it with update_recipe.")
+        _known(nutrients or {}, percent_daily_value or {}, forget_nutrients or [])
+        current, amounts, others = _label_of(food)
+        amounts = {key: amount for key, amount in amounts.items() if key not in (forget_nutrients or [])}
+        amounts = {key: amount for key, amount in amounts.items() if key not in (percent_daily_value or {})}
+        amounts = _with_percents({**amounts, **(nutrients or {})}, percent_daily_value)
+        new_serving = serving or current
+        # Other measures go with the weight of the serving size, so they stay only while it has one
+        kept = other_measures if other_measures is not None else others
+        body, left_out = _food_in(
+            name or food.name, food.brand if brand is None else brand, food.barcode if barcode is None else barcode,
+            new_serving, amounts, kept, food.supplement if supplement is None else supplement,
+        )
+        if body.barcode and body.barcode != food.barcode:
+            _same_barcode(db, body.barcode, but=food.id)
+        moved_to_supplements = body.supplement and not food.supplement
+        fill_in_food(food, body)
+        food.checked = True
+        db.flush()
+        update_recipes_using(db, food.id)
+        if update_diary:
+            update_past_entries(db, food, SUPPLEMENTS if moved_to_supplements else None)
+        note = "Changed. What's already logged with it was corrected too." if update_diary else (
+            "Changed. What's already logged with it stays as it was."
+        )
+        result = _food_result(food, amounts, note, left_out and other_measures is not None)
         db.commit()
         return result
 
@@ -849,17 +983,54 @@ class Ingredient(BaseModel):
     )
 
 
+def _ingredients_in(db: Session, ingredients: list[Ingredient]) -> list[IngredientIn]:
+    lines = []
+    for ingredient in ingredients:
+        food = food_by_id(db, ingredient.food_id)
+        if food.hidden:
+            raise ToolError(f"{food.name} was deleted from Smidgen. Search for another.")
+        _portion(food, ingredient.amount, ingredient.unit)
+        lines.append(IngredientIn(
+            food_id=food.id, amount=ingredient.amount, unit=find_unit(food, ingredient.unit)["label"],
+            original_text=ingredient.text or None,
+        ))
+    return lines
+
+
+def _recipe_in(**fields: Any) -> RecipeIn:
+    try:
+        return RecipeIn(**fields)
+    except ValidationError as error:
+        raise ToolError(f"That recipe isn't right: {_problems(error)}") from error
+
+
+def _recipe_result(recipe: Recipe, note: str) -> dict[str, Any]:
+    serving = _per_serving(recipe)
+    result = {
+        "recipe_id": recipe.food_id, "name": recipe.food.name, "servings": number(recipe.servings),
+        "per_serving": {BY_KEY[key].name: number(serving[key]) for key in MAIN if key in serving},
+        "note": note,
+    }
+    if recipe.food.incomplete:
+        result["incomplete"] = (
+            "Some ingredients have no data for these, so a serving may have more: "
+            + ", ".join(_names(recipe.food.incomplete))
+        )
+    return result
+
+
+COOKED_WEIGHT = (
+    "What the finished dish weighs, if known. It matters for logging it by weight, since cooking boils off water."
+)
+
+
 @server.tool(title="Add a recipe", annotations=ADDS)
 def create_recipe(
     ctx: Context,
     name: Annotated[str, Field(min_length=1, max_length=200)],
     servings: Annotated[float, Field(gt=0, le=1000, description="How many servings it makes")],
     ingredients: Annotated[list[Ingredient], Field(min_length=1, max_length=200)],
-    cooked_weight_g: Annotated[
-        Optional[float],
-        Field(gt=0, le=1_000_000, description="What the finished dish weighs, if known. It matters for logging it "
-                                              "by weight, since cooking boils off water."),
-    ] = None,
+    cooked_weight_g: Annotated[Optional[float], Field(gt=0, le=1_000_000, description=COOKED_WEIGHT)] = None,
     notes: Annotated[Optional[str], Field(max_length=20_000, description="The steps, or anything else to keep")] = None,
 ) -> dict[str, Any]:
     """
@@ -869,37 +1040,62 @@ def create_recipe(
     it, and log it by its recipe_id with the unit "serving".
     """
     with visit(ctx, changes=True) as (db, user):
-        lines = []
-        for ingredient in ingredients:
-            food = food_by_id(db, ingredient.food_id)
-            if food.hidden:
-                raise ToolError(f"{food.name} was deleted from Smidgen. Search for another.")
-            _portion(food, ingredient.amount, ingredient.unit)
-            lines.append(IngredientIn(
-                food_id=food.id, amount=ingredient.amount, unit=find_unit(food, ingredient.unit)["label"],
-                original_text=ingredient.text or None,
-            ))
-        try:
-            body = RecipeIn(
-                name=name, servings=servings, cooked_weight_g=cooked_weight_g, notes=notes or None, ingredients=lines,
-            )
-        except ValidationError as error:
-            raise ToolError(f"That recipe isn't right: {_problems(error)}") from error
+        body = _recipe_in(
+            name=name, servings=servings, cooked_weight_g=cooked_weight_g, notes=notes or None,
+            ingredients=_ingredients_in(db, ingredients),
+        )
         recipe = new_recipe(user)
         fill_in_recipe(db, recipe, body)
         db.add(recipe)
         db.flush()
-        serving = _per_serving(recipe)
-        result = {
-            "recipe_id": recipe.food_id, "name": recipe.food.name, "servings": number(recipe.servings),
-            "per_serving": {BY_KEY[key].name: number(serving[key]) for key in MAIN if key in serving},
-            "note": "Added to Smidgen. The user can change it on its page there.",
-        }
-        if recipe.food.incomplete:
-            result["incomplete"] = (
-                "Some ingredients have no data for these, so a serving may have more: "
-                + ", ".join(_names(recipe.food.incomplete))
-            )
+        result = _recipe_result(recipe, "Added to Smidgen. The user can change it on its page there.")
+        db.commit()
+        return result
+
+
+@server.tool(title="Change a recipe", annotations=CHANGES)
+def update_recipe(
+    ctx: Context,
+    recipe_id: int,
+    name: Annotated[Optional[str], Field(min_length=1, max_length=200)] = None,
+    servings: Annotated[Optional[float], Field(gt=0, le=1000, description="How many servings it makes")] = None,
+    ingredients: Annotated[
+        Optional[list[Ingredient]],
+        Field(description="All of its ingredients, in place of the ones it has. get_recipe shows them.",
+              min_length=1, max_length=200),
+    ] = None,
+    cooked_weight_g: Annotated[
+        Optional[float], Field(ge=0, le=1_000_000, description=COOKED_WEIGHT + " 0 when it isn't known after all.")
+    ] = None,
+    notes: Annotated[Optional[str], Field(max_length=20_000, description="An empty one takes the notes away")] = None,
+    update_diary: Annotated[bool, Field(description=UPDATE_DIARY)] = False,
+) -> dict[str, Any]:
+    """
+    Change a recipe in Smidgen. Give only what changes. Its nutrients are
+    worked out again. A recipe can be changed by whoever added it, or an
+    admin. Tell the user what you'll change first.
+    """
+    with visit(ctx, changes=True) as (db, user):
+        recipe = _recipe(db, recipe_id)
+        require_editable(recipe.food, user)
+        current = [
+            IngredientIn(food_id=line.food_id, amount=line.amount, unit=line.unit, unit_grams=line.unit_grams,
+                         original_text=line.original_text)
+            for line in recipe.ingredients
+        ]
+        weight = recipe.cooked_weight_g if cooked_weight_g is None else (cooked_weight_g or None)
+        body = _recipe_in(
+            name=name or recipe.food.name, servings=servings or recipe.servings, cooked_weight_g=weight,
+            notes=recipe.notes if notes is None else (notes or None),
+            ingredients=current if ingredients is None else _ingredients_in(db, ingredients),
+        )
+        fill_in_recipe(db, recipe, body)
+        db.flush()
+        update_recipes_using(db, recipe.food_id)
+        if update_diary:
+            update_past_entries(db, recipe.food)
+        result = _recipe_result(recipe, "Changed. What's already logged with it was corrected too." if update_diary
+                                else "Changed. What's already logged with it stays as it was.")
         db.commit()
         return result
 

@@ -206,7 +206,7 @@ function OtherApps() {
             placeholder="Open WebUI" maxLength={60} autoComplete="off" />
           <Checkbox
             label="It can make changes" checked={canChange} onChange={(event) => setCanChange(event.target.checked)}
-            hint="Log and remove food, add foods and recipes, and add meals to Mealie’s meal plan."
+            hint="Log and remove food, add and change foods and recipes, and add meals to Mealie’s meal plan."
           />
           <ErrorNote error={make.error} />
           <Button type="submit" busy={make.isPending}>Make a key</Button>

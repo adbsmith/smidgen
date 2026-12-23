@@ -50,11 +50,15 @@ def test_what_the_connector_offers(tool):
     assert set(tools) == {
         "get_day", "get_days", "get_targets", "get_shortages", "search_foods", "get_food", "list_recipes",
         "get_recipe", "check_meal_plan", "find_mealie_recipes", "get_mealie_meal_plan", "log_food",
-        "remove_logged_food", "create_food", "create_recipe", "add_to_mealie_meal_plan",
+        "remove_logged_food", "create_food", "update_food", "create_recipe", "update_recipe", "add_to_mealie_meal_plan",
     }
     changes = {name for name, t in tools.items() if not t["annotations"].get("readOnlyHint")}
-    assert changes == {"log_food", "remove_logged_food", "create_food", "create_recipe", "add_to_mealie_meal_plan"}
-    assert tools["remove_logged_food"]["annotations"]["destructiveHint"] is True
+    assert changes == {
+        "log_food", "remove_logged_food", "create_food", "update_food", "create_recipe", "update_recipe",
+        "add_to_mealie_meal_plan",
+    }
+    destroys = {name for name, t in tools.items() if t["annotations"].get("destructiveHint")}
+    assert destroys == {"remove_logged_food", "update_food", "update_recipe"}
     # The meals and nutrients to choose from are spelled out for the app
     assert tools["log_food"]["inputSchema"]["properties"]["meal"]["enum"] == [
         "breakfast", "lunch", "dinner", "snacks", "supplements",
@@ -154,7 +158,12 @@ def test_recipes(tool, client, foods):
     }]
     assert tool("list_recipes", search="soup")["recipes"] == []
     recipe = tool("get_recipe", recipe_id=made["id"])
-    assert recipe["ingredients"] == ["2 small bananas", "200 g Rice, white, long-grain, regular, cooked, enriched"]
+    assert [line["text"] for line in recipe["ingredients"]] == [
+        "2 small bananas", "200 g Rice, white, long-grain, regular, cooked, enriched",
+    ]
+    assert recipe["ingredients"][0] | {"food_id": 0} == {
+        "text": "2 small bananas", "food_id": 0, "food": "Bananas, raw", "amount": 200, "unit": "g",
+    }
     assert {"nutrient": "Calories", "key": "energy", "amount": 219, "unit": "kcal"} in recipe["per_serving"]
     # And logged by the serving
     assert tool("log_food", meal="dinner", items=[{"food_id": made["id"], "amount": 1, "unit": "serving"}])[
@@ -202,7 +211,12 @@ def test_adding_foods_of_other_kinds(tool, session):
     # Figures per 100 g
     tofu = tool("create_food", name="Firm tofu", serving={"amount": 100, "unit": "g"}, nutrients={"energy": 144})
     tofu_food = session.get(Food, tofu["food_id"])
-    assert (tofu_food.base_unit, tofu_food.nutrients) == ("g", {"energy": 144})
+    assert (tofu_food.base_unit, tofu_food.nutrients, tofu_food.servings) == ("g", {"energy": 144}, [])
+    # A serving size in a unit that every food has is still its serving size
+    nuts = tool("create_food", name="Almonds", serving={"unit": "oz", "weight": 28}, nutrients={"energy": 164})
+    assert nuts["units"][0] == {"unit": "oz", "grams": 28}
+    crisps = tool("create_food", name="Crisps", serving={"amount": 30, "unit": "g"}, nutrients={"energy": 160})
+    assert [(s.label, s.default_amount) for s in session.get(Food, crisps["food_id"]).servings] == [("g", 30)]
     # A supplement doesn't need calories
     vitamin = tool("create_food", name="Vitamin D", serving={"unit": "softgel"}, nutrients={"vitamin_d": 25},
                    supplement=True)
@@ -243,7 +257,8 @@ def test_adding_a_recipe(tool, foods, client):
     assert made["per_serving"]["Calories"] == round((2 * 105.02 + 120) / 2)
     assert "Vitamin C" in made["incomplete"]
     recipe = tool("get_recipe", recipe_id=made["recipe_id"])
-    assert recipe["ingredients"] == ["2 bananas", "1 cup Oat milk"] and recipe["notes"] == "Blend until smooth."
+    assert [line["text"] for line in recipe["ingredients"]] == ["2 bananas", "1 cup Oat milk"]
+    assert recipe["notes"] == "Blend until smooth." and recipe["can_change"] is True
     assert client.get(f"/api/recipes/{made['recipe_id']}").json()["name"] == "Banana smoothie"
     assert tool("log_food", meal="breakfast", items=[
         {"food_id": made["recipe_id"], "amount": 1, "unit": "serving"},
@@ -255,6 +270,88 @@ def test_adding_a_recipe(tool, foods, client):
     assert wrong.startswith("Error executing tool create_recipe: Bananas, raw can't be measured in “loaf”. Use one of:")
     assert tool("create_recipe", name="Nothing", servings=1, ingredients=[{"food_id": 999999, "amount": 1, "unit": "g"}]) == (
         "Error executing tool create_recipe: That food doesn't exist anymore."
+    )
+
+
+def test_changing_a_food(tool, session, client):
+    bar = tool(
+        "create_food", name="Oat bar", serving={"amount": 2, "unit": "bars", "weight": 42},
+        nutrients={"energy": 190, "protein": 4, "carbs": 29, "fat": 7, "sodium": 140},
+        other_measures=[{"unit": "box", "weight": 252}],
+    )
+    food_id = bar["food_id"]
+    logged = tool("log_food", meal="snacks", items=[{"food_id": food_id, "amount": 2, "unit": "bars"}])
+    entry_id = logged["logged"][0]["entry_id"]
+    # What an app reads before changing it: the label's serving size, and the amounts in one
+    read = tool("get_food", food_id=food_id)
+    assert read["serving_size"] == {"amount": 2, "unit": "bars", "weight": 42, "weight_unit": "g"}
+    assert read["per_serving_size"] == {"energy": 190, "protein": 4, "carbs": 29, "fat": 7, "sodium": 140}
+    assert read["other_measures"] == [{"unit": "box", "weight": 252}] and read["can_change"] is True
+
+    # One number that was wrong. The rest stays as it was, and so does what's logged.
+    changed = tool("update_food", food_id=food_id, nutrients={"energy": 200}, forget_nutrients=["sodium"])
+    assert changed["per_serving_size"]["Calories"] == 200 and changed["note"].endswith("stays as it was.")
+    food = session.get(Food, food_id)
+    session.refresh(food)
+    assert food.nutrients["energy"] == pytest.approx(200 / 42 * 100, rel=1e-4)
+    assert food.nutrients["protein"] == pytest.approx(4 / 42 * 100, rel=1e-4) and "sodium" not in food.nutrients
+    assert {unit["unit"] for unit in changed["units"]} >= {"bars", "box"}
+    assert tool("get_day")["meals"]["snacks"][0]["calories"] == 190
+
+    # The serving size was one bar all along: the label's numbers stay, so a bar has twice as much
+    tool("update_food", food_id=food_id, serving={"amount": 1, "unit": "bar", "weight": 42}, name="Big oat bar",
+         update_diary=True)
+    session.refresh(food)
+    assert food.name == "Big oat bar" and food.nutrients["energy"] == pytest.approx(200 / 42 * 100, rel=1e-4)
+    assert {unit["label"]: unit["grams"] for unit in client.get(f"/api/foods/{food_id}").json()["units"]}["bar"] == 42
+    # And what was logged, 2 of the old 21 g bars, was corrected to the new numbers
+    day = tool("get_day")["meals"]["snacks"][0]
+    assert (day["entry_id"], day["food"], day["calories"]) == (entry_id, "Big oat bar", 200)
+
+
+def test_foods_that_cant_be_changed(tool, foods, client, other):
+    usda = tool("update_food", food_id=foods("Bananas"), nutrients={"energy": 1})
+    assert usda == "Error executing tool update_food: USDA foods can't be changed. Make a copy and change that instead."
+    recipe = client.post("/api/recipes", json={"name": "Mash", "servings": 1, "ingredients": [
+        {"food_id": foods("Bananas"), "amount": 100, "unit": "g"},
+    ]}).json()
+    assert tool("update_food", food_id=recipe["id"], nutrients={"energy": 1}) == (
+        "Error executing tool update_food: Mash is a recipe. Change it with update_recipe."
+    )
+    # Someone else's food, for someone who isn't an admin
+    theirs = client.post("/api/foods", json={"name": "Admin's bread", "nutrients": {"energy": 250}}).json()
+    key = other.post("/api/assistants/keys", json={"name": "Alex's app", "can_change": True}).json()["key"]
+    with TestClient(app) as apps:
+        answer = apps.post("/mcp", headers={"Authorization": f"Bearer {key}", **ACCEPT}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "update_food", "arguments": {"food_id": theirs["id"], "nutrients": {"energy": 1}}},
+        }).json()["result"]
+    assert answer["content"][0]["text"] == (
+        "Error executing tool update_food: Only the person who added this, or an admin, can change it."
+    )
+
+
+def test_changing_a_recipe(tool, foods):
+    made = tool("create_recipe", name="Banana rice", servings=2, ingredients=[
+        {"food_id": foods("Bananas"), "amount": 200, "unit": "g"},
+        {"food_id": foods("Rice, white, long-grain, regular, cooked"), "amount": 200, "unit": "g"},
+    ])
+    assert made["per_serving"]["Calories"] == 219
+    logged = tool("log_food", meal="dinner", items=[{"food_id": made["recipe_id"], "amount": 1, "unit": "serving"}])
+    # It makes 4 servings, not 2. The ingredients stay.
+    fewer = tool("update_recipe", recipe_id=made["recipe_id"], servings=4, notes="Mash the bananas into the rice.")
+    assert fewer["per_serving"]["Calories"] == round(219 / 2) and fewer["note"].endswith("stays as it was.")
+    recipe = tool("get_recipe", recipe_id=made["recipe_id"])
+    assert len(recipe["ingredients"]) == 2 and recipe["notes"] == "Mash the bananas into the rice."
+    # Half the rice, with the diary corrected too
+    lines = [{key: line[key] for key in ("food_id", "amount", "unit")} for line in recipe["ingredients"]]
+    lines[1]["amount"] = 100
+    tool("update_recipe", recipe_id=made["recipe_id"], ingredients=lines, update_diary=True)
+    # What was logged, 200 g of it, now has the new mix in it: 200 g of banana and 100 g of rice, 308 kcal in all
+    day = tool("get_day")["meals"]["dinner"][0]
+    assert day["entry_id"] == logged["logged"][0]["entry_id"] and day["calories"] == round(308.04 * 200 / 300)
+    assert tool("update_recipe", recipe_id=999999, servings=1) == (
+        "Error executing tool update_recipe: There's no recipe 999999 in Smidgen. Use list_recipes to find one."
     )
 
 
