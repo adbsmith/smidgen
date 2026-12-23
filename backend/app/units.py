@@ -76,9 +76,10 @@ def converted_units(base_unit: str, measures: list[tuple[str, float]]) -> list[t
     """
     Cups and spoons worked out from a food's own measure of volume, with what
     one weighs: a tablespoon holds a sixteenth of a cup. "cup, chopped" gives
-    "tbsp, chopped", because chopping changes how much fits in one. Only an
-    unqualified measure gives fluid ounces and milliliters, as for milk.
-    Liquids have every unit of volume already.
+    "tbsp, chopped", because chopping changes how much fits in one. Fluid
+    ounces and milliliters only come from a plain measure of something about
+    as heavy as water, such as milk or oil, and not from granola. Liquids have
+    every unit of volume already.
     """
     if base_unit == "ml":
         return []
@@ -93,7 +94,8 @@ def converted_units(base_unit: str, measures: list[tuple[str, float]]) -> list[t
         found[how][2].add(unit)
     converted = []
     for how, (_, per_ml, present) in found.items():
-        for unit in ("cup", "tbsp", "tsp") + (() if how else ("fl oz", "ml")):
+        poured = not how and 0.7 <= per_ml <= 1.4
+        for unit in ("cup", "tbsp", "tsp") + (("fl oz", "ml") if poured else ()):
             if unit not in present:
                 converted.append((f"{unit}, {how}" if how else unit, per_ml * MILLILITERS[unit]))
     return converted

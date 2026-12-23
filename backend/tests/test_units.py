@@ -30,6 +30,12 @@ def test_measures_that_say_how_the_food_was_cut():
     assert converted_units("g", [("cup packed", 220.0)])[0] == ("tbsp, packed", pytest.approx(13.75))
 
 
+def test_fluid_ounces_only_for_what_pours():
+    """Granola is far lighter than water, and nobody measures it in milliliters. Oil is close enough."""
+    assert [unit for unit, _ in converted_units("g", [("cup", 82.5)])] == ["tbsp", "tsp"]
+    assert [unit for unit, _ in converted_units("g", [("tbsp", 13.6)])] == ["cup", "tsp", "fl oz", "ml"]
+
+
 def test_measures_that_are_there_already():
     # Milk has its cup and its fluid ounce from the USDA
     units = dict(converted_units("g", [("cup", 244.0), ("fl oz", 30.5), ("quart", 976.0)]))
