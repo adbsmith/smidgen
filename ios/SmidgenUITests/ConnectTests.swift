@@ -205,9 +205,9 @@ final class ConnectTests: XCTestCase {
         waitFor(text(startingWith: "Check each number"))
         picture("22 label")
         let expected = [
-            "Barcode": "0036000291452", "Weight of a serving": "55", "Calories": "230", "Total fat": "8", "Saturated fat": "1",
-            "Sodium": "160", "Total carbohydrate": "37", "Fiber": "4", "Added sugars": "10", "Protein": "3", "Vitamin D": "2",
-            "Calcium": "260", "Iron": "8", "Potassium": "235",
+            "Barcode": "0036000291452", "Serving size": "2/3 cup (55 g)", "Calories": "230", "Total fat": "8",
+            "Saturated fat": "1", "Sodium": "160", "Total carbohydrate": "37", "Fiber": "4", "Added sugars": "10",
+            "Protein": "3", "Vitamin D": "2", "Calcium": "260", "Iron": "8", "Potassium": "235",
         ]
         for (name, value) in expected { XCTAssertEqual(page.textFields[name].value as? String, value, name) }
         // The Enter key only closes the keyboard, because the numbers come after the name

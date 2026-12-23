@@ -47,6 +47,8 @@ export interface UnitOption {
   default_amount: number;
   /** Not the food's own unit or a standard one, so the recipe has to say what it weighs */
   custom?: boolean;
+  /** One of the food's own measures, rather than one that's worked out from them or that every food has */
+  own?: boolean;
 }
 
 export type BaseUnit = 'g' | 'ml' | 'serving';

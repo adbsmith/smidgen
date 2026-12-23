@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .models import DiaryEntry, Food, Recipe, RecipeIngredient, Serving, User
 from .nutrients import clean, scale
-from .units import canonical, weight_units
+from .units import basic_units, canonical, converted_units, weight_units
 
 # An ingredient this small doesn't make a recipe's total noticeably wrong when
 # it has no data for a nutrient: the vitamins in a pinch of salt, for example
@@ -38,13 +38,21 @@ def require_editable(food: Food, user: User) -> None:
 
 
 def unit_options(food: Food) -> list[dict[str, Any]]:
-    """Every unit a food can be logged in, with the weight of one."""
-    servings = [
-        {"label": s.label, "grams": s.grams, "default_amount": s.default_amount} for s in food.servings
+    """
+    Every unit a food can be logged in, with the weight of one: its own
+    measures, the cups and spoons that come from one of those, and the units
+    of weight or volume that any food like it has.
+    """
+    units = [
+        {"label": s.label, "grams": s.grams, "default_amount": s.default_amount, "own": True} for s in food.servings
     ]
-    taken = {s["label"] for s in servings}
-    return servings + [
-        {"label": label, "grams": grams, "default_amount": 100 if label in ("g", "ml") else 1}
+    taken = {unit["label"] for unit in units}
+    for label, grams in converted_units(food.base_unit, [(s.label, s.grams) for s in food.servings]):
+        if label not in taken:
+            taken.add(label)
+            units.append({"label": label, "grams": grams, "default_amount": 1, "own": False})
+    return units + [
+        {"label": label, "grams": grams, "default_amount": 100 if label in ("g", "ml") else 1, "own": False}
         for label, grams in weight_units(food.base_unit) if label not in taken
     ]
 
@@ -102,12 +110,16 @@ def describe(food: Food, user: Optional[User] = None, detail: bool = True) -> di
 
 
 def set_servings(food: Food, servings: list[dict[str, Any]]) -> None:
-    """Replace a food's household measures."""
+    """
+    Replace a food's household measures. The first is the serving size on its
+    label, which can be in a unit that every food has, as in "1 oz (28 g)" or
+    "30 g". After that, those units would only repeat what every food has.
+    """
     labels: set[str] = set()
     food.servings = []
     for position, serving in enumerate(servings):
         label = serving["label"].strip()
-        if not label or label in labels or label in dict(weight_units(food.base_unit)):
+        if not label or label in labels or (position and label in basic_units(food.base_unit)):
             continue
         labels.add(label)
         food.servings.append(Serving(

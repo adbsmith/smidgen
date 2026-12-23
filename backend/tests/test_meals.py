@@ -149,7 +149,8 @@ def test_amounts_that_were_said_stay_that_way(client, dishes):
         ("salmon", 0.5, "pound", 100), ("burrito", 2, "", 900), ("large burrito", 1, "serving", 200), words="…",
     ) == [
         ("Pad Thai", 2, "cup", []), ("Sushi roll, California", 8, "piece", []),
-        ("Bananas, raw", 2, 'medium (7" to 7-7/8" long)', []), ("Fish, salmon, Atlantic, farmed, raw", 226.8, "g", []),
+        # Half a pound stays half a pound, now that any food that's weighed comes in pounds
+        ("Bananas, raw", 2, 'medium (7" to 7-7/8" long)', []), ("Fish, salmon, Atlantic, farmed, raw", 0.5, "lb", []),
         ("Burrito", 2, "large", []), ("Burrito", 1, "large", []),
     ]
 

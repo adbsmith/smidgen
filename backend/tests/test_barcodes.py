@@ -67,7 +67,7 @@ def test_scanning_a_product(client, online):
     result = client.get("/api/barcode/012345678905").json()
     food = result["food"]
     assert (food["name"], food["brand"], result["barcode"]) == ("Oat bars", "Field & Mill", BARS)
-    assert food["units"][0] == {"label": "serving (2 bars)", "grams": 42, "default_amount": 1}
+    assert food["units"][0] == {"label": "serving (2 bars)", "grams": 42, "default_amount": 1, "own": True}
     assert food["nutrients"]["energy"] == 452
     assert food["nutrients"]["sodium"] == pytest.approx(333)
     assert food["nutrients"]["iron"] == pytest.approx(2.4)
@@ -111,7 +111,7 @@ def test_calories_from_kilojoules_and_sodium_from_salt(client, online):
     assert food["nutrients"]["energy"] == pytest.approx(100)
     assert food["nutrients"]["sodium"] == pytest.approx(400)
     assert food["nutrients"]["alcohol"] == pytest.approx(3.945)
-    assert [u["label"] for u in food["units"]] == ["serving (1 can)", "ml", "fl oz"]
+    assert [u["label"] for u in food["units"]] == ["serving (1 can)", "ml", "fl oz", "cup", "tbsp", "tsp", "l"]
 
 
 def test_the_kinds_of_omega_3(client, online):

@@ -34,6 +34,9 @@ const FRACTIONS: Record<string, number> = {
   '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8,
 };
 
+/** Enough digits to get the same number back, without the noise of dividing and multiplying */
+export const tidy = (value: number) => String(Number(value.toPrecision(4)));
+
 /** Read an amount the way people write them: "1.5", "1/2", "1 1/2", "1½", "1,5". Null if it isn't one. */
 export function parseAmount(text: string): number | null {
   let rest = text.trim();

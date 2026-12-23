@@ -1,8 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import { useId, type KeyboardEvent } from 'react';
 
 import type { FoodDraft } from '../lib/foodForm';
 import { INDENT } from '../lib/nutrients';
+import { readServing } from '../lib/serving';
 import type { LabelReading, Nutrient } from '../types';
 import { LabelLines } from './LabelPhoto';
 import { Button, Checkbox, IconButton, Input, TextField, cx } from './ui';
@@ -31,6 +32,8 @@ const WHY: Record<NonNullable<NonNullable<Seen>['why']>, string> = {
   iu: 'Converted from IU.',
   old_percentage: 'Worked out from the percentage.',
 };
+/** An example that doesn't break across two lines */
+const together = (text: string) => text.replaceAll(' ', '\u00a0');
 const NotFound = () => <p className="text-sm text-quiet">Not found on the photo</p>;
 
 /** After a photo, there's more to check below a box. So the return key only closes the keyboard, and doesn't save yet. */
@@ -68,51 +71,29 @@ export function Basics({ draft, set, photo }: Part & { photo: boolean }) {
 
 export function Serving({ draft, set, error, seen }: Part & { seen: SeenServing }) {
   const typing = seen === undefined;
+  const id = useId();
   return (
     <div className="rule-thin mt-2 pt-2 pb-3">
-      <div className="flex flex-wrap gap-3">
-        <div className="min-w-38 flex-1">
-          <p className="mb-1 font-bold">Serving size</p>
-          <div className="flex gap-2">
-            <Input
-              aria-label="Serving size, amount" value={draft.servingAmount} inputMode="decimal" autoComplete="off" aria-invalid={!!error}
-              onChange={(event) => set({ servingAmount: event.target.value })} className="w-17 shrink-0"
-            />
-            <Input
-              aria-label="Serving size, unit" value={draft.servingUnit} autoComplete="off" maxLength={100}
-              onChange={(event) => set({ servingUnit: event.target.value })} className="min-w-0 flex-1"
-              {...(!typing && CLOSES_KEYBOARD)}
-            />
-          </div>
-        </div>
-        {(!draft.supplement || draft.weight) && (
-          <div className="w-36">
-            <p className="mb-1 font-bold">Weight of that</p>
-            <div className="flex gap-2">
-              <Input
-                aria-label="Weight of a serving" value={draft.weight} inputMode="decimal" autoComplete="off"
-                onChange={(event) => set({ weight: event.target.value })} className="min-w-0 flex-1"
-              />
-              <select
-                aria-label="Weight unit" value={draft.weightUnit} className="field w-18 shrink-0"
-                onChange={(event) => set({ weightUnit: event.target.value as 'g' | 'ml' })}
-              >
-                <option>g</option>
-                <option>ml</option>
-              </select>
-            </div>
-          </div>
-        )}
-      </div>
+      <label htmlFor={id} className="mb-1 block font-bold">Serving size</label>
+      <Input
+        id={id} value={draft.serving} autoComplete="off" maxLength={200} aria-invalid={!!error}
+        aria-describedby={cx(error && `${id}-error`, typing && `${id}-hint`) || undefined}
+        onChange={(event) => set({ serving: event.target.value })} {...(!typing && CLOSES_KEYBOARD)}
+      />
       {seen && <div className="mt-2"><LabelLines lines={seen.where} photo={seen.photo} className="gap-1" /></div>}
       {seen === null && <NotFound />}
       {seen && !seen.sure && <p className="text-sm font-bold">{HARD_TO_READ}</p>}
-      {error && <p role="alert" className="mt-1 text-sm font-bold text-over">{error}</p>}
+      {error && <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-bold text-over">{error}</p>}
       {typing && (
-        <p className="mt-1.5 text-sm text-quiet">
-          {draft.supplement
-            ? 'Write it like the label, such as 1 softgel or 2 gummies.'
-            : 'Write it like the label: 2 cookies, 30 g. Without a weight, you can only log it by the serving.'}
+        <p id={`${id}-hint`} className="mt-1.5 text-sm text-quiet">
+          {draft.supplement ? (
+            <>Write it like the label, such as {together('1 softgel')} or {together('2 gummies')}.</>
+          ) : (
+            <>
+              Write it like the label, such as {together('2/3 cup (55 g)')} or {together('1 cup (240 ml / 228 g)')}. The
+              weight lets you log it in other units too, like tbsp or oz.
+            </>
+          )}
         </p>
       )}
     </div>
@@ -166,10 +147,11 @@ export function NutrientField({ nutrient, depth, value, error, seen, onChange }:
 
 /** Other ways to measure a food, beyond the serving on its label */
 export function Measures({ draft, set, error, photo }: Part & { photo: boolean }) {
-  const { measures, weightUnit } = draft;
+  const { measures } = draft;
+  const { weight, weightUnit } = readServing(draft.serving);
   const change = (index: number, changes: Partial<FoodDraft['measures'][number]>) =>
     set({ measures: measures.map((measure, i) => (i === index ? { ...measure, ...changes } : measure)) });
-  if (!draft.weight.trim()) return null;
+  if (!weight) return null;
   const list = (
     <>
       <p className="mb-3 text-quiet">For logging it another way, such as a slice, a cup, or the whole package.</p>

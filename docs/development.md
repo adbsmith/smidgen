@@ -146,6 +146,10 @@ A few rules hold everywhere:
 
 - **Foods are per 100 g, 100 ml, or 100 servings** (`base_unit`). The last one
   is for foods whose weight nobody knows.
+- **A food's own measures come first.** Its `servings` say what one weighs,
+  and the first is the serving size on its label. `unit_options()` adds the
+  cups and spoons worked out from a measure of volume, and the units of weight
+  or volume that every food has. `own` in the API tells them apart.
 - **A missing nutrient isn't zero.** It's left out of `nutrients`, never stored
   as 0, and totals say which foods they're missing something from. Recipes list
   the nutrients they only know in part under `incomplete`.

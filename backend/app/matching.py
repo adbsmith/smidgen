@@ -4,7 +4,6 @@ Finds the food, and the weight, behind words such as "2 cups cooked rice".
 The words come from a recipe in Mealie or from a photo of a meal. They rarely
 are a food's exact name, so this also says how far a match can be trusted.
 """
-import re
 from dataclasses import dataclass
 from typing import Optional
 
@@ -13,7 +12,7 @@ from sqlalchemy.orm import Session
 from .foods import unit_options
 from .models import Food
 from .search import normalize, rank_foods, singular, words
-from .units import GRAMS, MILLILITERS, canonical
+from .units import GRAMS, MILLILITERS, measure_in
 
 
 @dataclass
@@ -118,9 +117,3 @@ def suggest_weight(food: Food, ingredient: Ingredient) -> tuple[str, Optional[fl
     return "whole", None, False
 
 
-def measure_in(label: str) -> Optional[str]:
-    """The unit of volume a household measure starts with: "cup" for "cup, chopped" or "cup packed"."""
-    if label.lower().startswith("fl oz"):
-        return "fl oz"
-    unit = canonical(re.split(r"[\s,(]", label)[0])
-    return unit if unit in MILLILITERS else None

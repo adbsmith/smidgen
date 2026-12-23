@@ -1,7 +1,8 @@
 import type { Food, LabelReading, Nutrient } from '../types';
-import { parseNutrient, tidy, type FoodDraft } from './foodForm';
-import { parseAmount } from './format';
+import { parseNutrient, type FoodDraft } from './foodForm';
+import { tidy } from './format';
 import { LABEL_SECTIONS } from './nutrients';
+import { readServing, type ServingSize } from './serving';
 
 /** What's on every US label, above and below its thick line */
 export const ON_THE_LABEL = [
@@ -59,12 +60,18 @@ export function missingOnline(food: Food): string[] {
   return ON_THE_LABEL.flat().filter((key) => food.nutrients[key] === undefined);
 }
 
+/** The serving size on a label, written the same way. Without a weight on the photo, the one from before stays. */
+function servingOf({ amount, unit, weight, weight_unit }: NonNullable<LabelReading['serving']>, before: ServingSize): string {
+  const [size, sizeUnit] = weight && weight_unit ? [weight, weight_unit] : [before.weight, before.weightUnit];
+  return `${amount} ${unit}${size && unit !== sizeUnit ? ` (${tidy(size)} ${sizeUnit})` : ''}`;
+}
+
 /** Puts what a label says in the form. What it doesn't say stays the way it was. */
 export function fillIn(draft: FoodDraft, label: LabelReading, nutrients: Map<string, Nutrient>): FoodDraft {
   const { serving, measures, supplement } = label;
   // Amounts are in one serving, so the ones that stay have to follow if a serving on the label is larger or smaller
-  const before = parseAmount(draft.weight), now = serving?.weight, unit = serving?.weight_unit;
-  const factor = before && now && draft.weightUnit === unit ? now / before : 1;
+  const before = readServing(draft.serving), now = serving?.weight, unit = serving?.weight_unit;
+  const factor = before.weight && now && before.weightUnit === unit ? now / before.weight : 1;
   const kept = Object.entries(draft.nutrients).map(([key, text]) => {
     const amount = factor === 1 ? null : parseNutrient(text, nutrients.get(key)!);
     return [key, amount === null ? text : tidy(amount * factor)] as const;
@@ -72,8 +79,7 @@ export function fillIn(draft: FoodDraft, label: LabelReading, nutrients: Map<str
   return {
     ...draft,
     supplement: draft.supplement || supplement,
-    ...(serving && { servingAmount: serving.amount, servingUnit: serving.unit }),
-    ...(now && unit && { weight: tidy(now), weightUnit: unit }),
+    ...(serving && { serving: servingOf(serving, before) }),
     measures: [
       ...draft.measures,
       ...measures.filter(({ label: name }) => !draft.measures.some((measure) => measure.label === name))

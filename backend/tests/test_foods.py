@@ -15,11 +15,11 @@ def bread(client):
 
 def test_adding_and_changing_a_food(client, bread):
     assert bread["calories"] == 250
-    assert [u["label"] for u in bread["units"]] == ["slice", "g", "oz"]
+    assert [u["label"] for u in bread["units"]] == ["slice", "g", "oz", "lb", "kg"]
     assert bread["can_edit"] is True
     changed = client.put(f"/api/foods/{bread['id']}", json=BREAD | {"name": "Rye", "servings": []}).json()
     assert changed["name"] == "Rye"
-    assert [u["label"] for u in changed["units"]] == ["g", "oz"]
+    assert [u["label"] for u in changed["units"]] == ["g", "oz", "lb", "kg"]
     assert [f["name"] for f in client.get("/api/foods").json()] == ["Rye"]
     assert client.get("/api/foods/search", params={"q": "rye"}).json()[0]["id"] == bread["id"]
     assert client.get("/api/foods/search", params={"q": "sourdough"}).json() == [], "the search index follows"

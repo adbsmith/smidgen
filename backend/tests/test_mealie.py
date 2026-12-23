@@ -154,7 +154,7 @@ def test_label_recipe_can_be_matched_later(client, foods, server):
     matched = client.post("/api/mealie/recipes/cheesy-rice", json=body).json()
     assert matched["id"] == recipe["id"]
     assert matched["from_label"] is False
-    assert [u["label"] for u in matched["units"]] == ["serving", "g", "oz"]
+    assert [u["label"] for u in matched["units"]] == ["serving", "g", "oz", "lb", "kg"]
     assert matched["calories_per_serving"] == pytest.approx(403)
 
 

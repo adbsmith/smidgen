@@ -1,16 +1,14 @@
 import type { BaseUnit, Food, FoodInput, Nutrient, Nutrients } from '../types';
-import { amountText, parseAmount } from './format';
+import { parseAmount, tidy } from './format';
+import { readServing, writeServing } from './serving';
 
 /** What a food label has on it, the way it's typed */
 export interface FoodDraft {
   name: string;
   brand: string;
   barcode: string;
-  /** The serving size: "2 cookies (30 g)" is 2, "cookies", 30, "g" */
-  servingAmount: string;
-  servingUnit: string;
-  weight: string;
-  weightUnit: 'g' | 'ml';
+  /** The serving size, the way the label prints it: "2/3 cup (55 g)" */
+  serving: string;
   /** Amounts in one serving size, as a number or a percentage of the Daily Value */
   nutrients: Record<string, string>;
   /** Other ways to measure it, with the weight of one */
@@ -19,29 +17,20 @@ export interface FoodDraft {
 }
 
 export const emptyFood = (changes: Partial<FoodDraft> = {}): FoodDraft => ({
-  name: '', brand: '', barcode: '', servingAmount: '1', servingUnit: 'serving', weight: '', weightUnit: 'g',
-  nutrients: {}, measures: [], supplement: false, ...changes,
+  name: '', brand: '', barcode: '', serving: '', nutrients: {}, measures: [], supplement: false, ...changes,
 });
 
-/** Enough digits to get the same number back, without the noise of dividing and multiplying */
-export const tidy = (value: number) => String(Number(value.toPrecision(4)));
-
 export function draftFrom(food: Omit<Food, 'id'>): FoodDraft {
-  // The app adds these to every food, so they aren't the food's own
-  const own = food.units.filter((unit) => !['g', 'oz', 'ml', 'fl oz'].includes(unit.label));
-  const usual = own[0] ?? { label: food.base_unit, grams: 1, default_amount: 100 };
-  const grams = usual.grams! * usual.default_amount;
-  const weighed = food.base_unit !== 'serving';
+  // Without "own", from before the server said, it's the units that every food has that aren't its own
+  const own = food.units.filter((unit) => unit.own ?? !['g', 'oz', 'ml', 'fl oz'].includes(unit.label));
+  const { text, total, rest } = writeServing(food.base_unit, own);
   return emptyFood({
     name: food.name,
     brand: food.brand ?? '',
     barcode: food.barcode ?? '',
-    servingAmount: amountText(usual.default_amount),
-    servingUnit: usual.label,
-    weight: weighed ? tidy(grams) : '',
-    weightUnit: food.base_unit === 'ml' ? 'ml' : 'g',
-    nutrients: Object.fromEntries(Object.entries(food.nutrients).map(([key, value]) => [key, tidy((value * grams) / 100)])),
-    measures: own.slice(1).filter((unit) => unit.label !== 'serving' || weighed)
+    serving: text,
+    nutrients: Object.fromEntries(Object.entries(food.nutrients).map(([key, value]) => [key, tidy((value * total) / 100)])),
+    measures: rest.filter((unit) => unit.label !== 'serving' || food.base_unit !== 'serving')
       .map((unit) => ({ label: unit.label, weight: tidy(unit.grams!) })),
     supplement: food.supplement,
   });
@@ -74,11 +63,8 @@ export function readFood(draft: FoodDraft, nutrients: Map<string, Nutrient>): { 
   const errors: FoodErrors = { nutrients: {} };
   if (!draft.name.trim()) errors.name = 'Enter a name.';
 
-  const amount = parseAmount(draft.servingAmount);
-  const weight = draft.weight.trim() ? parseAmount(draft.weight) : null;
-  if (!amount) errors.serving = 'Enter how much a serving is, like 1 or 2.';
-  else if (!draft.servingUnit.trim()) errors.serving = 'Enter what a serving is, like “cookies” or “cup”.';
-  else if (draft.weight.trim() && !weight) errors.serving = 'Enter the weight as a number, or leave it empty.';
+  const size = readServing(draft.serving);
+  if (size.error) errors.serving = size.error;
 
   const amounts: Nutrients = {};
   for (const [key, text] of Object.entries(draft.nutrients)) {
@@ -103,11 +89,16 @@ export function readFood(draft: FoodDraft, nutrients: Map<string, Nutrient>): { 
   if (errors.name || errors.serving || errors.measures || Object.keys(errors.nutrients).length) return { input: null, errors };
 
   // Without a weight, 1 "gram" stands for one of whatever the serving is counted in
-  const base_unit: BaseUnit = weight ? draft.weightUnit : 'serving';
-  const total = weight ?? amount!;
-  const unit = draft.servingUnit.trim();
-  // "100 g" is in every food already
-  const servings = unit === base_unit ? [] : [{ label: unit, grams: total / amount!, default_amount: amount! }];
+  const { amount, unit, weight, others } = size;
+  const base_unit: BaseUnit = weight ? size.weightUnit : 'serving';
+  const total = weight ?? amount;
+  // Every food has 100 g already, but "30 g" is worth keeping as its serving size
+  const usual = unit === base_unit && (base_unit === 'serving' || amount === 100);
+  const servings = [
+    ...(usual ? [] : [{ label: unit, grams: total / amount, default_amount: amount }]),
+    // The other units in the serving size: 1 cup (240 ml / 228 g) has 228 / 240 g in a milliliter
+    ...others.map((other) => ({ label: other.unit, grams: total / other.amount })),
+  ];
   return {
     errors,
     input: {
