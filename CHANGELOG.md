@@ -5,6 +5,12 @@ What's new in each version of Smidgen, with the newest first. Every version befo
 <!-- What's under "Not released yet" becomes the notes of the next release. An
      item is one long line, because GitHub keeps line breaks in release notes. -->
 
+## Not released yet
+
+**iPhone app:** It hasn't changed, so you don't have to install it again.
+
+- **Newer packages:** The server and the website use newer versions of the packages they're built on, and the image has the latest security fixes for Python and the operating system. Nothing looks or works differently.
+
 ## 0.4.0 (2026-12-23)
 
 **iPhone app:** It hasn't changed, so you don't have to install it again.
