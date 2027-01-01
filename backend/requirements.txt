@@ -1,5 +1,5 @@
 # Web framework and server
-fastapi==0.168.4
+fastapi==0.170.1
 starlette==1.11.2  # FastAPI's web layer, pinned so its security fixes are tracked too
 uvicorn[standard]==0.58.0
 pydantic==2.14.4
@@ -9,10 +9,10 @@ sqlalchemy==2.1.10
 alembic==1.20.1  # Runs the migrations when the app starts
 
 # Talking to Mealie, Open Food Facts, and the USDA
-httpx2==2.18.1
+httpx2==2.18.4
 
 # The connector for AI apps such as Claude and ChatGPT, which speak MCP
-mcp==2.4.0
+mcp==2.4.1
 
 # Accounts
 bcrypt==5.1.0  # Password hashing
